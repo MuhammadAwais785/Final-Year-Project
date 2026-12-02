@@ -8,7 +8,7 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, fonts, radius, spacing, textStyle } from '../../theme';
 import { ACTIVITIES } from '../../utils/constants';
-import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 
 // The three speech games (UC-11, UC-12, UC-13).
@@ -52,7 +52,7 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
 
       <View style={styles.doctorArea}>
         <SpeechBubble text={greeting} language={language} variant="childTitle" onReplay={replay} />
-        <DoctorAvatar size={190} speaking={speaking} language={language} />
+        <ChildDoctor size={190} speaking={speaking} language={language} showName />
       </View>
 
       <View style={styles.tiles}>

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChildProfileProvider, useChildProfile } from '../context/ChildProfileContext';
 import { LanguageProvider } from '../context/LanguageContext';
+import AvatarSettingsScreen from '../modules/m02_avatar/AvatarSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
 import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
@@ -39,6 +40,8 @@ export const SCREENS = [
   { id: 'baseline-ur', title: 'Baseline check (Urdu)', child: ALI_UR, render: (back) => <BaselineScreen language="ur" onBack={back} onExit={back} onComplete={back} /> },
   { id: 'goals-en', title: 'Goals (English)', child: ALI, render: (back) => <GoalsScreen onBack={back} onSaved={back} /> },
   { id: 'goals-ur', title: 'Goals (Urdu)', child: ALI_UR, render: (back) => <GoalsScreen language="ur" onBack={back} onSaved={back} /> },
+  { id: 'avatar-en', title: 'Doctor settings (English)', child: ALI, render: (back) => <AvatarSettingsScreen onBack={back} onSaved={back} /> },
+  { id: 'avatar-ur', title: 'Doctor settings (Urdu)', child: ALI_UR, render: (back) => <AvatarSettingsScreen language="ur" onBack={back} onSaved={back} /> },
   { id: 'child-home-en', title: 'Child Mode home (English)', child: ALI, render: (back) => <ChildHomeScreen stars={12} onSelectGame={back} onExit={back} /> },
   { id: 'child-home-ur', title: 'Child Mode home (Urdu)', child: ALI_UR, render: (back) => <ChildHomeScreen stars={12} onSelectGame={back} onExit={back} /> },
   { id: 'naming-en', title: 'Object naming game (English)', child: ALI, render: (back) => <ObjectNamingScreen startStars={12} onDone={back} onExit={back} /> },

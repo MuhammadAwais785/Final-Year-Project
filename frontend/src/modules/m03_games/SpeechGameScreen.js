@@ -8,7 +8,7 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
 import { colors, radius, spacing, textStyle } from '../../theme';
-import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import ListenControl from './ListenControl';
@@ -213,7 +213,7 @@ export default function SpeechGameScreen({
           </View>}
           <PromptCard item={item} language={language} correct={phase === 'correct'} />
           <View style={[styles.doctorRow, rtl && styles.rowRtl]}>
-            <DoctorAvatar size={110} speaking={speaking} language={language} />
+            <ChildDoctor size={110} speaking={speaking} language={language} />
             <View style={styles.bubble}><SpeechBubble text={message} language={language} tail="side" variant="childTitle" onReplay={replay}
               tone={phase === 'retry' && view.feedback === 'hint' ? 'hint' : 'default'} /></View>
           </View>

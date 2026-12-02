@@ -19,3 +19,6 @@ export const GOALS = { MAX: 5, WORDS_MIN: 1, WORDS_MAX: 50, MINUTES_MIN: 5, MINU
 // Doctor voice (FR-5, SI-3): text-to-speech settings. RATE, PITCH and SOFT_VOLUME are first guesses: tune on a real device.
 // TIMEOUT_MS is a safety net so a missing "finished" event can never block a game; SOFT_VOLUME is for the calm breathing cues (BR-30).
 export const VOICE = { RATE: 0.8, PITCH: 1.1, TIMEOUT_MS: 10000, SOFT_VOLUME: 0.6 };
+// Doctor customisation (UC-6, BR-9): cosmetic only. Name is 2-20 letters (English or Urdu) and spaces, no rude words; the background is one of the
+// theme tones behind the Doctor on child screens. The first background (none, no box behind him) is the default. Limits are our own choice: to confirm with supervisor.
+export const AVATAR = { NAME_MIN: 2, NAME_MAX: 20, BACKGROUNDS: ['none', 'sky', 'peach', 'mint'] };

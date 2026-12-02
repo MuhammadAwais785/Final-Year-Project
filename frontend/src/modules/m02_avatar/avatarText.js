@@ -1,0 +1,46 @@
+import { AVATAR } from '../../utils/constants';
+
+/** Doctor customisation wording in English and Urdu (UC-6, BR-9, UI-8). Error messages are kind and for the parent. */
+export const AVATAR_TEXT = {
+  en: {
+    title: 'Doctor',
+    intro: "Choose the Doctor's name and colour. This only changes how he looks for your child.",
+    defaultName: 'Doctor',
+    name: "Doctor's name",
+    namePlaceholder: 'Doctor',
+    background: 'Background colour',
+    backgrounds: { none: 'None', sky: 'Sky', peach: 'Peach', mint: 'Mint' },
+    save: 'Save',
+    saving: 'Saving…',
+    saveFailed: 'Could not save. Please try again.',
+    errors: {
+      nameLength: `Please use ${AVATAR.NAME_MIN} to ${AVATAR.NAME_MAX} letters for the name.`,
+      nameChars: 'Please use letters and spaces only.',
+      nameOneScript: 'Please write the name in English or in Urdu, not both.',
+      nameBlocked: 'Let us pick a kinder name for the Doctor.',
+      background: 'Please choose one of the colours.',
+    },
+  },
+  ur: {
+    title: 'ڈاکٹر',
+    intro: 'ڈاکٹر کا نام اور رنگ چنیں۔ اس سے صرف آپ کے بچے کو نظر آنے والا انداز بدلتا ہے۔',
+    defaultName: 'ڈاکٹر',
+    name: 'ڈاکٹر کا نام',
+    namePlaceholder: 'ڈاکٹر',
+    background: 'پس منظر کا رنگ',
+    backgrounds: { none: 'کوئی نہیں', sky: 'آسمانی', peach: 'آڑو', mint: 'پودینی' },
+    save: 'محفوظ کریں',
+    saving: 'محفوظ ہو رہا ہے…',
+    saveFailed: 'محفوظ نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+    errors: {
+      nameLength: `نام کے لیے ${AVATAR.NAME_MIN} سے ${AVATAR.NAME_MAX} حروف استعمال کریں۔`,
+      nameChars: 'براہ کرم صرف حروف اور خالی جگہ استعمال کریں۔',
+      nameOneScript: 'براہ کرم نام انگریزی یا اردو میں لکھیں، دونوں میں نہیں۔',
+      nameBlocked: 'آئیے ڈاکٹر کے لیے کوئی اچھا سا نام چنیں۔',
+      background: 'براہ کرم کوئی ایک رنگ چنیں۔',
+    },
+  },
+};
+
+/** The name to show on child screens: the saved one, or "Doctor" / "ڈاکٹر" by default. */
+export const doctorName = (avatar, language) => avatar?.name || AVATAR_TEXT[language === 'ur' ? 'ur' : 'en'].defaultName;

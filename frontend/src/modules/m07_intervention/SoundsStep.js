@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import SpeechBubble from '../../components/SpeechBubble';
 import { colors, spacing, textStyle } from '../../theme';
-import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { BREAK_TEXT, SOUNDS } from './calmingBreakText';
 import SoundTile from './SoundTile';
@@ -25,7 +25,7 @@ export default function SoundsStep({ language, onDone, voice }) {
         selected={selected === s.id} onPress={() => setSelected(s.id)} />)}
     </View>
     <View style={styles.doctorRow}>
-      <DoctorAvatar size={110} speaking={speaking} language={language} />
+      <ChildDoctor size={110} speaking={speaking} language={language} />
       <View style={styles.bubble}><SpeechBubble text={text.soundsDoctor} language={language} tail="side" variant="label" onReplay={replay} /></View>
     </View>
     <ActionButton testID="sounds-continue" title={selected ? text.next : text.skip} variant="calm"

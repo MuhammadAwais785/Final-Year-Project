@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { colors, radius, spacing, textStyle } from '../../theme';
-import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import MilestoneBadge from './MilestoneBadge';
 import { NAMING_TEXT } from './objectNamingText';
@@ -13,7 +13,7 @@ export default function RoundSummary({ summary, language, text = NAMING_TEXT[lan
   const [praise] = useState(() => pickPraise(language)); // picked once so it does not change on re-render
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
-    <DoctorAvatar size={170} speaking={speaking} language={language} />
+    <ChildDoctor size={170} speaking={speaking} language={language} />
     <Text
       accessibilityLabel={language === 'ur' ? `${summary.stars} ${summary.stars === 1 ? 'ستارہ' : 'ستارے'}` : `${summary.stars} stars`}
       style={styles.stars}>{'★'.repeat(Math.min(summary.stars, 12))}</Text>
