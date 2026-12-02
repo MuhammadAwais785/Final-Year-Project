@@ -1,6 +1,6 @@
 /**
  * Shared shape of a speech game item (BR-10: English and Urdu for every target word).
- * Used by object naming and colour matching.
+ * Used by object naming, colour matching and sound imitation.
  */
 export const makeWordItem = (id, en, ur, level = 1) => ({
   id,

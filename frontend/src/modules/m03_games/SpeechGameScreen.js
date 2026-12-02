@@ -30,7 +30,7 @@ const persist = (sessions, childId, activity, startedAt, endedAt, state, partial
 const newRound = (ids, size) => createRound(pickPrompts(ids, size));
 
 /**
- * Shared screen for the speech games: object naming (UC-11) and colour matching (UC-12) (UI-3, UI-4, UI-7).
+ * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
  * `content` is { itemById(id), itemIds(level), text: { en, ur }, activity }; PromptCard shows an icon or a swatch.
  * Owns the round state and the listen loop: listen -> applyResult -> feedback.
  * phase: 'listening' | 'retry' (message shown, tap the mic) | 'correct' | 'moving_on' | 'done'.

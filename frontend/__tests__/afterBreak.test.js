@@ -1,4 +1,5 @@
 import { pickActivityAfterBreak } from '../src/modules/m07_intervention/afterBreak';
+import { soundItemIds } from '../src/modules/m03_games/soundContent';
 import { easyRoundFor } from '../src/modules/m03_games/easyRound';
 import { colourItem } from '../src/modules/m03_games/colourContent';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';
@@ -57,6 +58,14 @@ describe('pickActivityAfterBreak', () => {
   });
   it('skips empty entries in the list', () => {
     expect(pickActivityAfterBreak({ stressedActivity: 'x', activities: [null, undefined, act('b', 1)] })).toBe('b');
+  });
+});
+
+describe('easyRoundFor sound imitation', () => {
+  it('gives level-1 sound ids and a short round', () => {
+    const round = easyRoundFor('sound_imitation');
+    expect(round.roundSize).toBe(GAME.EASY_ROUND_SIZE);
+    expect(round.itemIds).toEqual(soundItemIds(1));
   });
 });
 

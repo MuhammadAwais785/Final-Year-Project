@@ -12,6 +12,7 @@ import PinScreen from '../modules/m01_onboarding/PinScreen';
 import * as pinStore from '../modules/m01_onboarding/pinStore';
 import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
+import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
 import RoundSummary from '../modules/m03_games/RoundSummary';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
@@ -44,6 +45,8 @@ export const SCREENS = [
   { id: 'naming-ur', title: 'Object naming game (Urdu)', child: ALI_UR, render: (back) => <ObjectNamingScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'colour-en', title: 'Colour matching game (English)', child: ALI, render: (back) => <ColourMatchingScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'colour-ur', title: 'Colour matching game (Urdu)', child: ALI_UR, render: (back) => <ColourMatchingScreen startStars={12} onDone={back} onExit={back} /> },
+  { id: 'sound-en', title: 'Sound imitation game (English)', child: ALI, render: (back) => <SoundImitationScreen startStars={12} onDone={back} onExit={back} /> },
+  { id: 'sound-ur', title: 'Sound imitation game (Urdu)', child: ALI_UR, render: (back) => <SoundImitationScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'naming-summary', title: 'Object naming summary', child: ALI, render: (back) => <SummarySample language="en" back={back} /> },
   { id: 'naming-milestone', title: 'Object naming summary with daily badge', child: ALI, render: (back) => <SummarySample language="en" milestone back={back} /> },
   { id: 'calm-start-en', title: 'Calming break: start (English)', child: ALI, render: (back) => <CalmingBreakScreen onDone={back} onExit={back} /> },

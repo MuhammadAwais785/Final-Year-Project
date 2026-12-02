@@ -1,0 +1,51 @@
+import { SOUND_IMITATION, soundItem, soundItemIds } from '../src/modules/m03_games/soundContent';
+import { objectItem } from '../src/modules/m03_games/objectNamingContent';
+import { LEVELS } from '../src/utils/constants';
+
+const { items } = SOUND_IMITATION;
+
+describe('Sound imitation content (UC-13, BR-10, BR-16)', () => {
+  test('ids are unique and every level has a full round of items', () => {
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+    LEVELS.forEach((level) => expect(soundItemIds(level).length).toBeGreaterThanOrEqual(6));
+  });
+
+  test.each(items.map((i) => [i.id, i]))('%s has icon, both languages and clues', (_id, item) => {
+    expect(item.icon).toBeTruthy();
+    ['en', 'ur'].forEach((lang) => {
+      const { word, accepted, clue } = item[lang];
+      expect(word.trim()).not.toBe('');
+      expect(clue.trim()).not.toBe('');
+      expect(accepted).toContain(word);
+    });
+  });
+
+  test.each(['en', 'ur'])('no %s accepted string belongs to two items (BR-16)', (lang) => {
+    const all = items.flatMap((i) => i[lang].accepted.map((a) => a.toLowerCase()));
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  test('soundItemIds(level) returns only that level', () => {
+    LEVELS.forEach((level) => soundItemIds(level).forEach((id) => expect(soundItem(id).level).toBe(level)));
+    expect(soundItemIds()).toEqual(soundItemIds(1));
+  });
+
+  test('level 3 words keep their object word', () => {
+    expect(soundItem('word_ball').en.word).toBe('ball');
+  });
+
+  test('level 3 words come from the object content, not a copy', () => {
+    soundItemIds(3).forEach((id) => {
+      const o = objectItem(id.replace(/^word_/, ''));
+      const item = soundItem(id);
+      expect(o).toBeTruthy();
+      expect(item.icon).toBe(o.icon);
+      ['en', 'ur'].forEach((lang) => expect(item[lang].accepted).toEqual([o[lang].word]));
+    });
+  });
+
+  test.each(['en', 'ur'])('%s clues are positive and never medical', (lang) => {
+    const bad = /\b(no|not|don't|wrong|bad|therapy|disorder|diagnos\w*)\b|نہیں|غلط|بیماری|علاج/i;
+    items.forEach((i) => expect(i[lang].clue).not.toMatch(bad));
+  });
+});
