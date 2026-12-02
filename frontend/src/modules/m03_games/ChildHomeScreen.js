@@ -9,6 +9,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, fonts, radius, spacing, textStyle } from '../../theme';
 import { ACTIVITIES } from '../../utils/constants';
 import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 
 // The three speech games (UC-11, UC-12, UC-13).
 export const GAMES = [
@@ -27,12 +28,14 @@ const TEXT = {
  * Shows the active child's name, stars, the Doctor's greeting and the three games,
  * in the child's own language (BR-3). There is no other way out than holding the exit button.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit }) {
+export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice }) {
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = TEXT[language];
   const rtl = language === 'ur';
   const name = child?.name ?? '';
+  const greeting = text.greeting(name);
+  const { speaking, replay } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
 
   return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content}>
@@ -48,8 +51,8 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit }) {
       </View>
 
       <View style={styles.doctorArea}>
-        <SpeechBubble text={text.greeting(name)} language={language} variant="childTitle" />
-        <DoctorAvatar size={190} language={language} />
+        <SpeechBubble text={greeting} language={language} variant="childTitle" onReplay={replay} />
+        <DoctorAvatar size={190} speaking={speaking} language={language} />
       </View>
 
       <View style={styles.tiles}>

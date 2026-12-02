@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { spacing } from '../../theme';
 import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import BreathingCircle from './BreathingCircle';
 import { BREAK_TEXT } from './calmingBreakText';
 
@@ -13,12 +14,14 @@ export const BREATH_CYCLES = 3;
  * Guided breathing (FR-20): in, out, in, out... for a fixed number of cycles, then onDone.
  * "I feel better" lets the child finish early (onSkip). All timers stop on unmount.
  */
-export default function BreathingStep({ language, onDone, onSkip, breathMs = BREATH_MS, cycles = BREATH_CYCLES }) {
+export default function BreathingStep({ language, onDone, onSkip, breathMs = BREATH_MS, cycles = BREATH_CYCLES, voice }) {
   const text = BREAK_TEXT[language];
   const [index, setIndex] = useState(0); // even = breathe in, odd = breathe out
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const phase = index % 2 === 0 ? 'in' : 'out';
+  // Spoken softly, once per breath: young children cannot read the cue (FR-5, BR-30). The visual circle stays the main guide.
+  const { speaking } = useDoctorLine(phase === 'in' ? text.breatheIn : text.breatheOut, language, { voice, soft: true });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -30,7 +33,7 @@ export default function BreathingStep({ language, onDone, onSkip, breathMs = BRE
 
   return <View style={styles.wrap}>
     <BreathingCircle phase={phase} durationMs={breathMs} label={phase === 'in' ? text.breatheIn : text.breatheOut} language={language} />
-    <DoctorAvatar size={150} language={language} />
+    <DoctorAvatar size={150} speaking={speaking} language={language} />
     <View style={styles.action}>
       <ActionButton testID="feel-better" title={text.feelBetter} variant="calm" language={language} onPress={onSkip} />
     </View>

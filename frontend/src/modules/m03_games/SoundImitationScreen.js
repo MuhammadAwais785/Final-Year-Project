@@ -4,7 +4,8 @@ import { soundItem, soundItemIds } from './soundContent';
 import { ACTIVITIES, LEVELS } from '../../utils/constants';
 import { SOUND_TEXT } from './soundText';
 
-const CONTENT = { itemById: soundItem, itemIds: soundItemIds, text: SOUND_TEXT, activity: ACTIVITIES.SOUND_IMITATION };
+const CONTENT = { itemById: soundItem, itemIds: soundItemIds, text: SOUND_TEXT, activity: ACTIVITIES.SOUND_IMITATION,
+  promptLine: (item, language, text) => `${text.ask} ${item[language].word}` }; // the Doctor says the sound to copy (FR-5)
 
 /**
  * Sound imitation game (UC-13, BR-16): the shared speech game with sounds, syllables or words.
