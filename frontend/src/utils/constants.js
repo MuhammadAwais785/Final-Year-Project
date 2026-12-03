@@ -11,11 +11,14 @@ export const LEVELS = [1, 2, 3];
 // move on after 5 tries (UC-5 E2), stars 2 / 1 with a hint (BR-11, BR-13), listen 6s (FR-11), short easy round of 3 after a calming break (BR-28).
 // DAILY_MILESTONE_STARS: still to be confirmed with the supervisor (FR-8).
 export const GAME = { ROUND_SIZE: 6, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: 5, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: 6000, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: 10 };
+// Saved game sessions kept on the phone per child (UC-5 POST-1). Past this, the oldest synced sessions are dropped; unsynced ones are always kept. 200 is our own guess.
+export const SESSIONS = { MAX_PER_CHILD: 200 };
 // Speech recogniser thresholds (M04, TBD-03). Values are starting points; supervisor to confirm.
 // CONFIDENCE_MIN: below this → inconclusive (BR-22). SCORE_PASS: below this → incorrect (BR-23).
 export const SPEECH = { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 };
-// Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: correct-in-a-row before promoting.
-export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3 };
+// Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: consecutive passed rounds before promoting.
+// ROUND_PASS_RATIO: minimum correct/practiced ratio for a completed round to count as passed (to confirm with supervisor).
+export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7 };
 // Break trigger (M07, BR-27, TBD-04). WINDOW_MS: sustained-stress window. STRESS_THRESHOLD: 0–1.
 // MIN_SAMPLES: minimum indicator snapshots in the window before we can trigger.
 // MIN_SPAN_RATIO: the samples must cover this share of the window (sustained, not a spike).
