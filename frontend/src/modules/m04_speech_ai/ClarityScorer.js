@@ -13,8 +13,15 @@
  *  - No match                                      → 0
  */
 
+import { IMITATION, LEVELS } from '../../utils/constants';
+
 // Targets shorter than this need an exact match; longer ones allow one slip.
 const MIN_LENGTH_FOR_TYPO = 5;
+
+/** Collapse consecutive identical characters ("aaa" → "a", "maaa" → "ma") for phoneme checks. */
+function squeezeRepeats(word) {
+  return word.replace(/(.)\1+/g, '$1');
+}
 
 /** Levenshtein edit distance between two strings (small words only). */
 function editDistance(a, b) {
@@ -93,4 +100,72 @@ export function scoreClarity(transcript, expectedWord) {
   }
 
   return { score: bestScore, label: bestLabel };
+}
+
+/**
+ * Return the passing clarity score threshold for a Sound Imitation level (BR-16).
+ * Level 1 (phoneme/sound) is soft (40); Level 2 (syllable) is 50; Level 3 (word) is 60.
+ *
+ * @param {number} [level=1] - 1, 2, or 3 from LEVELS
+ * @returns {number}
+ */
+export function imitationPassThreshold(level = LEVELS?.[0] ?? 1) {
+  if (level === 1) return IMITATION?.PHONEME_PASS ?? 40;
+  if (level === 2) return IMITATION?.SYLLABLE_PASS ?? 50;
+  return IMITATION?.WORD_PASS ?? 60;
+}
+
+/**
+ * Score a Sound Imitation attempt across phoneme (1), syllable (2), and word (3) levels (BR-16).
+ *
+ * @param {string}          transcript       - What the speech engine heard
+ * @param {string|string[]} expectedOrAccepted - Target word/sound or array of accepted spellings
+ * @param {number}          [level=1]        - 1 (sound), 2 (syllable), or 3 (word)
+ * @returns {{ score: number, label: 'perfect'|'good'|'try_again'|'no_match' }}
+ */
+export function scoreImitation(transcript, expectedOrAccepted, level = LEVELS?.[0] ?? 1) {
+  const targets = Array.isArray(expectedOrAccepted) ? expectedOrAccepted : [expectedOrAccepted];
+  const heard = normalise(transcript);
+  const threshold = imitationPassThreshold(level);
+
+  if (!heard || targets.length === 0) return { score: 0, label: 'no_match' };
+
+  const words = heard.split(/\s+/);
+  let bestScore = 0;
+
+  for (const rawTarget of targets) {
+    const target = normalise(rawTarget);
+    if (!target) continue;
+
+    // 1. Standard clarity rules first (exact = 100, plural/prefix = 85, 5+ typo = 60).
+    let score = scoreClarity(transcript, rawTarget).score;
+
+    // 2. Level-specific leniency for short sounds (Level 1) and syllables (Level 2).
+    if (score === 0 && level === 1) {
+      const targetSqueezed = squeezeRepeats(target);
+      for (const w of words) {
+        // Vowel stretches / truncated single sounds ("a" or "aaa" for "aa", "maaa" for "ma").
+        if (squeezeRepeats(w) === targetSqueezed) {
+          score = Math.max(score, 50);
+        }
+      }
+    } else if (score === 0 && level === 2) {
+      const targetSqueezed = squeezeRepeats(target);
+      for (const w of words) {
+        if (squeezeRepeats(w) === targetSqueezed || (target.length >= 4 && editDistance(w, target) <= 1)) {
+          score = Math.max(score, 55);
+        }
+      }
+    }
+
+    if (score > bestScore) bestScore = score;
+    if (bestScore === 100) break;
+  }
+
+  let label = 'no_match';
+  if (bestScore === 100) label = 'perfect';
+  else if (bestScore >= threshold) label = 'good';
+  else if (bestScore > 0) label = 'try_again';
+
+  return { score: bestScore, label };
 }

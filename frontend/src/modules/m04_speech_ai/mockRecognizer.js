@@ -25,8 +25,9 @@
  * If not granted → no_response immediately (never tries to record).
  */
 
-import { GAME } from '../../utils/constants';
+import { GAME, SPEECH } from '../../utils/constants';
 import { requestMicrophone } from '../../utils/permissions';
+import { imitationPassThreshold } from './ClarityScorer';
 
 // ─── Mock outcomes ───────────────────────────────────────────────────────────
 
@@ -37,9 +38,12 @@ const SIMULATE_MAP = {
   silence:  'no_response',
 };
 
-/** Build the full result object for a given status. */
-function buildResult(status, acceptedAnswers) {
-  switch (status) {
+/** Build the full result object for a given status and optional imitation level. */
+function buildResult(status, acceptedAnswers, level) {
+  const passThreshold = level != null ? imitationPassThreshold(level) : (SPEECH?.SCORE_PASS ?? 60);
+  const effectiveStatus = status === 'recognized' && passThreshold > 90 ? 'incorrect' : status;
+
+  switch (effectiveStatus) {
     case 'recognized':
       return {
         heard:      acceptedAnswers[0] ?? null,
@@ -99,22 +103,23 @@ function createMock() {
   }
 
   /**
-   * @param {object} opts
+   * @param {object}   opts
    * @param {string[]} opts.acceptedAnswers - words the child should say
-   * @param {'en'|'ur'}  opts.language
-   * @param {number}     opts.listenMs      - how long to wait (games use ~6000)
+   * @param {'en'|'ur'} opts.language
+   * @param {number}   [opts.listenMs]      - how long to wait (games use ~6000)
+   * @param {number}   [opts.level]         - optional difficulty level (1/2/3 for sound imitation BR-16)
    * @returns {Promise<{ heard, confidence, score, status }>}
    *
    * Intentionally NOT async so cancel() can interrupt synchronously.
    * Mic permission is checked in the background after pending is set.
    */
-  function recognize({ acceptedAnswers = [], listenMs = GAME.LISTEN_MS } = {}) {
+  function recognize({ acceptedAnswers = [], listenMs = GAME.LISTEN_MS, level } = {}) {
     // One listen at a time — an earlier pending call resolves as no_response
     cancel();
 
     // Mic already known denied — resolve immediately
     if (micGranted === false) {
-      return Promise.resolve(buildResult('no_response', []));
+      return Promise.resolve(buildResult('no_response', [], level));
     }
 
     const outcome = nextOutcome ?? 'recognized';
@@ -126,7 +131,7 @@ function createMock() {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         pending = null;
-        resolve(buildResult(outcome, acceptedAnswers));
+        resolve(buildResult(outcome, acceptedAnswers, level));
       }, wait);
       pending = { timer, resolve, answers: acceptedAnswers };
 

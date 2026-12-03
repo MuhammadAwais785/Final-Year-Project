@@ -21,3 +21,4 @@
  */
 
 export { speechRecognizer } from './mockRecognizer';
+export { scoreClarity, scoreImitation, imitationPassThreshold } from './ClarityScorer';

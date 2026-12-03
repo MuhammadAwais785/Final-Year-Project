@@ -18,10 +18,12 @@ jest.mock('../src/utils/permissions', () => ({
   requestMicrophone: jest.fn().mockResolvedValue('granted'),
 }));
 
-// Mock constants — provide GAME and SPEECH values without React Native
+// Mock constants — provide GAME, SPEECH, IMITATION, and LEVELS values without React Native
 jest.mock('../src/utils/constants', () => ({
   GAME: { LISTEN_MS: 6000 },
   SPEECH: { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 },
+  IMITATION: { PHONEME_PASS: 40, SYLLABLE_PASS: 50, WORD_PASS: 60 },
+  LEVELS: [1, 2, 3],
 }));
 
 // We re-import inside each test so the mock resets cleanly
@@ -133,5 +135,26 @@ describe('speechRecognizer — status rules', () => {
     expect(first.heard).toBeNull();
     const second = await speechRecognizer.recognize({ acceptedAnswers: ['cat'], listenMs: 5000 });
     expect(second.status).toBe('no_response');
+  });
+
+  test('accepts optional level parameter for Sound Imitation without breaking', async () => {
+    const { speechRecognizer } = mod;
+    speechRecognizer.simulate('correct');
+    const ok = await speechRecognizer.recognize({
+      acceptedAnswers: ['aa', 'ah'],
+      language: 'en',
+      listenMs: 100,
+      level: 1,
+    });
+    expect(ok.status).toBe('recognized');
+
+    speechRecognizer.simulate('wrong');
+    const wrong = await speechRecognizer.recognize({
+      acceptedAnswers: ['aa', 'ah'],
+      language: 'en',
+      listenMs: 100,
+      level: 1,
+    });
+    expect(wrong.status).toBe('incorrect');
   });
 });

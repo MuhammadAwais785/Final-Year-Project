@@ -76,3 +76,39 @@ export function nextDifficulty(childId, activity, history = []) {
 
   return { level: currentLevel, unlocked };
 }
+
+/**
+ * Convert saved rounds from sessionStore.getSessions() into nextDifficulty() history.
+ *
+ * Rules:
+ *   • getSessions() returns newest first; nextDifficulty() expects oldest first (most-recent LAST),
+ *     so the filtered array is reversed without mutating the caller's array.
+ *   • Incomplete (`partial === true`) rounds are skipped so a calming break or early exit
+ *     never breaks the child's streak.
+ *   • Rounds with `practiced <= 0` are skipped to avoid dividing by zero.
+ *   • A completed round counts as `correct: true` when `correct / practiced >= DIFFICULTY.ROUND_PASS_RATIO`.
+ *
+ * @param {object[]} sessions - newest-first sessions from sessionStore.getSessions(childId)
+ * @param {string}   [activity] - optional ACTIVITIES id to filter by
+ * @returns {{ correct: boolean, level: number }[]}
+ */
+export function sessionsToHistory(sessions = [], activity = null) {
+  if (!Array.isArray(sessions) || sessions.length === 0) return [];
+
+  const history = [];
+  // Walk backwards so oldest sessions end up first and the most recent round ends up last.
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const s = sessions[i];
+    if (!s || s.partial) continue;
+    if (activity && s.activity !== activity) continue;
+    if (!s.practiced || s.practiced <= 0) continue;
+
+    const ratio = (s.correct || 0) / s.practiced;
+    const level = LEVELS.includes(s.level) ? s.level : LEVELS[0];
+    history.push({
+      correct: ratio >= DIFFICULTY.ROUND_PASS_RATIO,
+      level,
+    });
+  }
+  return history;
+}

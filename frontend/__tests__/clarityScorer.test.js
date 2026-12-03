@@ -4,8 +4,8 @@
  * Tests for ClarityScorer (pure logic, no native modules needed).
  */
 
-import { scoreClarity } from '../src/modules/m04_speech_ai/ClarityScorer';
-import { SPEECH } from '../src/utils/constants';
+import { imitationPassThreshold, scoreClarity, scoreImitation } from '../src/modules/m04_speech_ai/ClarityScorer';
+import { IMITATION, LEVELS, SPEECH } from '../src/utils/constants';
 
 describe('scoreClarity', () => {
   test('exact match → 100', () => {
@@ -104,6 +104,38 @@ describe('wrong words never pass', () => {
   test('Arabic letter forms from the recogniser match Urdu words', () => {
     expect(scoreClarity('\u0628\u0644\u064A', 'بلی').score).toBe(100);
     expect(scoreClarity('\u0643\u062A\u0627', 'کتا').score).toBe(100);
+  });
+});
+
+describe('scoreImitation (Sound Imitation BR-16)', () => {
+  test('uses level-based thresholds from IMITATION constants', () => {
+    expect(imitationPassThreshold(LEVELS[0])).toBe(IMITATION.PHONEME_PASS);
+    expect(imitationPassThreshold(LEVELS[1])).toBe(IMITATION.SYLLABLE_PASS);
+    expect(imitationPassThreshold(LEVELS[2])).toBe(IMITATION.WORD_PASS);
+  });
+
+  test('level 1 passes exact phoneme and stretched/shortened vowel sounds', () => {
+    expect(scoreImitation('aa', ['aa', 'ah'], 1)).toEqual({ score: 100, label: 'perfect' });
+    const stretched = scoreImitation('aaa', ['aa', 'ah'], 1);
+    expect(stretched.score).toBeGreaterThanOrEqual(IMITATION.PHONEME_PASS);
+    expect(stretched.label).toBe('good');
+    expect(scoreImitation('آ', ['آ', 'آہ'], 1).score).toBe(100);
+  });
+
+  test('level 1 rejects unrelated consonants so ma, ba, and pa stay distinct', () => {
+    expect(scoreImitation('ba', ['ma'], 1)).toEqual({ score: 0, label: 'no_match' });
+    expect(scoreImitation('pa', ['ba'], 1)).toEqual({ score: 0, label: 'no_match' });
+  });
+
+  test('level 2 handles hyphenated syllables and Urdu syllables', () => {
+    expect(scoreImitation('baba', ['ba-ba', 'ba ba', 'baba'], 2)).toEqual({ score: 100, label: 'perfect' });
+    expect(scoreImitation('بابا', ['بابا', 'با با'], 2).score).toBe(100);
+    expect(scoreImitation('mama', ['ba-ba', 'baba'], 2).score).toBe(0);
+  });
+
+  test('level 3 enforces strict word threshold (60)', () => {
+    expect(scoreImitation('cat', ['cat'], 3)).toEqual({ score: 100, label: 'perfect' });
+    expect(scoreImitation('bat', ['cat'], 3).score).toBeLessThan(IMITATION.WORD_PASS);
   });
 });
 
