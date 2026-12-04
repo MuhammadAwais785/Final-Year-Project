@@ -1,0 +1,119 @@
+import React from 'react';
+import { StyleSheet, Text } from 'react-native';
+import ReactTestRenderer from 'react-test-renderer';
+import GameTile, { TONES } from '../src/components/GameTile';
+import { colors } from '../src/theme';
+import LevelBadges from '../src/modules/m03_games/LevelBadges';
+import { levelSummary } from '../src/modules/m03_games/levelBadgesText';
+
+const flat = (node) => StyleSheet.flatten(node.props.style);
+let tree;
+afterEach(() => {
+  ReactTestRenderer.act(() => tree?.unmount());
+  tree = null;
+});
+
+async function render(element) {
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(element);
+  });
+  return tree.root;
+}
+const pill = (root, n) => root.findByProps({ testID: `level-${n}` });
+const textsOf = (node) => node.findAllByType(Text).map((t) => t.props.children);
+
+describe('LevelBadges (FR-9)', () => {
+  test('current is filled, unlocked is light, locked is grey with a lock', async () => {
+    const root = await render(<LevelBadges level={2} unlocked={[1, 2]} language="en" />);
+    expect(flat(pill(root, 2)).backgroundColor).toBe(colors.onSky);
+    expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
+    expect(flat(pill(root, 3)).backgroundColor).toBe(colors.exitBackground);
+    expect(textsOf(pill(root, 3))).toEqual([3, '\u{1F512}']);
+    expect(textsOf(pill(root, 1))).toEqual([1]);
+    expect(textsOf(pill(root, 2))).toEqual([2]);
+  });
+
+  test('the filled current pill takes the tile tone', async () => {
+    const root = await render(<LevelBadges level={2} unlocked={[1, 2]} tone="mint" />);
+    expect(flat(pill(root, 2)).backgroundColor).toBe(TONES.mint.text);
+    expect(flat(pill(root, 2)).backgroundColor).toBe(colors.onMint);
+    expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
+  });
+
+  test('pills are hidden from accessibility, so the tile is the only focus stop', async () => {
+    const root = await render(<LevelBadges level={2} unlocked={[1, 2]} language="en" />);
+    const row = pill(root, 1).parent;
+    expect(row.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(row.props.accessibilityElementsHidden).toBe(true);
+    [1, 2, 3].forEach((n) => {
+      expect(pill(root, n).props.accessible).toBeUndefined();
+      expect(pill(root, n).props.accessibilityLabel).toBeUndefined();
+    });
+  });
+
+  test('Urdu is laid out right to left', async () => {
+    const root = await render(<LevelBadges level={2} unlocked={[1, 2]} language="ur" />);
+    expect(flat(pill(root, 1).parent).flexDirection).toBe('row-reverse');
+  });
+
+  test('the current level is never shown locked, even if missing from unlocked', async () => {
+    const root = await render(<LevelBadges level={3} unlocked={[1]} language="en" />);
+    expect(flat(pill(root, 3)).backgroundColor).toBe(colors.onSky);
+    expect(textsOf(pill(root, 3))).toEqual([3]);
+    expect(textsOf(pill(root, 2))).toEqual([2, '\u{1F512}']);
+    expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
+  });
+
+  test('is not pressable', async () => {
+    const root = await render(<LevelBadges level={1} unlocked={[1]} />);
+    expect(root.findAll((n) => n.props.onPress || n.props.accessibilityRole === 'button')).toEqual([]);
+  });
+
+  test('ignores bad input', async () => {
+    let root = await render(<LevelBadges unlocked={[1]} />);
+    expect(tree.toJSON()).toBeNull();
+    ReactTestRenderer.act(() => tree.unmount());
+    root = await render(<LevelBadges level={9} unlocked={[1]} />);
+    expect(tree.toJSON()).toBeNull();
+    ReactTestRenderer.act(() => tree.unmount());
+    root = await render(<LevelBadges level={1} unlocked={[1, 7, 'x']} />);
+    expect(root.findAll((n) => n.props.testID?.startsWith('level-') && typeof n.type === 'string')).toHaveLength(3);
+    ReactTestRenderer.act(() => tree.unmount());
+    root = await render(<LevelBadges level={1} unlocked="oops" />);
+    expect(textsOf(pill(root, 2))).toEqual([2, '\u{1F512}']);
+  });
+});
+
+describe('levelSummary', () => {
+  test('names the level in the child\'s language', () => {
+    expect(levelSummary(2, 'en')).toBe('Level 2');
+    expect(levelSummary(2, 'ur')).toBe('لیول 2');
+  });
+
+  test('falls back to English for an unknown language', () => {
+    expect(levelSummary(2, 'fr')).toBe('Level 2');
+  });
+});
+
+describe('GameTile badge', () => {
+  test('shows the badge under the title and keeps the title as its label', async () => {
+    const root = await render(<GameTile title="Colours" icon="x" testID="t" badge={<Text>BADGE</Text>} />);
+    expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('Colours');
+    expect(textsOf(root)).toContain('BADGE');
+  });
+
+  test('adds the level to the tile label in English', async () => {
+    const root = await render(<GameTile title="Colours" icon="x" testID="t" badgeLabel="Level 2" badge={<Text>BADGE</Text>} />);
+    expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('Colours, Level 2');
+  });
+
+  test('adds the level to the tile label in Urdu', async () => {
+    const root = await render(<GameTile title="رنگ" icon="x" testID="t" language="ur" badgeLabel="لیول 2" />);
+    expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('رنگ، لیول 2');
+  });
+
+  test('looks the same without a badge', async () => {
+    const root = await render(<GameTile title="Colours" icon="x" />);
+    expect(textsOf(root)).toEqual(['x', 'Colours', '→']);
+  });
+});
