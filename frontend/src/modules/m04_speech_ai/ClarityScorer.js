@@ -1,0 +1,171 @@
+/**
+ * M04 — Speech AI: Clarity Scorer
+ *
+ * Compares what the child said (transcript) to the expected word and returns
+ * a clarity score from 0 to 100. Works for both English and Urdu (BR-3).
+ *
+ * Scoring rules (simple, no external API needed — runs fully on device):
+ *  - Exact match                                   → 100
+ *  - Targets of 4 letters or fewer: only the word plus one ending letter
+ *    ("cat" → "cats")                              → 85; anything else → 0
+ *  - Targets of 5+ letters: one letter more or less at the end ("appl", "apples") → 85,
+ *    otherwise edit distance ≤ 1 ("aple" vs "apple") → 60
+ *  - No match                                      → 0
+ */
+
+import { IMITATION, LEVELS } from '../../utils/constants';
+
+// Targets shorter than this need an exact match; longer ones allow one slip.
+const MIN_LENGTH_FOR_TYPO = 5;
+
+/** Collapse consecutive identical characters ("aaa" → "a", "maaa" → "ma") for phoneme checks. */
+function squeezeRepeats(word) {
+  return word.replace(/(.)\1+/g, '$1');
+}
+
+/** Levenshtein edit distance between two strings (small words only). */
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = [];
+  for (let i = 0; i <= m; i++) {
+    dp.push([]);
+    for (let j = 0; j <= n; j++) {
+      dp[i].push(i === 0 ? j : j === 0 ? i : 0);
+    }
+  }
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] =
+        a[i - 1] === b[j - 1]
+          ? dp[i - 1][j - 1]
+          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[m][n];
+}
+
+/**
+ * Normalise a word: lowercase, strip diacritics (for Urdu transliteration),
+ * trim punctuation and extra spaces.
+ */
+function normalise(word) {
+  if (!word) return '';
+  return word
+    .toLowerCase()
+    .replace(/[\u064B-\u065F]/g, '') // Arabic/Urdu diacritics
+    .replace(/[\u064A\u0649]/g, '\u06CC') // ي ى → ی
+    .replace(/\u0643/g, '\u06A9') // ك → ک
+    .replace(/\u0647/g, '\u06C1') // ه → ہ
+    .replace(/[^a-z0-9\u0600-\u06FF\s]/g, '')
+    .trim();
+}
+
+/**
+ * scoreClarity(transcript, expectedWord) → { score: 0–100, label: string }
+ *
+ * @param {string} transcript   - What the speech engine heard
+ * @param {string} expectedWord - The word the child should say
+ * @returns {{ score: number, label: 'perfect'|'good'|'no_match' }}
+ */
+export function scoreClarity(transcript, expectedWord) {
+  const heard = normalise(transcript);
+  const target = normalise(expectedWord);
+
+  if (!heard || !target) return { score: 0, label: 'no_match' };
+
+  // Exact match
+  if (heard === target) return { score: 100, label: 'perfect' };
+
+  // Check each word in a multi-word transcript — keep the BEST score across all words.
+  // (Early return caused "I see apple" → 'see' scored 40 before 'apple' was checked.)
+  let bestScore = 0;
+  let bestLabel = 'no_match';
+
+  const words = heard.split(/\s+/);
+  for (const w of words) {
+    let score = 0;
+    const gap = Math.abs(w.length - target.length);
+    if (w === target) score = 100;
+    else if (target.length < MIN_LENGTH_FOR_TYPO) {
+      // Short words: exact, or the word plus one ending letter (cat → cats)
+      if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
+    } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
+    else if (editDistance(w, target) <= 1) score = 60;
+    if (score > bestScore) {
+      bestScore = score;
+      bestLabel = score === 100 ? 'perfect' : 'good';
+    }
+    if (bestScore === 100) break; // perfect — no need to check further
+  }
+
+  return { score: bestScore, label: bestLabel };
+}
+
+/**
+ * Return the passing clarity score threshold for a Sound Imitation level (BR-16).
+ * Level 1 (phoneme/sound) is soft (40); Level 2 (syllable) is 50; Level 3 (word) is 60.
+ *
+ * @param {number} [level=1] - 1, 2, or 3 from LEVELS
+ * @returns {number}
+ */
+export function imitationPassThreshold(level = LEVELS?.[0] ?? 1) {
+  if (level === 1) return IMITATION?.PHONEME_PASS ?? 40;
+  if (level === 2) return IMITATION?.SYLLABLE_PASS ?? 50;
+  return IMITATION?.WORD_PASS ?? 60;
+}
+
+/**
+ * Score a Sound Imitation attempt across phoneme (1), syllable (2), and word (3) levels (BR-16).
+ *
+ * @param {string}          transcript       - What the speech engine heard
+ * @param {string|string[]} expectedOrAccepted - Target word/sound or array of accepted spellings
+ * @param {number}          [level=1]        - 1 (sound), 2 (syllable), or 3 (word)
+ * @returns {{ score: number, label: 'perfect'|'good'|'try_again'|'no_match' }}
+ */
+export function scoreImitation(transcript, expectedOrAccepted, level = LEVELS?.[0] ?? 1) {
+  const targets = Array.isArray(expectedOrAccepted) ? expectedOrAccepted : [expectedOrAccepted];
+  const heard = normalise(transcript);
+  const threshold = imitationPassThreshold(level);
+
+  if (!heard || targets.length === 0) return { score: 0, label: 'no_match' };
+
+  const words = heard.split(/\s+/);
+  let bestScore = 0;
+
+  for (const rawTarget of targets) {
+    const target = normalise(rawTarget);
+    if (!target) continue;
+
+    // 1. Standard clarity rules first (exact = 100, plural/prefix = 85, 5+ typo = 60).
+    let score = scoreClarity(transcript, rawTarget).score;
+
+    // 2. Level-specific leniency for short sounds (Level 1) and syllables (Level 2).
+    if (score === 0 && level === 1) {
+      const targetSqueezed = squeezeRepeats(target);
+      for (const w of words) {
+        // Vowel stretches / truncated single sounds ("a" or "aaa" for "aa", "maaa" for "ma").
+        if (squeezeRepeats(w) === targetSqueezed) {
+          score = Math.max(score, 50);
+        }
+      }
+    } else if (score === 0 && level === 2) {
+      const targetSqueezed = squeezeRepeats(target);
+      for (const w of words) {
+        if (squeezeRepeats(w) === targetSqueezed || (target.length >= 4 && editDistance(w, target) <= 1)) {
+          score = Math.max(score, 55);
+        }
+      }
+    }
+
+    if (score > bestScore) bestScore = score;
+    if (bestScore === 100) break;
+  }
+
+  let label = 'no_match';
+  if (bestScore === 100) label = 'perfect';
+  else if (bestScore >= threshold) label = 'good';
+  else if (bestScore > 0) label = 'try_again';
+
+  return { score: bestScore, label };
+}
