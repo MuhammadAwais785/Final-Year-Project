@@ -1,4 +1,5 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { httpError } = require('../utils/httpError');
 
 const MAX_ATTEMPTS = 3; // BR-5
 const REASSESS_DAYS = 30; // BR-6
@@ -18,18 +19,31 @@ const ALLOWED_KEYS = new Set([
   'completedAt'
 ]);
 
-function httpError(status, message) {
-  const err = new Error(message);
-  err.status = status;
-  return err;
-}
-
 function toIsoTimestamp(value, fieldName) {
   const date = new Date(value);
   if (value === undefined || value === null || Number.isNaN(date.getTime())) {
     throw httpError(400, `${fieldName} must be a valid timestamp`);
   }
   return date.toISOString();
+}
+
+/**
+ * Computes BR-6 30-day reassessment eligibility from the latest completed baseline.
+ */
+function computeEligibility(latestCompleted, now = Date.now()) {
+  if (!latestCompleted?.completedAt) {
+    return { canStart: true, daysRemaining: 0, nextAllowedAt: null };
+  }
+  const completedMs = Date.parse(latestCompleted.completedAt);
+  const nextAllowedMs = completedMs + REASSESS_DAYS * DAY_MS;
+  if (!Number.isFinite(completedMs) || now >= nextAllowedMs) {
+    return { canStart: true, daysRemaining: 0, nextAllowedAt: null };
+  }
+  return {
+    canStart: false,
+    daysRemaining: Math.ceil((nextAllowedMs - now) / DAY_MS),
+    nextAllowedAt: new Date(nextAllowedMs).toISOString()
+  };
 }
 
 /**
@@ -58,21 +72,32 @@ function validateBaselineInput(input, expectedChildId) {
   if (!Array.isArray(input.taskIds) || input.taskIds.length === 0) {
     throw httpError(400, 'taskIds must be a non-empty array');
   }
+  const taskIdSet = new Set();
   const taskIds = input.taskIds.map((id) => {
     const clean = String(id || '').trim();
     if (!clean) throw httpError(400, 'Each taskId must be a non-empty string');
+    if (taskIdSet.has(clean)) throw httpError(400, `Duplicate taskId '${clean}'`);
+    taskIdSet.add(clean);
     return clean;
   });
 
   if (!Array.isArray(input.responses)) {
     throw httpError(400, 'responses must be an array');
   }
+  const seenResponseTaskIds = new Set();
   const responses = input.responses.map((r) => {
     if (!r || typeof r !== 'object' || Array.isArray(r)) {
       throw httpError(400, 'Each baseline response must be an object');
     }
     const taskId = String(r.taskId || '').trim();
     if (!taskId) throw httpError(400, 'Response taskId is required');
+    if (!taskIdSet.has(taskId)) {
+      throw httpError(400, `Response taskId '${taskId}' is not in taskIds`);
+    }
+    if (seenResponseTaskIds.has(taskId)) {
+      throw httpError(400, `Duplicate response for taskId '${taskId}'`);
+    }
+    seenResponseTaskIds.add(taskId);
     if (!ALLOWED_RESULTS.has(r.result)) throw httpError(400, 'Invalid baseline response result');
     if (!Number.isInteger(r.attempts) || r.attempts < 1 || r.attempts > MAX_ATTEMPTS) {
       throw httpError(400, `Response attempts must be between 1 and ${MAX_ATTEMPTS} (BR-5)`);
@@ -103,6 +128,10 @@ function validateBaselineInput(input, expectedChildId) {
     completedAt = toIsoTimestamp(input.completedAt, 'completedAt');
   }
 
+  if (completedAt && Date.parse(completedAt) < Date.parse(startedAt)) {
+    throw httpError(400, 'completedAt cannot be before startedAt');
+  }
+
   return {
     baseline_id: baselineId,
     checklist_version: checklistVersion,
@@ -131,7 +160,7 @@ function toResponse(row) {
   };
 }
 
-async function findByChild(guardianId, childId) {
+async function findByChild(guardianId, childId, now = Date.now()) {
   const { data, error } = await getSupabase()
     .from('baselines')
     .select('*')
@@ -145,8 +174,9 @@ async function findByChild(guardianId, childId) {
     .filter((b) => b.status === 'complete' && b.completedAt)
     .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))[0] || null;
   const inProgress = baselines.find((b) => b.status === 'incomplete') || null;
+  const eligibility = computeEligibility(latestCompleted, now);
 
-  return { latestCompleted, inProgress, baselines };
+  return { latestCompleted, inProgress, baselines, eligibility };
 }
 
 /**
@@ -203,6 +233,7 @@ async function saveForChild(guardianId, childId, input) {
 
 module.exports = {
   REASSESS_DAYS,
+  computeEligibility,
   findByChild,
   saveForChild,
   toResponse

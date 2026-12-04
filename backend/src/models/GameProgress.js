@@ -2,25 +2,71 @@ const Session = require('./Session');
 
 const DAILY_MILESTONE_STARS = 10; // Matches frontend GAME.DAILY_MILESTONE_STARS
 const ACTIVITY_IDS = ['object_naming', 'colour_matching', 'sound_imitation'];
+const LEVELS = [1, 2, 3];
+const PROMOTE_AFTER_CORRECT = 3;
+const ROUND_PASS_RATIO = 0.7;
 
-function startOfUtcDay(now) {
-  const d = new Date(now);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+/**
+ * Returns the UTC timestamp (ms) of local day start given optional timezone offset east of UTC in minutes.
+ */
+function startOfDayWithOffset(now, tzOffsetMinutes = 0) {
+  const offsetMs = Number.isInteger(tzOffsetMinutes) ? tzOffsetMinutes * 60 * 1000 : 0;
+  const shifted = new Date(now + offsetMs);
+  const shiftedMidnight = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate());
+  return shiftedMidnight - offsetMs;
 }
 
 /**
- * Computes single-child rewards and per-activity game progress (FR-6, FR-8, BR-19, BR-28).
- * Only finished rounds (`partial === false`) credit stars to totals, matching phone rewardStore.
+ * Mirrors frontend M-06 nextDifficulty() promotion rule (BR-14):
+ * never demotes; promotes one step after 3 consecutive completed passing rounds at the current level.
  */
-function computeChildProgress(sessions = [], now = Date.now()) {
-  const dayStart = startOfUtcDay(now);
+function deriveDifficultyFromSessions(newestFirstSessions, activity) {
+  const history = [];
+  for (let i = newestFirstSessions.length - 1; i >= 0; i--) {
+    const s = newestFirstSessions[i];
+    if (!s || s.partial || s.activity !== activity || !s.practiced || s.practiced <= 0) continue;
+    const level = LEVELS.includes(s.level) ? s.level : LEVELS[0];
+    history.push({ correct: (s.correct || 0) / s.practiced >= ROUND_PASS_RATIO, level });
+  }
+
+  const currentLevel = history.length > 0 ? history[history.length - 1].level : LEVELS[0];
+  const unlockedSet = new Set([currentLevel]);
+  history.forEach((h) => unlockedSet.add(h.level));
+
+  let streak = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].level !== currentLevel || !history[i].correct) break;
+    streak += 1;
+  }
+
+  const idx = LEVELS.indexOf(currentLevel);
+  let level = currentLevel;
+  if (idx < LEVELS.length - 1 && streak >= PROMOTE_AFTER_CORRECT) {
+    level = LEVELS[idx + 1];
+    unlockedSet.add(level);
+  }
+
+  return {
+    level,
+    unlocked: LEVELS.filter((l) => unlockedSet.has(l))
+  };
+}
+
+/**
+ * Computes single-child rewards, unlocked levels, and per-activity game progress (FR-6, FR-8, BR-14, BR-19, BR-28).
+ */
+function computeChildProgress(sessions = [], now = Date.now(), { tzOffsetMinutes = 0 } = {}) {
+  const dayStart = startOfDayWithOffset(now, tzOffsetMinutes);
   let totalStars = 0;
   let todayStars = 0;
 
   const byActivity = {};
   for (const id of ACTIVITY_IDS) {
+    const diff = deriveDifficultyFromSessions(sessions, id);
     byActivity[id] = {
       activity: id,
+      currentLevel: diff.level,
+      unlockedLevels: diff.unlocked,
       sessionsCount: 0,
       completedCount: 0,
       totalPracticed: 0,
@@ -68,16 +114,20 @@ function computeChildProgress(sessions = [], now = Date.now()) {
   };
 }
 
-async function getProgressForChild(guardianId, childId, now = Date.now()) {
+async function getProgressForChild(guardianId, childId, now = Date.now(), { tzOffsetMinutes = 0 } = {}) {
   const sessions = await Session.findRecentByGuardian(guardianId, { childId, limit: 1000 });
   return {
     childId,
-    ...computeChildProgress(sessions, now)
+    ...computeChildProgress(sessions, now, { tzOffsetMinutes })
   };
 }
 
 module.exports = {
+  ACTIVITY_IDS,
   DAILY_MILESTONE_STARS,
+  LEVELS,
+  startOfDayWithOffset,
+  deriveDifficultyFromSessions,
   computeChildProgress,
   getProgressForChild
 };

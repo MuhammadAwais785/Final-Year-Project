@@ -1,26 +1,34 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Guardian = require('../models/Guardian');
+const { badRequest } = require('../utils/httpError');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PIN_RE = /^\d{4}$/;
 const NAME_MAX_LENGTH = 60;
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 128;
+const PIN_MAX_ATTEMPTS = 5; // BR-34
+const PIN_LOCK_MS = 5 * 60 * 1000; // BR-34
+const RESET_CODE_TTL_MS = 15 * 60 * 1000;
 const LANGUAGES = new Set(['en', 'ur']);
 const PROFILE_UPDATE_KEYS = new Set(['name', 'language']);
 
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
+let resetCodeNotifier = null;
+
+/**
+ * Configures a delivery handler (e.g., mailer or test hook) for password reset codes.
+ */
+function setResetCodeNotifier(handler) {
+  resetCodeNotifier = typeof handler === 'function' ? handler : null;
 }
 
-function tokenFor(id) {
+function tokenFor(id, tokenVersion = 1) {
   if (!process.env.JWT_SECRET) {
     throw new Error('JWT_SECRET is not configured');
   }
-  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign({ id, tv: tokenVersion }, process.env.JWT_SECRET, { expiresIn: '7d' });
 }
 
 function normalizeEmail(raw) {
@@ -45,6 +53,73 @@ function validatePin(raw, fieldName = 'PIN') {
   return raw;
 }
 
+function hashResetCode(code) {
+  return crypto.createHash('sha256').update(String(code)).digest('hex');
+}
+
+function safeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || a.length === 0) {
+    return false;
+  }
+  return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
+function getActivePinLock(guardian, now = Date.now()) {
+  if (!guardian?.pin_locked_until) return null;
+  const untilMs = Date.parse(guardian.pin_locked_until);
+  if (!Number.isFinite(untilMs) || untilMs <= now) return null;
+  return {
+    lockedUntil: new Date(untilMs).toISOString(),
+    retryAfterSeconds: Math.max(1, Math.ceil((untilMs - now) / 1000))
+  };
+}
+
+async function handleFailedPinAttempt(guardian, now = Date.now()) {
+  const activeLock = getActivePinLock(guardian, now);
+  if (activeLock) {
+    return {
+      status: 429,
+      body: {
+        valid: false,
+        locked: true,
+        attemptsLeft: 0,
+        ...activeLock,
+        message: 'Too many incorrect PIN attempts. Try again in 5 minutes.'
+      }
+    };
+  }
+
+  const prevExpired = guardian.pin_locked_until && Date.parse(guardian.pin_locked_until) <= now;
+  const failures = (prevExpired ? 0 : (guardian.pin_failed_attempts || 0)) + 1;
+
+  if (failures >= PIN_MAX_ATTEMPTS) {
+    const lockedUntil = new Date(now + PIN_LOCK_MS).toISOString();
+    await Guardian.setPinLockState(guardian.id, { failedAttempts: failures, lockedUntil });
+    return {
+      status: 429,
+      body: {
+        valid: false,
+        locked: true,
+        attemptsLeft: 0,
+        lockedUntil,
+        retryAfterSeconds: Math.ceil(PIN_LOCK_MS / 1000),
+        message: 'Too many incorrect PIN attempts. Try again in 5 minutes.'
+      }
+    };
+  }
+
+  await Guardian.setPinLockState(guardian.id, { failedAttempts: failures, lockedUntil: null });
+  return {
+    status: 401,
+    body: {
+      valid: false,
+      locked: false,
+      attemptsLeft: PIN_MAX_ATTEMPTS - failures,
+      message: 'Incorrect PIN'
+    }
+  };
+}
+
 async function register(req, res) {
   const { name, email, password, language } = req.body || {};
 
@@ -67,14 +142,14 @@ async function register(req, res) {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const guardian = await Guardian.create({
+  const { guardian, tokenVersion } = await Guardian.create({
     name: trimmedName,
     email: normalizedEmail,
     passwordHash,
     language: normalizedLang
   });
 
-  return res.status(201).json({ token: tokenFor(guardian.id), guardian });
+  return res.status(201).json({ token: tokenFor(guardian.id, tokenVersion), guardian });
 }
 
 async function login(req, res) {
@@ -91,9 +166,17 @@ async function login(req, res) {
   }
 
   return res.json({
-    token: tokenFor(guardian.id),
+    token: tokenFor(guardian.id, guardian.token_version ?? 1),
     guardian: Guardian.toPublicGuardian(guardian)
   });
+}
+
+/**
+ * Revokes the current guardian's JWTs across sessions by incrementing token_version.
+ */
+async function logout(req, res) {
+  await Guardian.incrementTokenVersion(req.guardianId);
+  return res.json({ loggedOut: true });
 }
 
 async function me(req, res) {
@@ -147,7 +230,8 @@ async function updateMe(req, res) {
 }
 
 /**
- * Changes the guardian's login password after verifying their current password.
+ * Changes the guardian's login password after verifying their current password,
+ * revoking older JWTs and returning a refreshed session token.
  */
 async function changePassword(req, res) {
   const { currentPassword, newPassword } = req.body || {};
@@ -167,8 +251,72 @@ async function changePassword(req, res) {
   }
 
   const nextHash = await bcrypt.hash(newPassword, 12);
+  const nextVersion = await Guardian.setPasswordHash(guardian.id, nextHash);
+  return res.json({
+    message: 'Password updated',
+    token: tokenFor(guardian.id, nextVersion ?? ((guardian.token_version ?? 1) + 1))
+  });
+}
+
+/**
+ * Issues a time-limited password reset code without revealing account existence.
+ */
+async function forgotPassword(req, res) {
+  const normalizedEmail = normalizeEmail(req.body?.email);
+  const guardian = await Guardian.findByEmail(normalizedEmail);
+
+  if (guardian) {
+    const code = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + RESET_CODE_TTL_MS).toISOString();
+    await Guardian.setPasswordResetToken(guardian.id, hashResetCode(code), expiresAt);
+
+    if (resetCodeNotifier) {
+      await resetCodeNotifier({
+        guardianId: guardian.id,
+        email: guardian.email,
+        language: guardian.language,
+        code,
+        expiresAt
+      });
+    } else if (process.env.NODE_ENV === 'development') {
+      console.log(`[Auth] Password reset code for ${guardian.email}: ${code} (expires ${expiresAt})`);
+    }
+  }
+
+  return res.json({
+    message: 'If an account matches that email, a password reset code has been sent.'
+  });
+}
+
+/**
+ * Resets a guardian's password using a single-use reset code and revokes all active JWTs.
+ */
+async function resetPassword(req, res) {
+  const { email, code, newPassword } = req.body || {};
+  const normalizedEmail = normalizeEmail(email);
+  const normalizedCode = typeof code === 'string' ? code.trim() : '';
+  if (!normalizedCode) {
+    throw badRequest('Reset code is required');
+  }
+  validatePassword(newPassword, 'New password');
+
+  const guardian = await Guardian.findByEmail(normalizedEmail);
+  const expiresMs = guardian?.password_reset_expires_at ? Date.parse(guardian.password_reset_expires_at) : 0;
+  const incomingHash = hashResetCode(normalizedCode);
+
+  if (
+    !guardian ||
+    !guardian.password_reset_hash ||
+    !Number.isFinite(expiresMs) ||
+    expiresMs <= Date.now() ||
+    !safeEqualHex(guardian.password_reset_hash, incomingHash)
+  ) {
+    return res.status(400).json({ message: 'Invalid or expired reset code' });
+  }
+
+  const nextHash = await bcrypt.hash(newPassword, 12);
   await Guardian.setPasswordHash(guardian.id, nextHash);
-  return res.json({ message: 'Password updated' });
+  return res.json({ message: 'Password has been reset' });
 }
 
 /**
@@ -207,15 +355,31 @@ async function setPin(req, res) {
   }
 
   if (guardian.pin_hash) {
+    const activeLock = getActivePinLock(guardian);
     const verifiedWithPassword = typeof password === 'string' && password.length > 0
       ? await bcrypt.compare(password, guardian.password_hash)
       : false;
-    const verifiedWithPin = typeof currentPin === 'string' && PIN_RE.test(currentPin)
-      ? await bcrypt.compare(currentPin, guardian.pin_hash)
-      : false;
 
-    if (!verifiedWithPassword && !verifiedWithPin) {
-      return res.status(401).json({ message: 'Current PIN or account password is required to change your PIN' });
+    if (!verifiedWithPassword) {
+      if (activeLock) {
+        return res.status(429).json({
+          locked: true,
+          ...activeLock,
+          message: 'Too many incorrect PIN attempts. Use your account password or wait 5 minutes.'
+        });
+      }
+
+      const verifiedWithPin = typeof currentPin === 'string' && PIN_RE.test(currentPin)
+        ? await bcrypt.compare(currentPin, guardian.pin_hash)
+        : false;
+
+      if (!verifiedWithPin) {
+        if (typeof currentPin === 'string' && PIN_RE.test(currentPin)) {
+          const failure = await handleFailedPinAttempt(guardian);
+          if (failure.status === 429) return res.status(429).json(failure.body);
+        }
+        return res.status(401).json({ message: 'Current PIN or account password is required to change your PIN' });
+      }
     }
   }
 
@@ -225,7 +389,7 @@ async function setPin(req, res) {
 }
 
 /**
- * Verifies a 4-digit parent PIN against the guardian's stored hash (BR-34).
+ * Verifies a 4-digit parent PIN with per-account 5-attempt / 5-minute lockout (BR-34).
  */
 async function verifyPin(req, res) {
   const validPin = validatePin(req.body?.pin);
@@ -237,19 +401,42 @@ async function verifyPin(req, res) {
     return res.status(404).json({ message: 'Parent PIN is not set' });
   }
 
+  const activeLock = getActivePinLock(guardian);
+  if (activeLock) {
+    return res.status(429).json({
+      valid: false,
+      locked: true,
+      attemptsLeft: 0,
+      ...activeLock,
+      message: 'Too many incorrect PIN attempts. Try again in 5 minutes.'
+    });
+  }
+
   const matches = await bcrypt.compare(validPin, guardian.pin_hash);
   if (!matches) {
-    return res.status(401).json({ valid: false, message: 'Incorrect PIN' });
+    const failure = await handleFailedPinAttempt(guardian);
+    return res.status(failure.status).json(failure.body);
   }
+
+  if ((guardian.pin_failed_attempts || 0) > 0 || guardian.pin_locked_until) {
+    await Guardian.setPinLockState(guardian.id, { failedAttempts: 0, lockedUntil: null });
+  }
+
   return res.json({ valid: true });
 }
 
 module.exports = {
+  PIN_MAX_ATTEMPTS,
+  PIN_LOCK_MS,
+  setResetCodeNotifier,
   register,
   login,
+  logout,
   me,
   updateMe,
   changePassword,
+  forgotPassword,
+  resetPassword,
   deleteMe,
   setPin,
   verifyPin

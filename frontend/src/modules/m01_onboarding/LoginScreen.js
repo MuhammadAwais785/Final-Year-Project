@@ -1,27 +1,36 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { forgotPassword, resetPassword } from '../../api/auth';
+import ActionButton from '../../components/ActionButton';
 import LanguageToggle from '../../components/LanguageToggle';
 import OptionPicker from '../../components/OptionPicker';
-import ActionButton from '../../components/ActionButton';
 import TextField from '../../components/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import { AUTH_TEXT } from './authText';
-import { validateLogin, validateRegister } from './validateAuth';
+import {
+  validateEmailOnly,
+  validateLogin,
+  validateRegister,
+  validateResetPassword,
+} from './validateAuth';
 
-function mapApiError(error, apiErrors) {
+function mapApiError(error, apiErrors, { isForgotConfirm = false } = {}) {
   const status = error?.response?.status;
   if (status === 401) return apiErrors.invalidCredentials;
   if (status === 409) return apiErrors.emailExists;
   if (status === 429) return apiErrors.rateLimited;
-  if (status === 400 && error?.response?.data?.message) return error.response.data.message;
+  if (status === 400) {
+    if (isForgotConfirm) return apiErrors.invalidResetCode;
+    if (error?.response?.data?.message) return error.response.data.message;
+  }
   return apiErrors.network;
 }
 
 /**
- * Guardian Login & Registration screen (DESIGN.md, UI-8).
+ * Guardian Login, Registration, and Forgot-Password screen (DESIGN.md, UI-8).
  * Supports single-language English / Urdu switching and inline field validation.
  */
 export default function LoginScreen({ language: languageProp }) {
@@ -30,21 +39,31 @@ export default function LoginScreen({ language: languageProp }) {
   const t = AUTH_TEXT[lang];
   const { login, register } = useAuth();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [forgotStage, setForgotStage] = useState('request'); // 'request' | 'confirm'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState(null);
+  const [infoMessage, setInfoMessage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const busyRef = useRef(false);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
+    setForgotStage('request');
+    setName('');
+    setPassword('');
+    setConfirmPassword('');
+    setResetCode('');
+    setShowPassword(false);
     setErrors({});
     setServerError(null);
+    setInfoMessage(null);
   };
 
   const clearFieldError = (field) => {
@@ -54,6 +73,57 @@ export default function LoginScreen({ language: languageProp }) {
 
   const submit = async () => {
     if (busyRef.current) return;
+
+    if (mode === 'forgot') {
+      if (forgotStage === 'request') {
+        const check = validateEmailOnly(email, lang);
+        if (!check.ok) {
+          setErrors(check.errors);
+          setServerError(null);
+          return;
+        }
+        busyRef.current = true;
+        setSubmitting(true);
+        setErrors({});
+        setServerError(null);
+        try {
+          await forgotPassword(check.value.email);
+          setForgotStage('confirm');
+          setInfoMessage(t.codeSentInfo);
+        } catch (error) {
+          setServerError(mapApiError(error, t.apiErrors));
+        } finally {
+          busyRef.current = false;
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      const check = validateResetPassword({ email, code: resetCode, newPassword: password }, lang);
+      if (!check.ok) {
+        setErrors(check.errors);
+        setServerError(null);
+        return;
+      }
+      busyRef.current = true;
+      setSubmitting(true);
+      setErrors({});
+      setServerError(null);
+      try {
+        await resetPassword(check.value);
+        setMode('login');
+        setForgotStage('request');
+        setResetCode('');
+        setPassword('');
+        setInfoMessage(t.resetDoneInfo);
+      } catch (error) {
+        setServerError(mapApiError(error, t.apiErrors, { isForgotConfirm: true }));
+      } finally {
+        busyRef.current = false;
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const isRegister = mode === 'register';
     const check = isRegister
@@ -70,6 +140,7 @@ export default function LoginScreen({ language: languageProp }) {
     setSubmitting(true);
     setErrors({});
     setServerError(null);
+    setInfoMessage(null);
 
     try {
       if (isRegister) {
@@ -86,10 +157,17 @@ export default function LoginScreen({ language: languageProp }) {
   };
 
   const isRegister = mode === 'register';
+  const isForgot = mode === 'forgot';
   const rtl = lang === 'ur';
-  const submitLabel = isRegister
-    ? (submitting ? t.creatingAccount : t.createAccount)
-    : (submitting ? t.signingIn : t.signIn);
+
+  let submitLabel = submitting ? t.signingIn : t.signIn;
+  if (isRegister) {
+    submitLabel = submitting ? t.creatingAccount : t.createAccount;
+  } else if (isForgot) {
+    submitLabel = forgotStage === 'request'
+      ? (submitting ? t.sendingCode : t.sendCode)
+      : (submitting ? t.resettingPassword : t.resetSubmit);
+  }
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -102,17 +180,28 @@ export default function LoginScreen({ language: languageProp }) {
           <Text style={[textStyle('body', lang), styles.subtitle]}>{t.subtitle}</Text>
         </View>
 
-        <OptionPicker
-          options={[
-            { label: t.modes.login, value: 'login' },
-            { label: t.modes.register, value: 'register' },
-          ]}
-          value={mode}
-          onChange={switchMode}
-          language={lang}
-        />
+        {!isForgot && (
+          <OptionPicker
+            options={[
+              { label: t.modes.login, value: 'login' },
+              { label: t.modes.register, value: 'register' },
+            ]}
+            value={mode}
+            onChange={switchMode}
+            language={lang}
+          />
+        )}
 
         <View style={styles.card}>
+          {isForgot && (
+            <View style={styles.forgotHeader}>
+              <Text style={[textStyle('headlineSm', lang), styles.forgotTitle]}>{t.forgotHeading}</Text>
+              <Text style={[textStyle('body', lang), styles.subtitle]}>
+                {forgotStage === 'request' ? t.forgotIntro : t.forgotConfirmIntro}
+              </Text>
+            </View>
+          )}
+
           {isRegister && (
             <TextField
               testID="auth-name"
@@ -139,28 +228,43 @@ export default function LoginScreen({ language: languageProp }) {
             keyboardType="email-address"
           />
 
-          <View>
+          {isForgot && forgotStage === 'confirm' && (
             <TextField
-              testID="auth-password"
-              label={t.passwordLabel}
-              placeholder={t.passwordPlaceholder}
-              value={password}
-              onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
-              error={errors.password}
+              testID="auth-reset-code"
+              label={t.resetCodeLabel}
+              placeholder={t.resetCodePlaceholder}
+              value={resetCode}
+              onChangeText={(v) => { setResetCode(v.replace(/\D/g, '').slice(0, 6)); clearFieldError('code'); }}
+              error={errors.code}
               language={lang}
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
+              keyboardType="number-pad"
             />
-            <Pressable
-              testID="toggle-password"
-              onPress={() => setShowPassword((s) => !s)}
-              accessibilityRole="button"
-              style={[styles.showToggle, rtl && styles.showToggleRtl]}>
-              <Text style={[textStyle('label', lang), styles.link]}>
-                {showPassword ? t.hide : t.show}
-              </Text>
-            </Pressable>
-          </View>
+          )}
+
+          {(!isForgot || forgotStage === 'confirm') && (
+            <View>
+              <TextField
+                testID="auth-password"
+                label={isForgot ? t.newPasswordLabel : t.passwordLabel}
+                placeholder={t.passwordPlaceholder}
+                value={password}
+                onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
+                error={errors.password}
+                language={lang}
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+              />
+              <Pressable
+                testID="toggle-password"
+                onPress={() => setShowPassword((s) => !s)}
+                accessibilityRole="button"
+                style={[styles.showToggle, rtl && styles.showToggleRtl]}>
+                <Text style={[textStyle('label', lang), styles.link]}>
+                  {showPassword ? t.hide : t.show}
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
           {isRegister && (
             <TextField
@@ -176,6 +280,12 @@ export default function LoginScreen({ language: languageProp }) {
             />
           )}
 
+          {infoMessage && (
+            <View testID="auth-info-banner" style={styles.infoBanner} accessibilityLiveRegion="polite">
+              <Text style={[textStyle('label', lang), styles.infoText]}>{infoMessage}</Text>
+            </View>
+          )}
+
           {serverError && (
             <View testID="auth-error-banner" style={styles.banner} accessibilityLiveRegion="polite">
               <Text style={[textStyle('label', lang), styles.bannerText]}>{serverError}</Text>
@@ -189,6 +299,26 @@ export default function LoginScreen({ language: languageProp }) {
             onPress={submit}
             language={lang}
           />
+
+          {mode === 'login' && (
+            <Pressable
+              testID="forgot-password-link"
+              onPress={() => switchMode('forgot')}
+              accessibilityRole="button"
+              style={styles.centerLink}>
+              <Text style={[textStyle('label', lang), styles.link]}>{t.forgotLink}</Text>
+            </Pressable>
+          )}
+
+          {isForgot && (
+            <Pressable
+              testID="back-to-signin-link"
+              onPress={() => switchMode('login')}
+              accessibilityRole="button"
+              style={styles.centerLink}>
+              <Text style={[textStyle('label', lang), styles.link]}>{t.backToSignIn}</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -211,6 +341,8 @@ const styles = StyleSheet.create({
   brandIconText: { fontSize: 22, color: colors.primary },
   title: { color: colors.text, textAlign: 'center' },
   subtitle: { color: colors.textMuted, textAlign: 'center' },
+  forgotHeader: { gap: spacing.xs, alignItems: 'center' },
+  forgotTitle: { color: colors.text, textAlign: 'center' },
   card: {
     backgroundColor: colors.card,
     borderRadius: radius.card,
@@ -220,7 +352,14 @@ const styles = StyleSheet.create({
   },
   showToggle: { alignSelf: 'flex-end', marginTop: spacing.xs, paddingVertical: spacing.xs },
   showToggleRtl: { alignSelf: 'flex-start' },
+  centerLink: { alignSelf: 'center', paddingVertical: spacing.xs },
   link: { color: colors.primary },
+  infoBanner: {
+    padding: spacing.md,
+    borderRadius: radius.input,
+    backgroundColor: colors.surface,
+  },
+  infoText: { color: colors.success },
   banner: {
     padding: spacing.md,
     borderRadius: radius.input,

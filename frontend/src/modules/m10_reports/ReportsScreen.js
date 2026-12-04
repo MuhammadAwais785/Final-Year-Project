@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { exportReport, fetchReports, fetchReportSummary } from '../../api/reports';
 import ActionButton from '../../components/ActionButton';
+import OptionPicker from '../../components/OptionPicker';
 import ScreenHeader from '../../components/ScreenHeader';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
@@ -11,44 +13,85 @@ import { getRewards } from '../m03_games/rewardStore';
 import { getAttempts, getSessions } from '../m03_games/sessionStore';
 import { buildWeeklyReport, formatWeeklyReportText } from './weeklyReport';
 
+const PERIOD_DAYS = {
+  '7d': 7,
+  '14d': 14,
+  '30d': 30,
+};
+
 const REPORT_TEXT = {
   en: {
     title: 'Weekly Report',
     noChild: 'Select or add a child profile to view the weekly report.',
-    summaryTitle: 'Last 7 Days Summary',
+    periodLabel: 'Report Period',
+    periods: {
+      '7d': '7 days',
+      '14d': '14 days',
+      '30d': '30 days',
+    },
+    summaryTitle: (days) => `Last ${days} Days Summary`,
     sessions: 'Sessions completed',
     minutes: 'Minutes practised',
     accuracy: 'Correct answers',
-    stars: 'Stars earned (7d)',
+    stars: 'Stars earned',
     goalsTitle: 'Goals Status',
     noGoals: 'No goals set yet.',
     share: 'Share Summary',
-    pdfNote: 'PDF export will be enabled once the team selects the PDF library.',
+    exportPdf: 'Generate PDF Report',
+    exporting: 'Generating PDF…',
+    pdfSuccess: (kb) => `PDF report ready from server (${kb} KB).`,
+    pdfOffline: 'Internet connection is required to generate the server PDF.',
+    disclaimer: 'This report shows practice progress only — it is not a medical diagnosis.',
   },
   ur: {
     title: 'ہفتہ وار رپورٹ',
     noChild: 'ہفتہ وار رپورٹ دیکھنے کے لیے بچے کا پروفائل منتخب یا شامل کریں۔',
-    summaryTitle: 'پچھلے 7 دنوں کا خلاصہ',
+    periodLabel: 'رپورٹ کا دورانیہ',
+    periods: {
+      '7d': '7 دن',
+      '14d': '14 دن',
+      '30d': '30 دن',
+    },
+    summaryTitle: (days) => `پچھلے ${days} دنوں کا خلاصہ`,
     sessions: 'مکمل سیشن',
     minutes: 'مشق کے منٹ',
     accuracy: 'درست جوابات',
-    stars: 'حاصل کردہ ستارے (7 دن)',
+    stars: 'حاصل کردہ ستارے',
     goalsTitle: 'اہداف کی صورتحال',
     noGoals: 'ابھی کوئی ہدف مقرر نہیں کیا گیا۔',
     share: 'رپورٹ شیئر کریں',
-    pdfNote: 'ٹیم کی طرف سے PDF لائبریری طے ہونے کے بعد PDF ایکسپورٹ شامل کر دی جائے گی۔',
+    exportPdf: 'پی ڈی ایف رپورٹ بنائیں',
+    exporting: 'تیار ہو رہی ہے…',
+    pdfSuccess: (kb) => `سرور سے پی ڈی ایف رپورٹ تیار ہو گئی (${kb} کلو بائٹ)۔`,
+    pdfOffline: 'پی ڈی ایف رپورٹ بنانے کے لیے انٹرنیٹ ضروری ہے۔',
+    disclaimer: 'یہ خلاصہ صرف مشق کی پیش رفت دکھاتا ہے — یہ طبی تشخیص نہیں ہے۔',
   },
 };
 
+function mergeByKey(localList, remoteList, keyOf) {
+  const map = new Map();
+  for (const item of remoteList || []) {
+    if (item && keyOf(item)) map.set(keyOf(item), item);
+  }
+  for (const item of localList || []) {
+    if (item && keyOf(item)) map.set(keyOf(item), item);
+  }
+  return Array.from(map.values());
+}
+
 /**
- * Weekly summary report screen (M-10, BR-19, UI-8).
+ * Progress summary & exportable report screen (M-10, BR-19, CON-6, UI-8).
  */
 export default function ReportsScreen({ childId, onBack, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const t = REPORT_TEXT[language];
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
+
+  const [period, setPeriod] = useState('7d');
   const [report, setReport] = useState(null);
+  const [exportStatus, setExportStatus] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -57,23 +100,87 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
       return undefined;
     }
 
-    Promise.all([
-      getSessions(activeId),
-      getAttempts(activeId),
-      getGoals(activeId),
-      getRewards(activeId),
-    ]).then(([sessions, attempts, goals, rewards]) => {
-      if (active) {
-        setReport(buildWeeklyReport({ child, sessions, attempts, goals: goals || [], rewards }));
+    (async () => {
+      const [localSessions, localAttempts, goals, rewards] = await Promise.all([
+        getSessions(activeId),
+        getAttempts(activeId),
+        getGoals(activeId),
+        getRewards(activeId),
+      ]);
+
+      let remoteSessions = [];
+      let remoteAttempts = [];
+      try {
+        const remote = await fetchReports(activeId);
+        remoteSessions = remote?.data?.sessions || [];
+        remoteAttempts = remote?.data?.attempts || [];
+      } catch {
+        // Offline-first fallback: use phone records when unreachable.
       }
-    });
+
+      const sessions = mergeByKey(localSessions, remoteSessions, (s) => s.clientId);
+      const attempts = mergeByKey(
+        localAttempts,
+        remoteAttempts,
+        (a) => `${a.sessionClientId}::${a.promptId}::${a.at}`,
+      );
+
+      if (active) {
+        setReport(
+          buildWeeklyReport({
+            child,
+            sessions,
+            attempts,
+            goals: goals || [],
+            rewards,
+            periodDays: PERIOD_DAYS[period] || 7,
+          }),
+        );
+      }
+    })();
 
     return () => { active = false; };
-  }, [activeId, child]);
+  }, [activeId, child, period]);
 
-  const shareReport = () => {
+  const shareReport = async () => {
     if (!report) return;
-    Share.share({ message: formatWeeklyReportText(report, language) }).catch(() => {});
+    let message = formatWeeklyReportText(report, language);
+    if (activeId) {
+      try {
+        const res = await fetchReportSummary(activeId, {
+          period,
+          lang: language,
+          tzOffsetMinutes: -new Date().getTimezoneOffset(),
+        });
+        if (res?.data?.formattedText) {
+          message = res.data.formattedText;
+        }
+      } catch {
+        // Keep offline formatted summary
+      }
+    }
+    Share.share({ message }).catch(() => {});
+  };
+
+  const handleExportPdf = async () => {
+    if (!activeId || exporting) return;
+    setExporting(true);
+    setExportStatus(null);
+    try {
+      const res = await exportReport(activeId, {
+        period,
+        format: 'pdf',
+        lang: language,
+        tzOffsetMinutes: -new Date().getTimezoneOffset(),
+      });
+      const bytes = res?.data?.byteLength ?? res?.data?.length ?? 0;
+      const kb = Math.max(1, Math.round(bytes / 1024));
+      setExportStatus({ ok: true, text: t.pdfSuccess(kb) });
+    } catch {
+      setExportStatus({ ok: false, text: t.pdfOffline });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const rtl = language === 'ur';
@@ -85,8 +192,22 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
         <View style={styles.card}><Text style={[textStyle('body', language), styles.muted]}>{t.noChild}</Text></View>
       ) : (
         <>
+          <OptionPicker
+            label={t.periodLabel}
+            options={[
+              { label: t.periods['7d'], value: '7d' },
+              { label: t.periods['14d'], value: '14d' },
+              { label: t.periods['30d'], value: '30d' },
+            ]}
+            value={period}
+            onChange={(next) => { setPeriod(next); setExportStatus(null); }}
+            language={language}
+          />
+
           <View style={styles.card}>
-            <Text style={[textStyle('headlineSm', language), styles.heading]}>{t.summaryTitle}</Text>
+            <Text style={[textStyle('headlineSm', language), styles.heading]}>
+              {t.summaryTitle(PERIOD_DAYS[period] || 7)}
+            </Text>
             <View style={[styles.row, rtl && styles.flip]}>
               <Text style={[textStyle('body', language), styles.muted]}>{t.sessions}</Text>
               <Text style={[textStyle('labelLg', language), styles.text]}>{report.sessionsCount}</Text>
@@ -121,9 +242,29 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
             )}
           </View>
 
-          <ActionButton testID="share-report" title={t.share} language={language} onPress={shareReport} />
+          <ActionButton
+            testID="export-pdf"
+            title={exporting ? t.exporting : t.exportPdf}
+            disabled={exporting}
+            language={language}
+            onPress={handleExportPdf}
+          />
+          {exportStatus && (
+            <View testID="pdf-export-status" style={styles.noteCard}>
+              <Text style={[textStyle('label', language), exportStatus.ok ? styles.success : styles.error]}>
+                {exportStatus.text}
+              </Text>
+            </View>
+          )}
+          <ActionButton
+            testID="share-report"
+            title={t.share}
+            variant="secondary"
+            language={language}
+            onPress={shareReport}
+          />
           <View style={styles.noteCard}>
-            <Text style={[textStyle('label', language), styles.muted]}>{t.pdfNote}</Text>
+            <Text style={[textStyle('labelSm', language), styles.muted]}>{t.disclaimer}</Text>
           </View>
         </>
       )}
@@ -147,5 +288,7 @@ const styles = StyleSheet.create({
   text: { color: colors.text },
   muted: { color: colors.textMuted },
   accent: { color: colors.primary },
+  success: { color: colors.success },
+  error: { color: colors.error },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

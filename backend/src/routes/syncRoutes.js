@@ -1,39 +1,59 @@
 const router = require('express').Router();
 const Attempt = require('../models/Attempt');
+const Baseline = require('../models/Baseline');
+const BreakEvent = require('../models/BreakEvent');
+const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
+const ConsentRecord = require('../models/ConsentRecord');
 const Session = require('../models/Session');
+const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
+const { httpError } = require('../utils/httpError');
 
-const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts']);
-
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
-}
+const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents']);
 
 router.post('/', requireAuth, async (req, res) => {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    throw badRequest('Sync payload must be an object with sessions and attempts');
+    throw httpError(400, 'Sync payload must be an object with sessions and attempts');
   }
 
   for (const key of Object.keys(body)) {
     if (!ALLOWED_BODY_KEYS.has(key)) {
-      throw badRequest(`Field '${key}' is not allowed in sync payload (BR-20)`);
+      throw httpError(400, `Field '${key}' is not allowed in sync payload (BR-20)`);
     }
   }
 
   const sessionRows = Session.prepareSessions(req.guardianId, body.sessions);
   const attemptRows = Attempt.prepareAttempts(req.guardianId, body.attempts);
+  const stressRows = StressSummary.prepareSummaries(req.guardianId, body.stressSummaries);
+  const breakRows = BreakEvent.prepareBreakEvents(req.guardianId, body.breakEvents);
 
-  if (sessionRows.length > 0) {
+  const referencedChildIds = new Set([
+    ...sessionRows.map((s) => s.child_id),
+    ...stressRows.map((s) => s.child_id),
+    ...breakRows.map((b) => b.child_id)
+  ]);
+
+  if (referencedChildIds.size > 0) {
     const ownedProfiles = await ChildProfile.findByGuardian(req.guardianId);
     const ownedIds = new Set(ownedProfiles.map((p) => p.id));
-    for (const row of sessionRows) {
-      if (!ownedIds.has(row.child_id)) {
-        throw badRequest('Session references an unknown child profile');
+    for (const childId of referencedChildIds) {
+      if (!ownedIds.has(childId)) {
+        throw httpError(400, 'Sync payload references an unknown child profile');
       }
+    }
+  }
+
+  // Enforce BR-24 / BR-25: derived stress data requires cameraAllowed && derivedSyncAllowed
+  const consentRequiredChildIds = new Set([
+    ...stressRows.map((r) => r.child_id),
+    ...breakRows.filter(BreakEvent.requiresStressConsent).map((r) => r.child_id)
+  ]);
+  for (const childId of consentRequiredChildIds) {
+    const consent = await ConsentRecord.findLatestByChild(req.guardianId, childId);
+    if (!consent?.cameraAllowed || !consent?.derivedSyncAllowed) {
+      throw httpError(403, 'Derived stress summary sync requires active camera and derivedSync consent (BR-24)');
     }
   }
 
@@ -45,14 +65,80 @@ router.post('/', requireAuth, async (req, res) => {
     const existingIds = await Session.findExistingClientIds(req.guardianId, missingFromBatch);
     for (const id of missingFromBatch) {
       if (!existingIds.has(id)) {
-        throw badRequest(`Attempt references unknown session '${id}'`);
+        throw httpError(400, `Attempt references unknown session '${id}'`);
       }
     }
   }
 
   const synced = await Session.upsertMissing(req.guardianId, sessionRows);
   const syncedAttempts = await Attempt.upsertMissing(req.guardianId, attemptRows);
-  res.json({ synced, syncedAttempts });
+  const syncedStressSummaries = await StressSummary.upsertMissing(req.guardianId, stressRows);
+  const syncedBreakEvents = await BreakEvent.upsertMissing(req.guardianId, breakRows);
+
+  const response = { synced, syncedAttempts, syncedStressSummaries };
+  if (body.breakEvents !== undefined) {
+    response.syncedBreakEvents = syncedBreakEvents;
+  }
+  res.json(response);
+});
+
+/**
+ * Returns server-side sync status & counts for Parent Portal / Sync screen.
+ */
+router.get('/status', requireAuth, async (req, res) => {
+  const childId = req.query.childId ? String(req.query.childId) : undefined;
+  const profiles = await ChildProfile.findByGuardian(req.guardianId);
+
+  if (childId && !profiles.some((p) => p.id === childId)) {
+    return res.status(404).json({ message: 'Child profile not found' });
+  }
+
+  const [sessions, stressSummaries, breakEvents] = await Promise.all([
+    Session.findRecentByGuardian(req.guardianId, { childId, limit: 200 }),
+    StressSummary.findRecentByGuardian(req.guardianId, { childId, limit: 200 }),
+    BreakEvent.findRecentByGuardian(req.guardianId, { childId, limit: 200 })
+  ]);
+
+  const attempts = await Attempt.findByGuardianSessions(
+    req.guardianId,
+    sessions.map((s) => s.clientId)
+  );
+
+  let consentVersion = null;
+  let goalsCount = 0;
+  let baselinesCount = 0;
+
+  if (childId) {
+    const [consent, goals, baselineInfo] = await Promise.all([
+      ConsentRecord.findLatestByChild(req.guardianId, childId),
+      ChildGoal.findByChild(req.guardianId, childId),
+      Baseline.findByChild(req.guardianId, childId)
+    ]);
+    consentVersion = consent?.version ?? null;
+    goalsCount = goals.length;
+    baselinesCount = baselineInfo.baselines.length;
+  }
+
+  const timestamps = [
+    ...sessions.map((s) => (s.updatedAt ? Date.parse(s.updatedAt) : s.endedAt)),
+    ...stressSummaries.map((s) => s.at),
+    ...breakEvents.map((b) => b.endedAt || b.startedAt)
+  ].filter(Number.isFinite);
+
+  const lastSyncedAt = timestamps.length > 0 ? new Date(Math.max(...timestamps)).toISOString() : null;
+
+  return res.json({
+    childId: childId || null,
+    lastSyncedAt,
+    counts: {
+      profiles: childId ? 1 : profiles.length,
+      sessions: sessions.length,
+      attempts: attempts.length,
+      stressSummaries: stressSummaries.length,
+      breakEvents: breakEvents.length,
+      ...(childId ? { consentVersion, goals: goalsCount, baselines: baselinesCount } : {})
+    }
+  });
 });
 
 module.exports = router;
