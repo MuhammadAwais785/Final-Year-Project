@@ -47,7 +47,7 @@ beforeEach(() => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   // Animated timing is mocked so no animation keeps running; stop() is checked on cleanup.
   stopSpy = jest.fn();
-  jest.spyOn(Animated, 'timing').mockReturnValue({ start: jest.fn(), stop: stopSpy });
+  jest.spyOn(Animated, 'timing').mockReturnValue({ start: jest.fn(), stop: stopSpy, reset: jest.fn() });
 });
 
 afterEach(async () => {
@@ -116,9 +116,11 @@ describe('CalmingBreakScreen (FR-20)', () => {
     expect(texts(root)).toContain('Breathe out…');
     await advance(BREATH_MS);
     expect(texts(root)).toContain('Breathe in…');
-    const targets = Animated.timing.mock.calls.map(([, config]) => config.toValue);
+    // the Doctor's own bounce (350 ms) also uses Animated.timing while he speaks, so look at the circle only
+    const circle = Animated.timing.mock.calls.filter(([, c]) => c.duration === BREATH_MS);
+    const targets = circle.map(([, config]) => config.toValue);
     expect(targets).toEqual([1.4, 0.85, 1.4]);
-    expect(Animated.timing.mock.calls.every(([, c]) => c.useNativeDriver === true && c.duration === BREATH_MS)).toBe(true);
+    expect(circle.every(([, c]) => c.useNativeDriver === true)).toBe(true);
   });
 
   test('breathing ends after a fixed number of cycles', async () => {

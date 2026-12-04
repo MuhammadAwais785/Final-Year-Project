@@ -67,7 +67,7 @@ describe('ChildHomeScreen (UI-06)', () => {
     const root = await render({ name: 'Ali', language: 'en' });
     const buttons = root.findAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string');
     const labels = buttons.map((b) => b.props.accessibilityLabel);
-    expect(labels.sort()).toEqual(['Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'What is this?']);
+    expect(labels.sort()).toEqual(['Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'What is this?']);
   });
 });
 

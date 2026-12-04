@@ -15,9 +15,10 @@ export const STEPS = ['start', 'breathing', 'sounds', 'ready'];
  * Calming break (FR-20, BR-29, BR-30): start -> guided breathing -> soothing sounds (optional) -> ready -> onDone.
  * The break never touches stars or progress (BR-28), so no star counter or store is used here.
  * No Home button: leaving is "hold to exit" only. The trigger that opens this is M-07 logic, not here.
+ * voice is the Doctor's text-to-speech (FR-5), injectable for tests; the text is always shown too (SI-3).
  * initialStep lets the dev gallery open a specific step.
  */
-export default function CalmingBreakScreen({ initialStep = 'start', onDone, onExit }) {
+export default function CalmingBreakScreen({ initialStep = 'start', onDone, onExit, voice }) {
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = BREAK_TEXT[language];
@@ -26,16 +27,16 @@ export default function CalmingBreakScreen({ initialStep = 'start', onDone, onEx
 
   let body;
   if (step === 'breathing') {
-    body = <BreathingStep language={language} onDone={() => setStep('sounds')} onSkip={() => setStep('ready')} />;
+    body = <BreathingStep voice={voice} language={language} onDone={() => setStep('sounds')} onSkip={() => setStep('ready')} />;
   } else if (step === 'sounds') {
-    body = <SoundsStep language={language} onDone={() => setStep('ready')} />;
+    body = <SoundsStep voice={voice} language={language} onDone={() => setStep('ready')} />;
   } else if (step === 'ready') {
     const finish = () => {
       if (!doneRef.current) { doneRef.current = true; onDone?.(); }
     };
-    body = <MessageStep message={text.ready} buttonTitle={text.letsPlay} buttonTestID="lets-play" variant="mint" language={language} onPress={finish} />;
+    body = <MessageStep voice={voice} message={text.ready} buttonTitle={text.letsPlay} buttonTestID="lets-play" variant="mint" language={language} onPress={finish} />;
   } else {
-    body = <MessageStep message={text.start} buttonTitle={text.letsBreathe} buttonTestID="lets-breathe" variant="calm" language={language} onPress={() => setStep('breathing')} />;
+    body = <MessageStep voice={voice} message={text.start} buttonTitle={text.letsBreathe} buttonTestID="lets-breathe" variant="calm" language={language} onPress={() => setStep('breathing')} />;
   }
 
   return <SafeAreaView style={styles.screen}>
