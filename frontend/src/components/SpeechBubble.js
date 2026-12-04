@@ -20,6 +20,7 @@ export default function SpeechBubble({ text, language = 'en', tail = 'bottom', v
     <Text accessibilityLiveRegion="polite" style={[textStyle(variant, language), styles.text, hint && styles.hintText]}>{text}</Text>
     {onReplay && <Pressable
       onPress={onReplay}
+      hitSlop={(touch.child - touch.parent) / 2} // 72dp target for children, same look
       accessibilityRole="button"
       accessibilityLabel={rtl ? 'دوبارہ سنیں' : 'Hear it again'}
       style={styles.replay}>

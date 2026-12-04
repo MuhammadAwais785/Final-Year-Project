@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChildProfileProvider, useChildProfile } from '../context/ChildProfileContext';
 import { LanguageProvider } from '../context/LanguageContext';
+import AvatarSettingsScreen from '../modules/m02_avatar/AvatarSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
 import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
@@ -12,6 +13,7 @@ import PinScreen from '../modules/m01_onboarding/PinScreen';
 import * as pinStore from '../modules/m01_onboarding/pinStore';
 import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
+import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
 import RoundSummary from '../modules/m03_games/RoundSummary';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
@@ -38,12 +40,16 @@ export const SCREENS = [
   { id: 'baseline-ur', title: 'Baseline check (Urdu)', child: ALI_UR, render: (back) => <BaselineScreen language="ur" onBack={back} onExit={back} onComplete={back} /> },
   { id: 'goals-en', title: 'Goals (English)', child: ALI, render: (back) => <GoalsScreen onBack={back} onSaved={back} /> },
   { id: 'goals-ur', title: 'Goals (Urdu)', child: ALI_UR, render: (back) => <GoalsScreen language="ur" onBack={back} onSaved={back} /> },
+  { id: 'avatar-en', title: 'Doctor settings (English)', child: ALI, render: (back) => <AvatarSettingsScreen onBack={back} onSaved={back} /> },
+  { id: 'avatar-ur', title: 'Doctor settings (Urdu)', child: ALI_UR, render: (back) => <AvatarSettingsScreen language="ur" onBack={back} onSaved={back} /> },
   { id: 'child-home-en', title: 'Child Mode home (English)', child: ALI, render: (back) => <ChildHomeScreen stars={12} onSelectGame={back} onExit={back} /> },
   { id: 'child-home-ur', title: 'Child Mode home (Urdu)', child: ALI_UR, render: (back) => <ChildHomeScreen stars={12} onSelectGame={back} onExit={back} /> },
   { id: 'naming-en', title: 'Object naming game (English)', child: ALI, render: (back) => <ObjectNamingScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'naming-ur', title: 'Object naming game (Urdu)', child: ALI_UR, render: (back) => <ObjectNamingScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'colour-en', title: 'Colour matching game (English)', child: ALI, render: (back) => <ColourMatchingScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'colour-ur', title: 'Colour matching game (Urdu)', child: ALI_UR, render: (back) => <ColourMatchingScreen startStars={12} onDone={back} onExit={back} /> },
+  { id: 'sound-en', title: 'Sound imitation game (English)', child: ALI, render: (back) => <SoundImitationScreen startStars={12} onDone={back} onExit={back} /> },
+  { id: 'sound-ur', title: 'Sound imitation game (Urdu)', child: ALI_UR, render: (back) => <SoundImitationScreen startStars={12} onDone={back} onExit={back} /> },
   { id: 'naming-summary', title: 'Object naming summary', child: ALI, render: (back) => <SummarySample language="en" back={back} /> },
   { id: 'naming-milestone', title: 'Object naming summary with daily badge', child: ALI, render: (back) => <SummarySample language="en" milestone back={back} /> },
   { id: 'calm-start-en', title: 'Calming break: start (English)', child: ALI, render: (back) => <CalmingBreakScreen onDone={back} onExit={back} /> },
