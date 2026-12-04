@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ACTIVITIES, SESSIONS } from '../../utils/constants';
+import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
 import { summarize } from './round';
 
@@ -12,9 +12,21 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // stars = earned in the round; only finished rounds are credited to the child's total (rewardStore).
-const toSession = (childId, { activity, startedAt, endedAt, partial, round }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, partial, round }) => {
   const { stars, practiced, correct } = summarize(round);
-  return { clientId: createClientId(), childId, activity, startedAt, endedAt, stars, practiced, correct, partial: !!partial, synced: false };
+  return {
+    clientId: createClientId(),
+    childId,
+    activity,
+    ...(LEVELS.includes(level) ? { level } : {}),
+    startedAt,
+    endedAt,
+    stars,
+    practiced,
+    correct,
+    partial: !!partial,
+    synced: false,
+  };
 };
 const toAttempt = (sessionClientId, a) => ({
   sessionClientId, promptId: a.promptId, status: a.status, score: a.score, hintLevel: a.hintLevel, at: a.at,

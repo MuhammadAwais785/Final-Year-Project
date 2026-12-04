@@ -11,7 +11,14 @@ const CONTENT = { itemById: soundItem, itemIds: soundItemIds, text: SOUND_TEXT, 
  * Sound imitation game (UC-13, BR-16): the shared speech game with sounds, syllables or words.
  * `level` (1-3) picks the set; level 1 until level locking decides otherwise.
  */
-export default function SoundImitationScreen({ level = 1, itemIds, ...props }) {
+export default function SoundImitationScreen({ level, itemIds, ...props }) {
   const safeLevel = LEVELS.includes(level) ? level : 1;
-  return <SpeechGameScreen content={CONTENT} itemIds={itemIds ?? soundItemIds(safeLevel)} {...props} />;
+  return (
+    <SpeechGameScreen
+      content={CONTENT}
+      itemIds={itemIds ?? soundItemIds(safeLevel)}
+      level={level !== undefined ? safeLevel : undefined}
+      {...props}
+    />
+  );
 }

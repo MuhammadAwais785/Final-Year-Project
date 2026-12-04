@@ -23,8 +23,16 @@ import RoundSummary from './RoundSummary';
 import { recognizer as defaultRecognizer } from './speech';
 
 // Saves a round as a session. Failures are swallowed: a storage problem must not break the game (UC-5 POST-1).
-const persist = (sessions, childId, activity, startedAt, endedAt, state, partial, onSessionSaved) => {
-  sessions.saveSession(childId, { activity, startedAt, endedAt, partial, round: state })
+const persist = (sessions, childId, activity, level, startedAt, endedAt, state, partial, onSessionSaved) => {
+  const payload = {
+    activity,
+    ...(level !== undefined ? { level } : {}),
+    startedAt,
+    endedAt,
+    partial,
+    round: state,
+  };
+  sessions.saveSession(childId, payload)
     .then((saved) => onSessionSaved?.(saved))
     .catch(() => {});
 };
@@ -46,6 +54,7 @@ export default function SpeechGameScreen({
   recognizer = defaultRecognizer,
   voice = defaultVoice,
   itemIds,
+  level,
   roundSize = GAME.ROUND_SIZE,
   startStars = 0,
   now = Date.now,
@@ -112,7 +121,7 @@ export default function SpeechGameScreen({
   const saveRound = (state) => {
     if (!childId || savedRoundRef.current === state || state.attemptLog.length === 0) return;
     savedRoundRef.current = state;
-    persist(sessions, childId, content.activity, startedAtRef.current, now(), state, !state.finished, onSessionSaved);
+    persist(sessions, childId, content.activity, level, startedAtRef.current, now(), state, !state.finished, onSessionSaved);
     const earned = state.finished ? summarize(state).stars : 0;
     if (earned <= 0) return;
     rewards.addStars(childId, earned, now()).then((result) => {

@@ -3,7 +3,8 @@ import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { saveAccountPin, verifyAccountPin } from '../../api/auth';
-import { initialLockState, registerSuccess } from './pinLock';
+import { PIN } from '../../utils/constants';
+import { initialLockState } from './pinLock';
 
 /**
  * Parent PIN storage for PinScreen (BR-34: the PIN is stored only in hashed form).
@@ -91,7 +92,16 @@ export function createAccountPinStore({
         }
         return false;
       } catch (error) {
-        if (error?.response?.status === 401) return false;
+        const status = error?.response?.status;
+        if (status === 401) return false;
+        if (status === 429) {
+          const untilRaw = error?.response?.data?.lockedUntil;
+          const lockedUntil = untilRaw ? Date.parse(untilRaw) : Date.now() + PIN.LOCK_MS;
+          if (Number.isFinite(lockedUntil)) {
+            await saveLockState({ failedAttempts: 0, lockedUntil }).catch(() => {});
+          }
+          return false;
+        }
         throw error;
       }
     },
@@ -102,7 +112,7 @@ export function createAccountPinStore({
     async resetWithPassword({ password, newPin }) {
       await saveRemotePin({ pin: newPin, password });
       await savePin(newPin);
-      await saveLockState(registerSuccess());
+      await saveLockState({ ...initialLockState });
       onPinSynced?.();
     },
   };

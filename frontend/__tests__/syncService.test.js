@@ -83,9 +83,38 @@ describe('M-08 syncService', () => {
     const postSync = jest.fn(async () => ({ data: { synced: 1, syncedAttempts: 1 } }));
 
     const result = await syncChildSessions('child-1', { sessionStore, postSync });
-    expect(result).toEqual({ synced: 1, syncedAttempts: 1, skipped: false });
+    expect(result).toEqual({ synced: 1, syncedAttempts: 1, syncedStressSummaries: 0, skipped: false });
     expect(postSync).toHaveBeenCalledTimes(1);
     expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
+  });
+
+  test('syncChildSessions includes unsynced derived stress summaries and marks them synced', async () => {
+    const stressItem = {
+      clientId: 'st-1',
+      childId: 'child-1',
+      activity: 'object_naming',
+      avgStress: 0.72,
+      peakStress: 0.88,
+      sampleCount: 4,
+      at: 1700000040000,
+      synced: false,
+    };
+    const sessionStore = {
+      getUnsynced: jest.fn(async () => ({ sessions: [], attempts: [] })),
+      markSynced: jest.fn(async () => {}),
+    };
+    const stressStore = {
+      getUnsyncedStressSummaries: jest.fn(async () => [stressItem]),
+      markStressSynced: jest.fn(async () => {}),
+    };
+    const postSync = jest.fn(async () => ({
+      data: { synced: 0, syncedAttempts: 0, syncedStressSummaries: 1 },
+    }));
+
+    const result = await syncChildSessions('child-1', { sessionStore, stressStore, postSync });
+    expect(result).toEqual({ synced: 0, syncedAttempts: 0, syncedStressSummaries: 1, skipped: false });
+    expect(postSync.mock.calls[0][0].stressSummaries[0]).not.toHaveProperty('synced');
+    expect(stressStore.markStressSynced).toHaveBeenCalledWith('child-1', ['st-1']);
   });
 
   test('retries with exponential backoff on network errors and never deletes unsynced data', async () => {
@@ -199,5 +228,70 @@ describe('M-08 syncService', () => {
     expect(saveGoals).toHaveBeenCalledWith('c2', remoteGoals);
     expect(saveBaseline).toHaveBeenCalledWith(remoteBaseline);
     expect(addStars).toHaveBeenCalledWith('c2', 14);
+  });
+
+  test('syncChildSessions uploads unsynced break events and marks them synced', async () => {
+    const breakItem = {
+      clientId: 'brk-1',
+      childId: 'child-1',
+      activity: 'object_naming',
+      triggerType: 'sustained_stress',
+      avgStress: 0.72,
+      peakStress: 0.85,
+      startedAt: 1700000040000,
+      endedAt: 1700000080000,
+      completed: true,
+      synced: false,
+    };
+    const sessionStore = {
+      getUnsynced: jest.fn(async () => ({ sessions: [], attempts: [] })),
+      markSynced: jest.fn(async () => {}),
+    };
+    const breakStore = {
+      getUnsyncedBreakEvents: jest.fn(async () => [breakItem]),
+      markBreaksSynced: jest.fn(async () => {}),
+    };
+    const postSync = jest.fn(async () => ({
+      data: { synced: 0, syncedAttempts: 0, syncedStressSummaries: 0, syncedBreakEvents: 1 },
+    }));
+
+    const result = await syncChildSessions('child-1', { sessionStore, breakStore, postSync });
+    expect(result).toEqual({
+      synced: 0,
+      syncedAttempts: 0,
+      syncedStressSummaries: 0,
+      syncedBreakEvents: 1,
+      skipped: false,
+    });
+    expect(postSync.mock.calls[0][0].breakEvents[0]).not.toHaveProperty('synced');
+    expect(breakStore.markBreaksSynced).toHaveBeenCalledWith('child-1', ['brk-1']);
+  });
+
+  test('syncChildOnboarding pushes and restores Doctor avatar customisation', async () => {
+    const remoteAvatar = { name: 'Doctor Hamza', background: 'mint' };
+    const saveAvatar = jest.fn(async () => remoteAvatar);
+    const saveChildAvatar = jest.fn(async () => ({ data: { avatar: remoteAvatar } }));
+
+    await syncChildOnboarding('c3', {
+      consentStore: { loadConsent: async () => null },
+      goalsStore: { getGoals: async () => null, saveGoals: jest.fn() },
+      baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null, saveBaseline: jest.fn() },
+      avatarStore: { loadSavedAvatar: async () => null, saveAvatar },
+      rewardStore: { getRewards: async () => ({ totalStars: 0 }), addStars: jest.fn() },
+      api: {
+        getChildConsent: async () => ({ data: { consent: null } }),
+        saveChildConsent: jest.fn(),
+        getChildGoals: async () => ({ data: { goals: [] } }),
+        saveChildGoals: jest.fn(),
+        getChildBaselines: async () => ({ data: {} }),
+        saveChildBaseline: jest.fn(),
+        getChildAvatar: async () => ({ data: { avatar: remoteAvatar } }),
+        saveChildAvatar,
+        getChildGameProgress: async () => ({ data: { totalStars: 0 } }),
+      },
+    });
+
+    expect(saveAvatar).toHaveBeenCalledWith('c3', remoteAvatar);
+    expect(saveChildAvatar).not.toHaveBeenCalled();
   });
 });

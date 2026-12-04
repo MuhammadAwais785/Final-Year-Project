@@ -11,6 +11,21 @@ export const peekAvatar = (childId) => cache.get(childId);
 /** Empties the session cache (for tests). */
 export const clearAvatarCache = () => cache.clear();
 
+/** Returns the explicitly stored valid avatar for this child, or null if none has been saved yet. */
+export async function loadSavedAvatar(childId) {
+  if (!childId) return null;
+  try {
+    const raw = await AsyncStorage.getItem(key(childId));
+    if (!raw) return null;
+    const result = validateAvatar(JSON.parse(raw));
+    if (!result?.ok) return null;
+    cache.set(childId, result.value);
+    return result.value;
+  } catch {
+    return null;
+  }
+}
+
 /** The saved avatar, or the default when none is saved or the record is damaged or fails validation. */
 export async function getAvatar(childId) {
   if (!childId) return { ...DEFAULT_AVATAR };

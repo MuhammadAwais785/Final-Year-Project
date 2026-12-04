@@ -6,6 +6,9 @@ export const createProfile = (profile) => api.post('/profiles', profile);
 export const updateProfile = (id, updates) => api.patch(`/profiles/${id}`, updates);
 export const deleteProfile = (id) => api.delete(`/profiles/${id}`);
 
+export const getChildAvatar = (id) => api.get(`/profiles/${id}/avatar`);
+export const saveChildAvatar = (id, avatar) => api.put(`/profiles/${id}/avatar`, avatar);
+
 export const getChildConsent = (id) => api.get(`/profiles/${id}/consent`);
 export const saveChildConsent = (id, consent) => api.post(`/profiles/${id}/consent`, consent);
 

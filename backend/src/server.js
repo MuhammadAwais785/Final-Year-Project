@@ -16,6 +16,7 @@ app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/profiles', require('./routes/profileRoutes'));
 app.use('/api/games', require('./routes/gameRoutes'));
+app.use('/api/interventions', require('./routes/interventionRoutes'));
 app.use('/api/sync', require('./routes/syncRoutes'));
 app.use('/api/reports', require('./routes/reportRoutes'));
 

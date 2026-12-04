@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, BackHandler, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../theme';
 import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
-import { useLanguage } from '../context/LanguageContext';
+import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
 import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
 import { loadConsent } from '../modules/m01_onboarding/consentStore';
@@ -17,30 +17,47 @@ import ParentPortalScreen from '../modules/m01_onboarding/ParentPortalScreen';
 import { createAccountPinStore } from '../modules/m01_onboarding/pinStore';
 import PinScreen from '../modules/m01_onboarding/PinScreen';
 import ResetPinScreen from '../modules/m01_onboarding/ResetPinScreen';
+import AvatarSettingsScreen from '../modules/m02_avatar/AvatarSettingsScreen';
 import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
 import { easyRoundFor } from '../modules/m03_games/easyRound';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
 import { getRewards } from '../modules/m03_games/rewardStore';
+import { getSessions } from '../modules/m03_games/sessionStore';
+import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
+import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
+import { saveStressSummary } from '../modules/m05_vision_ai/stressStore';
+import { nextDifficulty, sessionsToHistory } from '../modules/m06_difficulty/nextDifficulty';
 import { pickActivityAfterBreak } from '../modules/m07_intervention/afterBreak';
+import { saveBreakEvent } from '../modules/m07_intervention/breakStore';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
+import { shouldStartBreak } from '../modules/m07_intervention/shouldStartBreak';
 import { syncWithRetry } from '../modules/m08_sync/syncService';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
-import { ACTIVITIES } from '../utils/constants';
+import { ACTIVITIES, BREAK, LEVELS } from '../utils/constants';
 
 const Stack = createNativeStackNavigator();
 
-const CHILD_ACTIVITIES = [
-  { id: ACTIVITIES.OBJECT_NAMING, available: true, level: 1 },
-  { id: ACTIVITIES.COLOUR_MATCHING, available: true, level: 1 },
-  { id: ACTIVITIES.SOUND_IMITATION, available: false, level: 1 },
+const ACTIVITY_ORDER = [
+  ACTIVITIES.OBJECT_NAMING,
+  ACTIVITIES.COLOUR_MATCHING,
+  ACTIVITIES.SOUND_IMITATION,
 ];
 
 function screenForActivity(activityId) {
   if (activityId === ACTIVITIES.OBJECT_NAMING) return 'ObjectNaming';
   if (activityId === ACTIVITIES.COLOUR_MATCHING) return 'ColourMatching';
+  if (activityId === ACTIVITIES.SOUND_IMITATION) return 'SoundImitation';
   return null;
+}
+
+function buildActivitiesState(childId, sessions) {
+  return ACTIVITY_ORDER.map((id) => {
+    const history = sessionsToHistory(sessions, id);
+    const { level } = nextDifficulty(childId, id, history);
+    return { id, available: true, level };
+  });
 }
 
 /**
@@ -56,34 +73,42 @@ function useLockHardwareBack() {
 function ChildHomeRoute({ navigation }) {
   useLockHardwareBack();
   const { child } = useChildProfile();
-  const { language } = useLanguage();
   const [stars, setStars] = useState(0);
+  const [levels, setLevels] = useState({
+    [ACTIVITIES.OBJECT_NAMING]: LEVELS[0],
+    [ACTIVITIES.COLOUR_MATCHING]: LEVELS[0],
+    [ACTIVITIES.SOUND_IMITATION]: LEVELS[0],
+  });
 
-  const loadStars = useCallback(() => {
+  const loadChildState = useCallback(() => {
     if (!child?._id) {
       setStars(0);
       return;
     }
-    getRewards(child._id).then((r) => setStars(r.totalStars)).catch(() => {});
+    Promise.all([getRewards(child._id), getSessions(child._id)])
+      .then(([rewards, sessions]) => {
+        setStars(rewards?.totalStars ?? 0);
+        const computed = {};
+        for (const entry of buildActivitiesState(child._id, sessions)) {
+          computed[entry.id] = entry.level;
+        }
+        setLevels(computed);
+      })
+      .catch(() => {});
   }, [child?._id]);
 
   useEffect(() => {
-    loadStars();
-    return navigation.addListener('focus', loadStars);
-  }, [navigation, loadStars]);
+    loadChildState();
+    return navigation.addListener('focus', loadChildState);
+  }, [navigation, loadChildState]);
 
   const selectGame = (activityId) => {
     const routeName = screenForActivity(activityId);
-    if (!routeName) {
-      Alert.alert(
-        language === 'ur' ? 'جلد دستیاب ہوگا' : 'Coming soon',
-        language === 'ur'
-          ? 'آواز دہرانے والا کھیل اگلی اپڈیٹ میں شامل کیا جائے گا۔'
-          : 'Sound imitation will be available in the next update.',
-      );
-      return;
-    }
-    navigation.navigate(routeName, { startStars: stars });
+    if (!routeName) return;
+    navigation.navigate(routeName, {
+      startStars: stars,
+      level: levels[activityId] ?? LEVELS[0],
+    });
   };
 
   return (
@@ -95,14 +120,67 @@ function ChildHomeRoute({ navigation }) {
   );
 }
 
-function ChildGameRoute({ navigation, route, Screen, onSessionSaved }) {
+function ChildGameRoute({ navigation, route, activity, Screen, onSessionSaved }) {
   useLockHardwareBack();
-  const { itemIds, roundSize, startStars = 0 } = route.params || {};
+  const { child } = useChildProfile();
+  const childId = child?._id;
+  const { itemIds, roundSize, startStars = 0, level = LEVELS[0] } = route.params || {};
+
+  const indicatorsRef = useRef([]);
+  const flushedRef = useRef(false);
+  const triggeredBreakRef = useRef(false);
+
+  const flushStressSummary = useCallback(async () => {
+    if (flushedRef.current || !childId || indicatorsRef.current.length === 0) return null;
+    flushedRef.current = true;
+    const summary = await buildStressSummary({
+      childId,
+      activity,
+      indicators: indicatorsRef.current,
+    }).catch(() => null);
+    if (summary) {
+      await saveStressSummary(childId, summary).catch(() => {});
+      onSessionSaved?.();
+    }
+    return summary;
+  }, [childId, activity, onSessionSaved]);
+
+  // Consent-gated M-05 vision monitoring + M-07 sustained-stress break trigger (BR-24, BR-27).
+  useEffect(() => {
+    if (!childId) return undefined;
+
+    const unsubscribe = subscribeIndicators(childId, (snapshot) => {
+      if (triggeredBreakRef.current) return;
+      const cutoff = snapshot.at - BREAK.WINDOW_MS;
+      indicatorsRef.current = [...indicatorsRef.current, snapshot].filter((r) => r.at >= cutoff);
+
+      const { startBreak, stressedActivity } = shouldStartBreak(indicatorsRef.current, activity);
+      if (startBreak) {
+        triggeredBreakRef.current = true;
+        unsubscribe();
+        flushStressSummary().then((summary) => {
+          navigation.replace('CalmingBreak', {
+            stressedActivity,
+            startedAt: Date.now(),
+            avgStress: summary?.avgStress ?? null,
+            peakStress: summary?.peakStress ?? null,
+          });
+        });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      flushStressSummary();
+    };
+  }, [childId, activity, flushStressSummary, navigation]);
+
   return (
     <Screen
       itemIds={itemIds}
       roundSize={roundSize}
       startStars={startStars}
+      level={level}
       onSessionSaved={onSessionSaved}
       onDone={() => navigation.navigate('ChildHome')}
       onExit={() => navigation.navigate('Home')}
@@ -110,16 +188,37 @@ function ChildGameRoute({ navigation, route, Screen, onSessionSaved }) {
   );
 }
 
-function CalmingBreakRoute({ navigation, route }) {
+function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
   useLockHardwareBack();
   const { child } = useChildProfile();
   const stressedActivity = route.params?.stressedActivity || ACTIVITIES.OBJECT_NAMING;
+  const startedAt = route.params?.startedAt || Date.now();
+  const avgStress = route.params?.avgStress ?? null;
+  const peakStress = route.params?.peakStress ?? null;
+  const recordedRef = useRef(false);
+
+  const persistBreak = useCallback(async (completed) => {
+    if (recordedRef.current || !child?._id) return;
+    recordedRef.current = true;
+    await saveBreakEvent(child._id, {
+      clientId: `brk-${startedAt}-${Math.random().toString(36).slice(2, 7)}`,
+      childId: child._id,
+      activity: stressedActivity,
+      triggerType: 'sustained_stress',
+      ...(avgStress !== null ? { avgStress } : {}),
+      ...(peakStress !== null ? { peakStress } : {}),
+      startedAt,
+      endedAt: Date.now(),
+      completed,
+    }).catch(() => {});
+    onBreakSaved?.();
+  }, [child?._id, startedAt, stressedActivity, avgStress, peakStress, onBreakSaved]);
 
   const handleDone = async () => {
-    const nextActivity = pickActivityAfterBreak({
-      stressedActivity,
-      activities: CHILD_ACTIVITIES,
-    });
+    await persistBreak(true);
+    const sessions = child?._id ? await getSessions(child._id).catch(() => []) : [];
+    const activities = buildActivitiesState(child?._id, sessions);
+    const nextActivity = pickActivityAfterBreak({ stressedActivity, activities });
     const nextScreen = screenForActivity(nextActivity);
     const easy = nextActivity ? easyRoundFor(nextActivity) : null;
 
@@ -130,11 +229,7 @@ function CalmingBreakRoute({ navigation, route }) {
 
     let startStars = 0;
     if (child?._id) {
-      try {
-        startStars = (await getRewards(child._id)).totalStars;
-      } catch {
-        startStars = 0;
-      }
+      startStars = (await getRewards(child._id).catch(() => ({ totalStars: 0 }))).totalStars;
     }
     navigation.replace(nextScreen, { ...easy, startStars });
   };
@@ -142,7 +237,10 @@ function CalmingBreakRoute({ navigation, route }) {
   return (
     <CalmingBreakScreen
       onDone={handleDone}
-      onExit={() => navigation.navigate('Home')}
+      onExit={() => {
+        persistBreak(false);
+        navigation.navigate('Home');
+      }}
     />
   );
 }
@@ -247,6 +345,7 @@ export default function AppNavigator() {
                 <ParentPortalScreen
                   onBack={() => navigation.navigate('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
+                  onSyncNow={runSync}
                 />
               )}
             </Stack.Screen>
@@ -324,6 +423,27 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
+            <Stack.Screen name="AvatarSettings">
+              {({ navigation }) => (
+                <AvatarSettingsScreen
+                  onBack={() => navigation.goBack()}
+                  onSaved={() => {
+                    runSync();
+                    navigation.goBack();
+                  }}
+                />
+              )}
+            </Stack.Screen>
+
+            <Stack.Screen name="AccountSettings">
+              {({ navigation }) => (
+                <AccountSettingsScreen
+                  onBack={() => navigation.goBack()}
+                  onAccountDeleted={clearChildren}
+                />
+              )}
+            </Stack.Screen>
+
             <Stack.Screen
               name="ChildHome"
               component={ChildHomeRoute}
@@ -334,6 +454,7 @@ export default function AppNavigator() {
               {(props) => (
                 <ChildGameRoute
                   {...props}
+                  activity={ACTIVITIES.OBJECT_NAMING}
                   Screen={ObjectNamingScreen}
                   onSessionSaved={runSync}
                 />
@@ -344,17 +465,27 @@ export default function AppNavigator() {
               {(props) => (
                 <ChildGameRoute
                   {...props}
+                  activity={ACTIVITIES.COLOUR_MATCHING}
                   Screen={ColourMatchingScreen}
                   onSessionSaved={runSync}
                 />
               )}
             </Stack.Screen>
 
-            <Stack.Screen
-              name="CalmingBreak"
-              component={CalmingBreakRoute}
-              options={{ gestureEnabled: false }}
-            />
+            <Stack.Screen name="SoundImitation" options={{ gestureEnabled: false }}>
+              {(props) => (
+                <ChildGameRoute
+                  {...props}
+                  activity={ACTIVITIES.SOUND_IMITATION}
+                  Screen={SoundImitationScreen}
+                  onSessionSaved={runSync}
+                />
+              )}
+            </Stack.Screen>
+
+            <Stack.Screen name="CalmingBreak" options={{ gestureEnabled: false }}>
+              {(props) => <CalmingBreakRoute {...props} onBreakSaved={runSync} />}
+            </Stack.Screen>
           </>
         )}
       </Stack.Navigator>

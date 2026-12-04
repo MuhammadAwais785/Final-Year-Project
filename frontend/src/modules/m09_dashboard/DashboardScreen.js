@@ -11,6 +11,8 @@ import { ACTIVITIES } from '../../utils/constants';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import { getRewards } from '../m03_games/rewardStore';
 import { getAttempts, getSessions } from '../m03_games/sessionStore';
+import { getStressSummaries } from '../m05_vision_ai/stressStore';
+import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
 const DASHBOARD_TEXT = {
@@ -31,6 +33,8 @@ const DASHBOARD_TEXT = {
       naming_food: 'Naming food and drink',
       colours: 'Naming colours',
     },
+    levelsHeading: 'Current Game Levels',
+    levelRow: (level, unlocked) => `Level ${level} (unlocked: ${unlocked.join(', ')})`,
     recentHeading: 'Recent Games',
     noSessions: 'No game sessions recorded yet.',
     activities: {
@@ -42,7 +46,11 @@ const DASHBOARD_TEXT = {
     hintsHeading: 'Where Hints Helped Most',
     noHints: 'No hints needed in recorded attempts yet.',
     hintCount: (prompt, hints) => `${prompt}: ${hints} hint${hints === 1 ? '' : 's'}`,
-    adaptiveNote: 'Level adjustments and calming break history will appear here once M-06 / M-07 sync events are connected.',
+    calmHeading: 'Calm & Stress Check-ins (7d)',
+    noStress: 'No derived stress summaries recorded yet.',
+    stressRow: (count, avg, peak) => `${count} check-in(s) · avg ${avg}% · peak ${peak}%`,
+    breaksRow: (count) => `Calming breaks taken: ${count}`,
+    disclaimer: 'Progress and mood indicators are for parent support only — not a medical diagnosis.',
     openReports: 'View Weekly Report',
   },
   ur: {
@@ -62,6 +70,8 @@ const DASHBOARD_TEXT = {
       naming_food: 'کھانے پینے کی اشیاء',
       colours: 'رنگوں کے نام',
     },
+    levelsHeading: 'کھیلوں کے موجودہ لیول',
+    levelRow: (level, unlocked) => `لیول ${level} (کھلے ہوئے: ${unlocked.join(', ')})`,
     recentHeading: 'حالیہ کھیل',
     noSessions: 'ابھی کوئی کھیل ریکارڈ نہیں ہوا۔',
     activities: {
@@ -73,7 +83,11 @@ const DASHBOARD_TEXT = {
     hintsHeading: 'جہاں اشاروں (Hints) کی ضرورت پڑی',
     noHints: 'ابھی تک کسی کوشش میں اشارے کی ضرورت نہیں پڑی۔',
     hintCount: (prompt, hints) => `${prompt}: ${hints} اشارے`,
-    adaptiveNote: 'لیول میں تبدیلی اور پرسکون وقفے کی تفصیل M-06 / M-07 ایونٹس جڑنے کے بعد یہاں نظر آئے گی۔',
+    calmHeading: 'سکون اور تناؤ کی جھلک (7 دن)',
+    noStress: 'ابھی کوئی تناؤ کا ریکارڈ موجود نہیں ہے۔',
+    stressRow: (count, avg, peak) => `${count} ریکارڈ · اوسط ${avg}% · زیادہ سے زیادہ ${peak}%`,
+    breaksRow: (count) => `پُرسکون وقفے: ${count}`,
+    disclaimer: 'پیش رفت اور موڈ کے اشارے صرف والدین کی رہنمائی کے لیے ہیں — یہ طبی تشخیص نہیں ہے۔',
     openReports: 'ہفتہ وار رپورٹ دیکھیں',
   },
 };
@@ -90,7 +104,7 @@ function mergeByKey(localList, remoteList, keyOf) {
 }
 
 /**
- * Parent progress dashboard (M-09, UI-8, BR-19).
+ * Parent progress dashboard (M-09, UI-8, BR-19, CON-6).
  * Displays data for the active child only — never compares two children.
  */
 export default function DashboardScreen({ childId, onBack, onOpenReports, language: languageProp }) {
@@ -108,19 +122,25 @@ export default function DashboardScreen({ childId, onBack, onOpenReports, langua
     }
 
     (async () => {
-      const [rewards, localSessions, localAttempts, goals] = await Promise.all([
+      const [rewards, localSessions, localAttempts, localStress, localBreaks, goals] = await Promise.all([
         getRewards(activeId),
         getSessions(activeId),
         getAttempts(activeId),
+        getStressSummaries(activeId),
+        getBreakEvents(activeId),
         getGoals(activeId),
       ]);
 
       let remoteSessions = [];
       let remoteAttempts = [];
+      let remoteStress = [];
+      let remoteBreaks = [];
       try {
         const res = await fetchReports(activeId);
         remoteSessions = res?.data?.sessions || [];
         remoteAttempts = res?.data?.attempts || [];
+        remoteStress = res?.data?.stressSummaries || [];
+        remoteBreaks = res?.data?.breakEvents || [];
       } catch {
         // Offline or unauthenticated test environment: local phone data still renders.
       }
@@ -131,9 +151,21 @@ export default function DashboardScreen({ childId, onBack, onOpenReports, langua
         remoteAttempts,
         (a) => `${a.sessionClientId}::${a.promptId}::${a.at}`,
       );
+      const stressSummaries = mergeByKey(localStress, remoteStress, (s) => s.clientId);
+      const breakEvents = mergeByKey(localBreaks, remoteBreaks, (b) => b.clientId);
 
       if (active) {
-        setStats(computeDashboardStats({ sessions, attempts, goals: goals || [], rewards }));
+        setStats(
+          computeDashboardStats({
+            childId: activeId,
+            sessions,
+            attempts,
+            goals: goals || [],
+            stressSummaries,
+            breakEvents,
+            rewards,
+          }),
+        );
       }
     })();
 
@@ -188,6 +220,16 @@ export default function DashboardScreen({ childId, onBack, onOpenReports, langua
           </View>
 
           <View style={styles.card}>
+            <Text style={[textStyle('headlineSm', language), styles.heading]}>{t.levelsHeading}</Text>
+            {(stats?.activityLevels || []).map(({ activity, level, unlocked }) => (
+              <View key={activity} style={[styles.listRow, rtl && styles.flip]}>
+                <Text style={[textStyle('label', language), styles.text]}>{t.activities[activity] || activity}</Text>
+                <Text style={[textStyle('labelSm', language), styles.muted]}>{t.levelRow(level, unlocked)}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.card}>
             <Text style={[textStyle('headlineSm', language), styles.heading]}>{t.recentHeading}</Text>
             {(!stats || stats.recentSessions.length === 0) ? (
               <Text style={[textStyle('body', language), styles.muted]}>{t.noSessions}</Text>
@@ -218,8 +260,28 @@ export default function DashboardScreen({ childId, onBack, onOpenReports, langua
             )}
           </View>
 
+          <View style={styles.card}>
+            <Text style={[textStyle('headlineSm', language), styles.heading]}>{t.calmHeading}</Text>
+            {(!stats || stats.stressOverview.weeklyCount === 0) ? (
+              <Text style={[textStyle('body', language), styles.muted]}>{t.noStress}</Text>
+            ) : (
+              <Text style={[textStyle('body', language), styles.text]}>
+                {t.stressRow(
+                  stats.stressOverview.weeklyCount,
+                  stats.stressOverview.latestAvgStress,
+                  stats.stressOverview.latestPeakStress,
+                )}
+              </Text>
+            )}
+            {stats?.weeklyBreaksCount > 0 && (
+              <Text style={[textStyle('label', language), styles.muted]}>
+                {t.breaksRow(stats.weeklyBreaksCount)}
+              </Text>
+            )}
+          </View>
+
           <View style={styles.noteCard}>
-            <Text style={[textStyle('label', language), styles.muted]}>{t.adaptiveNote}</Text>
+            <Text style={[textStyle('labelSm', language), styles.muted]}>{t.disclaimer}</Text>
           </View>
 
           {onOpenReports && (

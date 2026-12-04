@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getChildGameProgress } from '../../api/games';
 import {
+  getChildAvatar,
   getChildBaselines,
   getChildConsent,
   getChildGoals,
+  saveChildAvatar,
   saveChildBaseline,
   saveChildConsent,
   saveChildGoals,
@@ -12,8 +14,11 @@ import { syncData } from '../../api/sync';
 import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
 import * as defaultConsentStore from '../m01_onboarding/consentStore';
 import * as defaultGoalsStore from '../m01_onboarding/goalsStore';
+import * as defaultAvatarStore from '../m02_avatar/avatarStore';
 import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
+import * as defaultStressStore from '../m05_vision_ai/stressStore';
+import * as defaultBreakStore from '../m07_intervention/breakStore';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const onboardingMetaKey = (childId) => `@silent_screen/onboarding_sync_meta/${childId}`;
@@ -37,14 +42,15 @@ async function writeSyncMeta(childId, meta) {
 
 /**
  * Strips local-only fields (such as `synced`) so the payload strictly matches
- * the backend BR-20 allowlist (no audio, no transcripts, no unexpected keys).
+ * the backend BR-20 / BR-25 allowlist (no audio, no transcripts, no camera frames).
  */
-export function toSyncPayload({ sessions = [], attempts = [] }) {
-  return {
+export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = [], breakEvents = [] }) {
+  const payload = {
     sessions: sessions.map((s) => ({
       clientId: s.clientId,
       childId: s.childId,
       activity: s.activity,
+      ...(s.level !== undefined ? { level: s.level } : {}),
       startedAt: s.startedAt,
       endedAt: s.endedAt,
       stars: s.stars,
@@ -61,38 +67,103 @@ export function toSyncPayload({ sessions = [], attempts = [] }) {
       at: a.at,
     })),
   };
+
+  if (stressSummaries.length > 0) {
+    payload.stressSummaries = stressSummaries.map((item) => ({
+      clientId: item.clientId,
+      childId: item.childId,
+      activity: item.activity ?? null,
+      avgStress: item.avgStress,
+      peakStress: item.peakStress,
+      sampleCount: item.sampleCount,
+      at: item.at,
+    }));
+  }
+
+  if (breakEvents.length > 0) {
+    payload.breakEvents = breakEvents.map((item) => ({
+      clientId: item.clientId,
+      childId: item.childId,
+      activity: item.activity ?? null,
+      triggerType: item.triggerType || 'sustained_stress',
+      ...(item.avgStress !== undefined && item.avgStress !== null ? { avgStress: item.avgStress } : {}),
+      ...(item.peakStress !== undefined && item.peakStress !== null ? { peakStress: item.peakStress } : {}),
+      startedAt: item.startedAt,
+      ...(item.endedAt !== undefined && item.endedAt !== null ? { endedAt: item.endedAt } : {}),
+      completed: item.completed !== undefined ? Boolean(item.completed) : true,
+    }));
+  }
+
+  return payload;
 }
 
 /**
- * Syncs unsynced sessions and attempts for one child.
+ * Syncs unsynced sessions, attempts, derived stress summaries, and calming break events.
  * Local records are never deleted if the network request fails.
  */
 export async function syncChildSessions(
   childId,
-  { sessionStore = defaultSessionStore, postSync = syncData } = {},
+  {
+    sessionStore = defaultSessionStore,
+    stressStore = defaultStressStore,
+    breakStore = defaultBreakStore,
+    postSync = syncData,
+  } = {},
 ) {
   if (!childId) return { synced: 0, skipped: true };
 
-  const unsynced = await sessionStore.getUnsynced(childId);
-  if (!unsynced.sessions.length && !unsynced.attempts.length) {
+  const [unsynced, unsyncedStress, unsyncedBreaks] = await Promise.all([
+    sessionStore.getUnsynced(childId),
+    stressStore?.getUnsyncedStressSummaries
+      ? stressStore.getUnsyncedStressSummaries(childId)
+      : Promise.resolve([]),
+    breakStore?.getUnsyncedBreakEvents
+      ? breakStore.getUnsyncedBreakEvents(childId)
+      : Promise.resolve([]),
+  ]);
+
+  if (
+    !unsynced.sessions.length &&
+    !unsynced.attempts.length &&
+    !unsyncedStress.length &&
+    !unsyncedBreaks.length
+  ) {
     return { synced: 0, skipped: true };
   }
 
-  const payload = toSyncPayload(unsynced);
+  const payload = toSyncPayload({
+    ...unsynced,
+    stressSummaries: unsyncedStress,
+    breakEvents: unsyncedBreaks,
+  });
   const response = await postSync(payload);
   const clientIds = unsynced.sessions.map((s) => s.clientId);
   await sessionStore.markSynced(childId, clientIds);
 
-  return {
+  if (unsyncedStress.length > 0 && stressStore?.markStressSynced) {
+    await stressStore.markStressSynced(childId, unsyncedStress.map((s) => s.clientId));
+  }
+
+  if (unsyncedBreaks.length > 0 && breakStore?.markBreaksSynced) {
+    await breakStore.markBreaksSynced(childId, unsyncedBreaks.map((b) => b.clientId));
+  }
+
+  const result = {
     synced: response?.data?.synced ?? clientIds.length,
     syncedAttempts: response?.data?.syncedAttempts ?? payload.attempts.length,
+    syncedStressSummaries: response?.data?.syncedStressSummaries ?? unsyncedStress.length,
     skipped: false,
   };
+
+  if (unsyncedBreaks.length > 0) {
+    result.syncedBreakEvents = response?.data?.syncedBreakEvents ?? unsyncedBreaks.length;
+  }
+
+  return result;
 }
 
 /**
- * Bidirectional sync for child consent, goals, and baseline records (M-08).
- * Pushes local changes to backend and restores remote data when local phone storage is empty.
+ * Bidirectional sync for child consent, goals, baseline records, Doctor avatar, and earned stars (M-08).
  */
 export async function syncChildOnboarding(
   childId,
@@ -100,8 +171,11 @@ export async function syncChildOnboarding(
     consentStore = defaultConsentStore,
     goalsStore = defaultGoalsStore,
     baselineStore = defaultBaselineStore,
+    avatarStore = defaultAvatarStore,
     rewardStore = defaultRewardStore,
     api = {
+      getChildAvatar,
+      saveChildAvatar,
       getChildConsent,
       saveChildConsent,
       getChildGoals,
@@ -118,7 +192,6 @@ export async function syncChildOnboarding(
   const nextMeta = { ...meta };
   let updated = false;
 
-  // 1. Consent
   const localConsent = await consentStore.loadConsent(childId);
   if (localConsent) {
     const fingerprint = `${localConsent.version}:${localConsent.updatedAt}`;
@@ -136,7 +209,6 @@ export async function syncChildOnboarding(
     }
   }
 
-  // 2. Goals
   const localGoals = await goalsStore.getGoals(childId);
   if (localGoals && localGoals.length > 0) {
     const fingerprint = JSON.stringify(localGoals);
@@ -154,7 +226,6 @@ export async function syncChildOnboarding(
     }
   }
 
-  // 3. Baseline (completed + in-progress)
   const [localCompleted, localInProgress] = await Promise.all([
     baselineStore.loadLastCompleted(childId),
     baselineStore.loadInProgress(childId),
@@ -192,7 +263,27 @@ export async function syncChildOnboarding(
     }
   }
 
-  // 4. Restore earned stars on a fresh device (BR-28: stars are never lost).
+  if (avatarStore?.loadSavedAvatar && api.getChildAvatar && api.saveChildAvatar) {
+    const localAvatar = await avatarStore.loadSavedAvatar(childId);
+    if (localAvatar) {
+      const fingerprint = `${localAvatar.name || ''}:${localAvatar.background}`;
+      if (meta.avatarFingerprint !== fingerprint) {
+        await api.saveChildAvatar(childId, localAvatar);
+        nextMeta.avatarFingerprint = fingerprint;
+        updated = true;
+      }
+    } else if (!meta.avatarFingerprint) {
+      const avatarRes = await api.getChildAvatar(childId);
+      const remoteAvatar = avatarRes?.data?.avatar;
+      if (remoteAvatar) {
+        if (remoteAvatar.name || (remoteAvatar.background && remoteAvatar.background !== 'none')) {
+          await avatarStore.saveAvatar(childId, remoteAvatar).catch(() => {});
+        }
+        nextMeta.avatarFingerprint = `${remoteAvatar.name || ''}:${remoteAvatar.background || 'none'}`;
+      }
+    }
+  }
+
   if (!meta.rewardsRestored && rewardStore?.getRewards && api.getChildGameProgress) {
     const localRewards = await rewardStore.getRewards(childId);
     if ((localRewards?.totalStars || 0) === 0) {
