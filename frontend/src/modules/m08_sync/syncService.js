@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getChildGameProgress } from '../../api/games';
+import { getChildGameProgress, getChildGameSessions } from '../../api/games';
 import {
   getChildAvatar,
   getChildBaselines,
@@ -173,6 +173,7 @@ export async function syncChildOnboarding(
     baselineStore = defaultBaselineStore,
     avatarStore = defaultAvatarStore,
     rewardStore = defaultRewardStore,
+    sessionStore = defaultSessionStore,
     api = {
       getChildAvatar,
       saveChildAvatar,
@@ -183,6 +184,7 @@ export async function syncChildOnboarding(
       getChildBaselines,
       saveChildBaseline,
       getChildGameProgress,
+      getChildGameSessions,
     },
   } = {},
 ) {
@@ -297,6 +299,22 @@ export async function syncChildOnboarding(
       }
     } else {
       nextMeta.rewardsRestored = true;
+    }
+  }
+
+  if (!meta.sessionsRestored && sessionStore?.getSessions && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    const localSessions = await sessionStore.getSessions(childId);
+    if (!localSessions || localSessions.length === 0) {
+      const sessionsRes = await api.getChildGameSessions(childId, { limit: 200 });
+      const remoteSessions = sessionsRes?.data?.sessions;
+      if (Array.isArray(remoteSessions)) {
+        if (remoteSessions.length > 0) {
+          await sessionStore.mergeSyncedSessions(childId, remoteSessions);
+        }
+        nextMeta.sessionsRestored = true;
+      }
+    } else {
+      nextMeta.sessionsRestored = true;
     }
   }
 

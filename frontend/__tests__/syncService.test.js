@@ -294,4 +294,45 @@ describe('M-08 syncService', () => {
     expect(saveAvatar).toHaveBeenCalledWith('c3', remoteAvatar);
     expect(saveChildAvatar).not.toHaveBeenCalled();
   });
+
+  test('syncChildOnboarding restores remote game sessions on a fresh device for level badges', async () => {
+    const remoteSessions = [
+      {
+        clientId: 'srv-1',
+        childId: 'c4',
+        activity: 'sound_imitation',
+        level: 1,
+        startedAt: 100,
+        endedAt: 200,
+        stars: 6,
+        practiced: 3,
+        correct: 3,
+        partial: false,
+      },
+    ];
+    const mergeSyncedSessions = jest.fn(async () => 1);
+
+    await syncChildOnboarding('c4', {
+      consentStore: { loadConsent: async () => null },
+      goalsStore: { getGoals: async () => null, saveGoals: jest.fn() },
+      baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null, saveBaseline: jest.fn() },
+      avatarStore: { loadSavedAvatar: async () => null, saveAvatar: jest.fn() },
+      rewardStore: { getRewards: async () => ({ totalStars: 0 }), addStars: jest.fn() },
+      sessionStore: { getSessions: async () => [], mergeSyncedSessions },
+      api: {
+        getChildConsent: async () => ({ data: { consent: null } }),
+        saveChildConsent: jest.fn(),
+        getChildGoals: async () => ({ data: { goals: [] } }),
+        saveChildGoals: jest.fn(),
+        getChildBaselines: async () => ({ data: {} }),
+        saveChildBaseline: jest.fn(),
+        getChildAvatar: async () => ({ data: { avatar: { name: null, background: 'none' } } }),
+        saveChildAvatar: jest.fn(),
+        getChildGameProgress: async () => ({ data: { totalStars: 0 } }),
+        getChildGameSessions: async () => ({ data: { sessions: remoteSessions } }),
+      },
+    });
+
+    expect(mergeSyncedSessions).toHaveBeenCalledWith('c4', remoteSessions);
+  });
 });

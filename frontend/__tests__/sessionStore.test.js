@@ -145,4 +145,29 @@ describe('sessionStore', () => {
     expect(await getSessions('a')).toHaveLength(2);
     expect((await getUnsynced('a')).attempts).toHaveLength(4);
   });
+
+  test('mergeSyncedSessions restores remote sessions without duplicating or discarding unsynced local ones', async () => {
+    const local = await saveSession('a', input({ endedAt: 50, level: 2 }));
+    const count = await store.mergeSyncedSessions('a', [
+      {
+        clientId: 'remote-1',
+        childId: 'a',
+        activity: ACTIVITIES.SOUND_IMITATION,
+        level: 1,
+        startedAt: 10,
+        endedAt: 20,
+        stars: 6,
+        practiced: 3,
+        correct: 3,
+        partial: false,
+      },
+      { ...local, synced: true },
+    ]);
+
+    expect(count).toBe(1);
+    const all = await getSessions('a');
+    expect(all.map((s) => s.clientId)).toEqual([local.clientId, 'remote-1']);
+    expect(all.find((s) => s.clientId === 'remote-1')).toMatchObject({ synced: true, level: 1 });
+    expect((await getUnsynced('a')).sessions.map((s) => s.clientId)).toEqual([local.clientId]);
+  });
 });

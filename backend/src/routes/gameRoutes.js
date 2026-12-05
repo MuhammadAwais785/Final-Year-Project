@@ -29,6 +29,11 @@ router.get('/content', requireAuth, (req, res) => {
   res.json(getGameContent({ activity, level }));
 });
 
+router.get('/levels/:childId', requireAuth, ownedChild, async (req, res) => {
+  const result = await GameProgress.getLevelsForChild(req.guardianId, req.params.childId);
+  res.json(result);
+});
+
 router.get('/progress/:childId', requireAuth, ownedChild, async (req, res) => {
   const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
   const progress = await GameProgress.getProgressForChild(req.guardianId, req.params.childId, Date.now(), {

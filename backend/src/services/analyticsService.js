@@ -210,6 +210,7 @@ function computeDashboardStats({
     activityLevels: progress.activities,
     vocabularyGrowth: computeVocabularyGrowth(sorted, now, 8),
     topHintedPrompts: summarizeHintHotspots(weeklyAttempts.length > 0 ? weeklyAttempts : attempts),
+    levels: progress.levels,
     stressOverview: summarizeStressEvents(stressSummaries, weekCutoff),
     breakOverview: {
       weeklyCount: weeklyBreaks.length,

@@ -55,9 +55,18 @@ function screenForActivity(activityId) {
 function buildActivitiesState(childId, sessions) {
   return ACTIVITY_ORDER.map((id) => {
     const history = sessionsToHistory(sessions, id);
-    const { level } = nextDifficulty(childId, id, history);
-    return { id, available: true, level };
+    const { level, unlocked } = nextDifficulty(childId, id, history);
+    return { id, available: true, level, unlocked };
   });
+}
+
+function defaultLevelsMap() {
+  const initial = { level: LEVELS[0], unlocked: [LEVELS[0]] };
+  return {
+    [ACTIVITIES.OBJECT_NAMING]: initial,
+    [ACTIVITIES.COLOUR_MATCHING]: initial,
+    [ACTIVITIES.SOUND_IMITATION]: initial,
+  };
 }
 
 /**
@@ -74,15 +83,12 @@ function ChildHomeRoute({ navigation }) {
   useLockHardwareBack();
   const { child } = useChildProfile();
   const [stars, setStars] = useState(0);
-  const [levels, setLevels] = useState({
-    [ACTIVITIES.OBJECT_NAMING]: LEVELS[0],
-    [ACTIVITIES.COLOUR_MATCHING]: LEVELS[0],
-    [ACTIVITIES.SOUND_IMITATION]: LEVELS[0],
-  });
+  const [levels, setLevels] = useState(defaultLevelsMap);
 
   const loadChildState = useCallback(() => {
     if (!child?._id) {
       setStars(0);
+      setLevels(defaultLevelsMap());
       return;
     }
     Promise.all([getRewards(child._id), getSessions(child._id)])
@@ -90,7 +96,7 @@ function ChildHomeRoute({ navigation }) {
         setStars(rewards?.totalStars ?? 0);
         const computed = {};
         for (const entry of buildActivitiesState(child._id, sessions)) {
-          computed[entry.id] = entry.level;
+          computed[entry.id] = { level: entry.level, unlocked: entry.unlocked };
         }
         setLevels(computed);
       })
@@ -107,13 +113,14 @@ function ChildHomeRoute({ navigation }) {
     if (!routeName) return;
     navigation.navigate(routeName, {
       startStars: stars,
-      level: levels[activityId] ?? LEVELS[0],
+      level: levels[activityId]?.level ?? LEVELS[0],
     });
   };
 
   return (
     <ChildHomeScreen
       stars={stars}
+      levels={levels}
       onSelectGame={selectGame}
       onExit={() => navigation.navigate('Home')}
     />

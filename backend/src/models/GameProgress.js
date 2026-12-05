@@ -60,9 +60,11 @@ function computeChildProgress(sessions = [], now = Date.now(), { tzOffsetMinutes
   let totalStars = 0;
   let todayStars = 0;
 
+  const levels = {};
   const byActivity = {};
   for (const id of ACTIVITY_IDS) {
     const diff = deriveDifficultyFromSessions(sessions, id);
+    levels[id] = { level: diff.level, unlocked: diff.unlocked };
     byActivity[id] = {
       activity: id,
       currentLevel: diff.level,
@@ -109,9 +111,22 @@ function computeChildProgress(sessions = [], now = Date.now(), { tzOffsetMinutes
     dailyMilestoneStars: DAILY_MILESTONE_STARS,
     milestoneReachedToday: todayStars >= DAILY_MILESTONE_STARS,
     totalSessions: sessions.length,
+    levels,
     activities: Object.values(byActivity),
     recentSessions: sessions.slice(0, 10)
   };
+}
+
+/**
+ * Returns per-activity level badges state matching ChildHomeScreen (`{ [activity]: { level, unlocked } }`).
+ */
+async function getLevelsForChild(guardianId, childId) {
+  const sessions = await Session.findRecentByGuardian(guardianId, { childId, limit: 1000 });
+  const levels = {};
+  for (const id of ACTIVITY_IDS) {
+    levels[id] = deriveDifficultyFromSessions(sessions, id);
+  }
+  return { childId, levels };
 }
 
 async function getProgressForChild(guardianId, childId, now = Date.now(), { tzOffsetMinutes = 0 } = {}) {
@@ -129,5 +144,6 @@ module.exports = {
   startOfDayWithOffset,
   deriveDifficultyFromSessions,
   computeChildProgress,
+  getLevelsForChild,
   getProgressForChild
 };
