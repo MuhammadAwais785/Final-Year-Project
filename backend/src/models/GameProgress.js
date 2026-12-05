@@ -121,7 +121,7 @@ function computeChildProgress(sessions = [], now = Date.now(), { tzOffsetMinutes
  * Returns per-activity level badges state matching ChildHomeScreen (`{ [activity]: { level, unlocked } }`).
  */
 async function getLevelsForChild(guardianId, childId) {
-  const sessions = await Session.findRecentByGuardian(guardianId, { childId, limit: 1000 });
+  const sessions = await Session.findAllByGuardian(guardianId, { childId });
   const levels = {};
   for (const id of ACTIVITY_IDS) {
     levels[id] = deriveDifficultyFromSessions(sessions, id);
@@ -130,7 +130,7 @@ async function getLevelsForChild(guardianId, childId) {
 }
 
 async function getProgressForChild(guardianId, childId, now = Date.now(), { tzOffsetMinutes = 0 } = {}) {
-  const sessions = await Session.findRecentByGuardian(guardianId, { childId, limit: 1000 });
+  const sessions = await Session.findAllByGuardian(guardianId, { childId });
   return {
     childId,
     ...computeChildProgress(sessions, now, { tzOffsetMinutes })

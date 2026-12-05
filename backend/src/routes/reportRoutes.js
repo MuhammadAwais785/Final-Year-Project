@@ -9,7 +9,7 @@ const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
 const { requireOwnedChild } = require('../middleware/ownedChild');
 const { buildPeriodReport, computeDashboardStats } = require('../services/analyticsService');
-const { buildReportPdfBuffer } = require('../services/pdfGenerator');
+const { buildReportHtml, buildReportPdfBuffer } = require('../services/pdfGenerator');
 const { badRequest } = require('../utils/httpError');
 
 const ownedChild = requireOwnedChild('childId');
@@ -25,9 +25,9 @@ function parseTzOffset(raw) {
 
 async function loadChildReportData(guardianId, childId) {
   const [sessions, stressSummaries, breakEvents, goals, baselineData] = await Promise.all([
-    Session.findRecentByGuardian(guardianId, { childId, limit: 1000 }),
-    StressSummary.findRecentByGuardian(guardianId, { childId, limit: 200 }),
-    BreakEvent.findRecentByGuardian(guardianId, { childId, limit: 200 }),
+    Session.findAllByGuardian(guardianId, { childId }),
+    StressSummary.findAllByGuardian(guardianId, { childId }),
+    BreakEvent.findAllByGuardian(guardianId, { childId }),
     ChildGoal.findByChild(guardianId, childId),
     Baseline.findByChild(guardianId, childId)
   ]);
@@ -112,8 +112,8 @@ router.get('/summary/:childId', requireAuth, ownedChild, async (req, res) => {
  */
 router.get('/export/:childId', requireAuth, ownedChild, async (req, res) => {
   const format = String(req.query.format || 'pdf').toLowerCase();
-  if (!['pdf', 'text', 'json'].includes(format)) {
-    throw badRequest("format must be 'pdf', 'text', or 'json'");
+  if (!['pdf', 'html', 'text', 'json'].includes(format)) {
+    throw badRequest("format must be 'pdf', 'html', 'text', or 'json'");
   }
 
   const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
@@ -133,21 +133,29 @@ router.get('/export/:childId', requireAuth, ownedChild, async (req, res) => {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '') || 'child';
+  const disposition = req.query.preview === 'true' ? 'inline' : 'attachment';
+
+  if (format === 'html') {
+    const html = buildReportHtml(report);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.html"`);
+    return res.send(html);
+  }
 
   if (format === 'text') {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="progress-report-${slug}.txt"`);
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.txt"`);
     return res.send(report.formattedText);
   }
 
   if (format === 'json') {
-    res.setHeader('Content-Disposition', `attachment; filename="progress-report-${slug}.json"`);
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.json"`);
     return res.json(report);
   }
 
   const pdfBuffer = buildReportPdfBuffer(report);
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="progress-report-${slug}.pdf"`);
+  res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.pdf"`);
   res.setHeader('Content-Length', String(pdfBuffer.length));
   return res.send(pdfBuffer);
 });

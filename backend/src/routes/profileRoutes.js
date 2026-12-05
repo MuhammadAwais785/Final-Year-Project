@@ -1,8 +1,10 @@
 const router = require('express').Router();
 const Baseline = require('../models/Baseline');
+const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const ConsentRecord = require('../models/ConsentRecord');
+const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
 const { requireOwnedChild } = require('../middleware/ownedChild');
 
@@ -59,6 +61,34 @@ router.get('/:id/consent', requireAuth, ownedChild, async (req, res) => {
 router.post('/:id/consent', requireAuth, ownedChild, async (req, res) => {
   const consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, req.body);
   res.status(201).json({ consent });
+});
+
+/**
+ * Purges cloud-stored derived stress indicators & stress break events for a child (BR-25).
+ * Optionally records consent withdrawal when withdrawConsent=true is passed.
+ */
+router.delete('/:id/consent/derived-data', requireAuth, ownedChild, async (req, res) => {
+  const withdrawConsent = req.query.withdrawConsent === 'true' || req.body?.withdrawConsent === true;
+  const [deletedStressSummaries, deletedStressBreaks] = await Promise.all([
+    StressSummary.removeByChild(req.guardianId, req.params.id),
+    BreakEvent.removeStressDerivedByChild(req.guardianId, req.params.id)
+  ]);
+
+  let consent = await ConsentRecord.findLatestByChild(req.guardianId, req.params.id);
+  if (withdrawConsent && (!consent || consent.derivedSyncAllowed || consent.cameraAllowed)) {
+    consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, {
+      audioLocalAllowed: consent?.audioLocalAllowed ?? true,
+      cameraAllowed: false,
+      derivedSyncAllowed: false
+    });
+  }
+
+  return res.json({
+    childId: req.params.id,
+    deletedStressSummaries,
+    deletedStressBreaks,
+    consent
+  });
 });
 
 router.get('/:id/goals', requireAuth, ownedChild, async (req, res) => {

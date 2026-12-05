@@ -1,5 +1,10 @@
 const router = require('express').Router();
-const { CONTENT_VERSION, getGameContent, listActivities } = require('../data/gameCatalog');
+const {
+  CONTENT_VERSION,
+  getBaselineChecklist,
+  getGameContent,
+  listActivities
+} = require('../data/gameCatalog');
 const Attempt = require('../models/Attempt');
 const ChildProfile = require('../models/ChildProfile');
 const GameProgress = require('../models/GameProgress');
@@ -21,6 +26,10 @@ function parseTzOffset(raw) {
 
 router.get('/activities', requireAuth, (req, res) => {
   res.json({ version: CONTENT_VERSION, activities: listActivities() });
+});
+
+router.get('/baseline-checklist', requireAuth, (req, res) => {
+  res.json(getBaselineChecklist());
 });
 
 router.get('/content', requireAuth, (req, res) => {
@@ -57,15 +66,31 @@ router.get('/sessions/:childId', requireAuth, ownedChild, async (req, res) => {
     limit = parsed;
   }
 
-  const allSessions = await Session.findRecentByGuardian(req.guardianId, {
-    childId: req.params.childId,
-    limit: activity ? 200 : limit
-  });
-  const sessions = activity
-    ? allSessions.filter((s) => s.activity === activity).slice(0, limit)
-    : allSessions;
+  let offset = 0;
+  if (req.query.offset !== undefined) {
+    const parsedOffset = Number(req.query.offset);
+    if (!Number.isInteger(parsedOffset) || parsedOffset < 0) {
+      throw badRequest('offset must be a non-negative integer');
+    }
+    offset = parsedOffset;
+  }
 
-  res.json({ sessions });
+  const sessions = await Session.findRecentByGuardian(req.guardianId, {
+    childId: req.params.childId,
+    activity,
+    limit,
+    offset
+  });
+
+  res.json({
+    sessions,
+    pagination: {
+      activity: activity || null,
+      limit,
+      offset,
+      hasMore: sessions.length === limit
+    }
+  });
 });
 
 /**

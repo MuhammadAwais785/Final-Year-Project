@@ -2,17 +2,49 @@ require('dotenv').config();
 require('express-async-errors');
 const express = require('express');
 const cors = require('cors');
-const { connectDatabase } = require('./config/db');
+const { connectDatabase, getSupabase } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { securityHeaders } = require('./middleware/security');
 
+function parseTrustProxy(raw) {
+  if (raw === undefined || raw === '') {
+    return process.env.NODE_ENV === 'production' ? 1 : false;
+  }
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
+}
+
+function parseCorsOrigin(raw) {
+  if (!raw || raw.trim() === '' || raw.trim() === '*') return '*';
+  const list = raw.split(',').map((item) => item.trim()).filter(Boolean);
+  return list.length === 1 ? list[0] : list;
+}
+
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 app.use(securityHeaders);
-app.use(cors({ origin: process.env.CLIENT_ORIGIN || '*' }));
+app.use(cors({ origin: parseCorsOrigin(process.env.CLIENT_ORIGIN) }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/health/ready', async (req, res) => {
+  try {
+    const { error } = await getSupabase().from('guardians').select('id').limit(1);
+    if (error) {
+      return res.status(503).json({ status: 'not_ready', database: 'disconnected', message: error.message });
+    }
+    return res.json({
+      status: 'ready',
+      database: 'connected',
+      uptimeSeconds: Math.round(process.uptime())
+    });
+  } catch (err) {
+    return res.status(503).json({ status: 'not_ready', database: 'disconnected', message: err.message });
+  }
+});
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/profiles', require('./routes/profileRoutes'));
 app.use('/api/games', require('./routes/gameRoutes'));

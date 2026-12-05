@@ -1,4 +1,6 @@
-const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
+
+const MAX_CAS_RETRIES = 4;
 
 const PUBLIC_SELECT = 'id, name, email, language, pin_hash, token_version, created_at, updated_at';
 
@@ -120,44 +122,87 @@ async function updateProfile(id, updates) {
  * Updates a guardian's password hash and increments token_version to revoke prior JWTs.
  */
 async function setPasswordHash(id, passwordHash) {
-  const state = await findAuthState(id);
-  if (!state) return null;
-  const nextVersion = (state.token_version ?? 1) + 1;
+  const supabase = getSupabase();
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('set_guardian_password_atomic', {
+      p_guardian_id: id,
+      p_password_hash: passwordHash
+    });
 
-  const { data, error } = await getSupabase()
-    .from('guardians')
-    .update({
-      password_hash: passwordHash,
-      token_version: nextVersion,
-      password_reset_hash: null,
-      password_reset_expires_at: null,
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', id)
-    .select('id, token_version')
-    .maybeSingle();
+    if (!error) {
+      return data ? (data.token_version ?? 1) : null;
+    }
+    if (!isMissingRpcError(error)) {
+      throwIfSupabaseError(error);
+    }
+  }
 
-  throwIfSupabaseError(error);
-  return data ? (data.token_version ?? nextVersion) : null;
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
+    const state = await findAuthState(id);
+    if (!state) return null;
+    const currentVersion = state.token_version ?? 1;
+    const nextVersion = currentVersion + 1;
+
+    const { data, error } = await supabase
+      .from('guardians')
+      .update({
+        password_hash: passwordHash,
+        token_version: nextVersion,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id)
+      .eq('token_version', currentVersion)
+      .select('id, token_version')
+      .maybeSingle();
+
+    throwIfSupabaseError(error);
+    if (data) return data.token_version ?? nextVersion;
+  }
+
+  const conflict = new Error('Concurrent password update conflict, please retry');
+  conflict.status = 409;
+  throw conflict;
 }
 
 /**
  * Bumps token_version on logout so existing JWTs become rejected immediately.
  */
 async function incrementTokenVersion(id) {
-  const state = await findAuthState(id);
-  if (!state) return false;
-  const nextVersion = (state.token_version ?? 1) + 1;
+  const supabase = getSupabase();
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('bump_guardian_token_version', {
+      p_guardian_id: id
+    });
 
-  const { data, error } = await getSupabase()
-    .from('guardians')
-    .update({ token_version: nextVersion, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .select('id')
-    .maybeSingle();
+    if (!error) {
+      return data !== null && data !== undefined;
+    }
+    if (!isMissingRpcError(error)) {
+      throwIfSupabaseError(error);
+    }
+  }
 
-  throwIfSupabaseError(error);
-  return Boolean(data);
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
+    const state = await findAuthState(id);
+    if (!state) return false;
+    const currentVersion = state.token_version ?? 1;
+    const nextVersion = currentVersion + 1;
+
+    const { data, error } = await supabase
+      .from('guardians')
+      .update({ token_version: nextVersion, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('token_version', currentVersion)
+      .select('id')
+      .maybeSingle();
+
+    throwIfSupabaseError(error);
+    if (data) return true;
+  }
+
+  return false;
 }
 
 /**
@@ -195,6 +240,78 @@ async function setPinLockState(id, { failedAttempts, lockedUntil }) {
     .maybeSingle();
 
   throwIfSupabaseError(error);
+}
+
+/**
+ * Atomically records a failed PIN attempt and applies lockout when maxAttempts is reached.
+ */
+async function recordPinFailure(id, { maxAttempts, lockMs }) {
+  const supabase = getSupabase();
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('record_guardian_pin_failure', {
+      p_guardian_id: id,
+      p_max_attempts: maxAttempts,
+      p_lockout_seconds: Math.max(1, Math.ceil(lockMs / 1000))
+    });
+
+    if (!error) {
+      if (!data) return null;
+      return {
+        failedAttempts: data.pin_failed_attempts ?? 0,
+        lockedUntil: data.pin_locked_until ?? null,
+        locked: Boolean(data.locked)
+      };
+    }
+    if (!isMissingRpcError(error)) {
+      throwIfSupabaseError(error);
+    }
+  }
+
+  for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt += 1) {
+    const row = await findByIdWithSecrets(id);
+    if (!row) return null;
+
+    const now = Date.now();
+    const existingLockMs = row.pin_locked_until ? Date.parse(row.pin_locked_until) : 0;
+    if (Number.isFinite(existingLockMs) && existingLockMs > now) {
+      return {
+        failedAttempts: row.pin_failed_attempts ?? maxAttempts,
+        lockedUntil: new Date(existingLockMs).toISOString(),
+        locked: true
+      };
+    }
+
+    const prevAttempts = row.pin_failed_attempts ?? 0;
+    const prevExpired = row.pin_locked_until && existingLockMs <= now;
+    const nextAttempts = (prevExpired ? 0 : prevAttempts) + 1;
+    const locked = nextAttempts >= maxAttempts;
+    const nextLockedUntil = locked ? new Date(now + lockMs).toISOString() : null;
+
+    const { data, error } = await supabase
+      .from('guardians')
+      .update({
+        pin_failed_attempts: nextAttempts,
+        pin_locked_until: nextLockedUntil,
+        updated_at: new Date(now).toISOString()
+      })
+      .eq('id', id)
+      .eq('pin_failed_attempts', prevAttempts)
+      .select('id')
+      .maybeSingle();
+
+    throwIfSupabaseError(error);
+    if (data) {
+      return {
+        failedAttempts: nextAttempts,
+        lockedUntil: nextLockedUntil,
+        locked
+      };
+    }
+  }
+
+  const conflict = new Error('Concurrent PIN update conflict, please retry');
+  conflict.status = 429;
+  throw conflict;
 }
 
 /**
@@ -243,6 +360,7 @@ module.exports = {
   incrementTokenVersion,
   setPasswordResetToken,
   setPinLockState,
+  recordPinFailure,
   setPinHash,
   removeById,
   toPublicGuardian

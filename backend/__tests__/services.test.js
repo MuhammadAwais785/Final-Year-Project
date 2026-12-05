@@ -1,6 +1,7 @@
 const { validateAvatarInput, containsBlockedWord } = require('../src/services/avatarValidator');
 const { computeDashboardStats, buildPeriodReport } = require('../src/services/analyticsService');
-const { buildReportPdfBuffer } = require('../src/services/pdfGenerator');
+const { buildReportPdfBuffer, buildReportHtml, escapeHtml } = require('../src/services/pdfGenerator');
+const { MemoryRateLimitStore } = require('../src/middleware/rateLimit');
 
 describe('Backend domain services', () => {
   describe('avatarValidator (UC-6 / BR-9)', () => {
@@ -100,6 +101,37 @@ describe('Backend domain services', () => {
       expect(raw.startsWith('%PDF-1.4\n')).toBe(true);
       expect(raw).toContain('Child Profile'); // safe fallback for non-ASCII child name in Helvetica font
       expect(raw).toContain('%%EOF');
+
+      const urReport = buildPeriodReport({
+        child: { id: 'c-1', name: 'علی <tag>', age: 5, language: 'ur' },
+        sessions,
+        attempts,
+        goals: [{ id: 'g-1', type: 'weekly_words', target: 10 }],
+        period: '7d',
+        lang: 'ur',
+        now
+      });
+      const html = buildReportHtml(urReport);
+      expect(html).toContain('dir="rtl"');
+      expect(html).toContain('علی &lt;tag&gt;');
+      expect(escapeHtml('&"<>')).toBe('&amp;&quot;&lt;&gt;');
+    });
+  });
+
+  describe('MemoryRateLimitStore', () => {
+    test('caps bucket count via LRU eviction so untrusted flood traffic stays bounded', () => {
+      const store = new MemoryRateLimitStore(3);
+      store.set('ip-1', [Date.now()], 60000);
+      store.set('ip-2', [Date.now()], 60000);
+      store.set('ip-3', [Date.now()], 60000);
+      // Touch ip-1 so ip-2 becomes oldest
+      store.set('ip-1', [Date.now()], 60000);
+      store.set('ip-4', [Date.now()], 60000);
+
+      expect(store.hits.size).toBe(3);
+      expect(store.get('ip-2')).toEqual([]);
+      expect(store.get('ip-1')).toHaveLength(1);
+      expect(store.get('ip-4')).toHaveLength(1);
     });
   });
 });

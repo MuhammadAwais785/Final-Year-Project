@@ -1,5 +1,6 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest } = require('../utils/httpError');
+const { chunkArray } = require('../utils/pagination');
 
 const ALLOWED_STATUSES = new Set(['recognized', 'incorrect', 'inconclusive', 'no_response']);
 const ALLOWED_ATTEMPT_KEYS = new Set([
@@ -112,16 +113,24 @@ async function upsertMissing(guardianId, preparedRows) {
 
 async function findByGuardianSessions(guardianId, sessionClientIds) {
   if (!sessionClientIds || sessionClientIds.length === 0) return [];
+  const uniqueIds = Array.from(new Set(sessionClientIds));
+  const results = [];
 
-  const { data, error } = await getSupabase()
-    .from('attempts')
-    .select('*')
-    .eq('guardian_id', guardianId)
-    .in('session_client_id', sessionClientIds)
-    .order('at', { ascending: true });
+  for (const chunk of chunkArray(uniqueIds)) {
+    const { data, error } = await getSupabase()
+      .from('attempts')
+      .select('*')
+      .eq('guardian_id', guardianId)
+      .in('session_client_id', chunk)
+      .order('at', { ascending: true });
 
-  throwIfSupabaseError(error);
-  return (data || []).map(toResponse);
+    throwIfSupabaseError(error);
+    for (const row of data || []) {
+      results.push(toResponse(row));
+    }
+  }
+
+  return results.sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -129,16 +138,22 @@ async function findByGuardianSessions(guardianId, sessionClientIds) {
  */
 async function removeBySessionClientIds(guardianId, sessionClientIds) {
   if (!sessionClientIds || sessionClientIds.length === 0) return 0;
+  const uniqueIds = Array.from(new Set(sessionClientIds));
+  let deleted = 0;
 
-  const { data, error } = await getSupabase()
-    .from('attempts')
-    .delete()
-    .eq('guardian_id', guardianId)
-    .in('session_client_id', sessionClientIds)
-    .select('id');
+  for (const chunk of chunkArray(uniqueIds)) {
+    const { data, error } = await getSupabase()
+      .from('attempts')
+      .delete()
+      .eq('guardian_id', guardianId)
+      .in('session_client_id', chunk)
+      .select('id');
 
-  throwIfSupabaseError(error);
-  return (data || []).length;
+    throwIfSupabaseError(error);
+    deleted += (data || []).length;
+  }
+
+  return deleted;
 }
 
 module.exports = {

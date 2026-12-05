@@ -1,5 +1,6 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { httpError } = require('../utils/httpError');
+const { applyLimitAndOffset, chunkArray, fetchAllPaged } = require('../utils/pagination');
 const Session = require('./Session');
 
 const ALLOWED_TRIGGER_TYPES = new Set(['sustained_stress', 'manual']);
@@ -158,7 +159,7 @@ async function findByClientId(guardianId, clientId) {
   return data ? toResponse(data) : null;
 }
 
-async function findRecentByGuardian(guardianId, { childId, unacknowledgedOnly = false, limit = 100 } = {}) {
+async function findRecentByGuardian(guardianId, { childId, unacknowledgedOnly = false, limit = 100, offset = 0 } = {}) {
   let query = getSupabase()
     .from('break_events')
     .select('*')
@@ -166,13 +167,51 @@ async function findRecentByGuardian(guardianId, { childId, unacknowledgedOnly = 
 
   if (childId) query = query.eq('child_id', childId);
 
-  const { data, error } = await query
-    .order('started_at', { ascending: false })
-    .limit(limit);
+  query = query.order('started_at', { ascending: false });
+  const { data, error } = await applyLimitAndOffset(query, limit, offset);
 
   throwIfSupabaseError(error);
   const mapped = (data || []).map(toResponse);
   return unacknowledgedOnly ? mapped.filter((b) => b.acknowledgedAt === null) : mapped;
+}
+
+/**
+ * Fetches all stored break events for a guardian/child across pages.
+ */
+async function findAllByGuardian(guardianId, { childId, unacknowledgedOnly = false, pageSize = 500, maxRows = 10000 } = {}) {
+  return fetchAllPaged(
+    (offset, limit) => findRecentByGuardian(guardianId, { childId, unacknowledgedOnly, limit, offset }),
+    { pageSize, maxRows }
+  );
+}
+
+/**
+ * Permanently deletes camera/stress-derived break events for a child while preserving manual breaks.
+ */
+async function removeStressDerivedByChild(guardianId, childId) {
+  const { data, error } = await getSupabase()
+    .from('break_events')
+    .select('id, trigger_type, avg_stress, peak_stress')
+    .eq('guardian_id', guardianId)
+    .eq('child_id', childId);
+
+  throwIfSupabaseError(error);
+  const targetIds = (data || []).filter(requiresStressConsent).map((row) => row.id);
+  if (targetIds.length === 0) return 0;
+
+  let deleted = 0;
+  for (const chunk of chunkArray(targetIds)) {
+    const { data: removed, error: delError } = await getSupabase()
+      .from('break_events')
+      .delete()
+      .eq('guardian_id', guardianId)
+      .in('id', chunk)
+      .select('id');
+
+    throwIfSupabaseError(delError);
+    deleted += (removed || []).length;
+  }
+  return deleted;
 }
 
 async function acknowledgeById(id, guardianId) {
@@ -198,6 +237,8 @@ module.exports = {
   upsertMissing,
   findByClientId,
   findRecentByGuardian,
+  findAllByGuardian,
+  removeStressDerivedByChild,
   acknowledgeById,
   toResponse
 };

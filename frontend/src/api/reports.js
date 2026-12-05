@@ -9,7 +9,7 @@ export const fetchDashboardAnalytics = (childId, params = {}) =>
 export const fetchReportSummary = (childId, params = {}) =>
   api.get(`/reports/summary/${childId}`, { params });
 
-export const exportReport = (childId, { period = '7d', from, to, format = 'pdf', lang = 'en', tzOffsetMinutes } = {}) =>
+export const exportReport = (childId, { period = '7d', from, to, format = 'pdf', lang = 'en', preview = false, tzOffsetMinutes } = {}) =>
   api.get(`/reports/export/${childId}`, {
     params: {
       period,
@@ -17,6 +17,7 @@ export const exportReport = (childId, { period = '7d', from, to, format = 'pdf',
       ...(to !== undefined ? { to } : {}),
       format,
       lang,
+      ...(preview ? { preview: 'true' } : {}),
       ...(tzOffsetMinutes !== undefined ? { tzOffsetMinutes } : {}),
     },
     ...(format === 'pdf' ? { responseType: 'arraybuffer' } : {}),

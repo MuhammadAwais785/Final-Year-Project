@@ -124,4 +124,38 @@ function getGameContent({ activity, level } = {}) {
   return { version: CONTENT_VERSION, activities };
 }
 
-module.exports = { CONTENT_VERSION, GAME_CATALOG, listActivities, getGameContent };
+const BASELINE_CHECKLIST = {
+  version: CONTENT_VERSION,
+  tasks: [
+    { id: 'apple', icon: '🍎', word: { en: 'apple', ur: 'سیب' } },
+    { id: 'ball', icon: '⚽', word: { en: 'ball', ur: 'گیند' } },
+    { id: 'cat', icon: '🐱', word: { en: 'cat', ur: 'بلی' } },
+    { id: 'dog', icon: '🐶', word: { en: 'dog', ur: 'کتا' } },
+    { id: 'fish', icon: '🐟', word: { en: 'fish', ur: 'مچھلی' } },
+    { id: 'car', icon: '🚗', word: { en: 'car', ur: 'گاڑی' } },
+    { id: 'book', icon: '📖', word: { en: 'book', ur: 'کتاب' } },
+    { id: 'milk', icon: '🥛', word: { en: 'milk', ur: 'دودھ' } },
+    { id: 'sun', icon: '☀️', word: { en: 'sun', ur: 'سورج' } },
+    { id: 'house', icon: '🏠', word: { en: 'house', ur: 'گھر' } }
+  ]
+};
+
+function getBaselineChecklist() {
+  return {
+    version: BASELINE_CHECKLIST.version,
+    tasks: BASELINE_CHECKLIST.tasks.map((t) => ({
+      id: t.id,
+      icon: t.icon,
+      word: { ...t.word }
+    }))
+  };
+}
+
+module.exports = {
+  CONTENT_VERSION,
+  GAME_CATALOG,
+  BASELINE_CHECKLIST,
+  listActivities,
+  getGameContent,
+  getBaselineChecklist
+};

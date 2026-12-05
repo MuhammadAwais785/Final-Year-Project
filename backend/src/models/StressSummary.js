@@ -1,4 +1,5 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { applyLimitAndOffset, fetchAllPaged } = require('../utils/pagination');
 const Session = require('./Session');
 
 const ALLOWED_KEYS = new Set([
@@ -116,7 +117,7 @@ async function upsertMissing(guardianId, preparedRows) {
   return (data || []).length;
 }
 
-async function findRecentByGuardian(guardianId, { childId, limit = 100 } = {}) {
+async function findRecentByGuardian(guardianId, { childId, limit = 100, offset = 0 } = {}) {
   let query = getSupabase()
     .from('stress_summaries')
     .select('*')
@@ -124,9 +125,35 @@ async function findRecentByGuardian(guardianId, { childId, limit = 100 } = {}) {
 
   if (childId) query = query.eq('child_id', childId);
 
-  const { data, error } = await query.order('at', { ascending: false }).limit(limit);
+  query = query.order('at', { ascending: false });
+  const { data, error } = await applyLimitAndOffset(query, limit, offset);
   throwIfSupabaseError(error);
   return (data || []).map(toResponse);
+}
+
+/**
+ * Fetches all stored stress summaries for a guardian/child across pages.
+ */
+async function findAllByGuardian(guardianId, { childId, pageSize = 500, maxRows = 10000 } = {}) {
+  return fetchAllPaged(
+    (offset, limit) => findRecentByGuardian(guardianId, { childId, limit, offset }),
+    { pageSize, maxRows }
+  );
+}
+
+/**
+ * Permanently deletes all derived stress summaries for a child upon consent withdrawal.
+ */
+async function removeByChild(guardianId, childId) {
+  const { data, error } = await getSupabase()
+    .from('stress_summaries')
+    .delete()
+    .eq('guardian_id', guardianId)
+    .eq('child_id', childId)
+    .select('id');
+
+  throwIfSupabaseError(error);
+  return (data || []).length;
 }
 
 module.exports = {
@@ -135,5 +162,7 @@ module.exports = {
   prepareSummaries,
   upsertMissing,
   findRecentByGuardian,
+  findAllByGuardian,
+  removeByChild,
   toResponse
 };
