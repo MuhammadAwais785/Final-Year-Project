@@ -7,9 +7,11 @@ import SpeechBubble from '../../components/SpeechBubble';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, fonts, radius, spacing, textStyle } from '../../theme';
-import { ACTIVITIES } from '../../utils/constants';
+import { ACTIVITIES, LEVELS } from '../../utils/constants';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
+import LevelBadges from './LevelBadges';
+import { levelSummary } from './levelBadgesText';
 
 // The three speech games (UC-11, UC-12, UC-13).
 export const GAMES = [
@@ -26,9 +28,9 @@ const TEXT = {
 /**
  * Child Mode home (UI-06, design: child_mode_voice_games_english / _urdu).
  * Shows the active child's name, stars, the Doctor's greeting and the three games,
- * in the child's own language (BR-3). There is no other way out than holding the exit button.
+ * in the child's own language (BR-3). Optional `levels` ({ [gameId]: { level, unlocked } }) adds level pills (FR-9). There is no other way out than holding the exit button.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice }) {
+export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels }) {
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = TEXT[language];
@@ -56,15 +58,21 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
       </View>
 
       <View style={styles.tiles}>
-        {GAMES.map((game) => <GameTile
-          key={game.id}
-          testID={`game-${game.id}`}
-          title={game.title[language]}
-          icon={game.icon}
-          tone={game.tone}
-          language={language}
-          onPress={() => onSelectGame?.(game.id)}
-        />)}
+        {GAMES.map((game) => {
+          const entry = levels?.[game.id];
+          const hasLevel = LEVELS.includes(entry?.level);
+          return <GameTile
+            key={game.id}
+            testID={`game-${game.id}`}
+            title={game.title[language]}
+            icon={game.icon}
+            tone={game.tone}
+            language={language}
+            badge={hasLevel ? <LevelBadges {...entry} language={language} tone={game.tone} /> : undefined}
+            badgeLabel={hasLevel ? levelSummary(entry.level, language) : undefined}
+            onPress={() => onSelectGame?.(game.id)}
+          />;
+        })}
       </View>
 
       <HoldToExitButton label={text.exit} onExit={onExit} language={language} />

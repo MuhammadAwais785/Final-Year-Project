@@ -867,6 +867,17 @@ describe('Silent Screen Syndrome Backend API', () => {
       const soundProgress = progress.body.activities.find((a) => a.activity === 'sound_imitation');
       expect(soundProgress.currentLevel).toBe(2);
       expect(soundProgress.unlockedLevels).toEqual([1, 2]);
+      expect(progress.body.levels.sound_imitation).toEqual({ level: 2, unlocked: [1, 2] });
+
+      const levelsRes = await request(app)
+        .get(`/api/games/levels/${childId}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(levelsRes.status).toBe(200);
+      expect(levelsRes.body.levels).toEqual({
+        object_naming: { level: 1, unlocked: [1] },
+        colour_matching: { level: 1, unlocked: [1] },
+        sound_imitation: { level: 2, unlocked: [1, 2] }
+      });
 
       const reports = await request(app)
         .get(`/api/reports?childId=${childId}`)
