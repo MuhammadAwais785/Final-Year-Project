@@ -3,6 +3,7 @@ const {
   register,
   login,
   logout,
+  refresh,
   me,
   updateMe,
   changePassword,
@@ -45,6 +46,7 @@ authLimiter.reset = () => {
 router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
 router.post('/logout', requireAuth, logout);
+router.post('/refresh', requireAuth, authLimiter, refresh);
 router.post('/forgot-password', forgotLimiter, forgotPassword);
 router.post('/reset-password', resetVerifyLimiter, resetPassword);
 router.get('/me', requireAuth, me);

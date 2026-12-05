@@ -89,32 +89,43 @@ async function handleFailedPinAttempt(guardian, now = Date.now()) {
     };
   }
 
-  const prevExpired = guardian.pin_locked_until && Date.parse(guardian.pin_locked_until) <= now;
-  const failures = (prevExpired ? 0 : (guardian.pin_failed_attempts || 0)) + 1;
+  const outcome = await Guardian.recordPinFailure(guardian.id, {
+    maxAttempts: PIN_MAX_ATTEMPTS,
+    lockMs: PIN_LOCK_MS
+  });
 
-  if (failures >= PIN_MAX_ATTEMPTS) {
-    const lockedUntil = new Date(now + PIN_LOCK_MS).toISOString();
-    await Guardian.setPinLockState(guardian.id, { failedAttempts: failures, lockedUntil });
+  if (!outcome) {
+    return {
+      status: 401,
+      body: { message: 'Session is no longer valid' }
+    };
+  }
+
+  if (outcome.locked) {
+    const lockedUntilMs = outcome.lockedUntil ? Date.parse(outcome.lockedUntil) : now + PIN_LOCK_MS;
+    const retryAfterSeconds = Number.isFinite(lockedUntilMs)
+      ? Math.max(1, Math.ceil((lockedUntilMs - now) / 1000))
+      : Math.ceil(PIN_LOCK_MS / 1000);
+
     return {
       status: 429,
       body: {
         valid: false,
         locked: true,
         attemptsLeft: 0,
-        lockedUntil,
-        retryAfterSeconds: Math.ceil(PIN_LOCK_MS / 1000),
+        lockedUntil: outcome.lockedUntil,
+        retryAfterSeconds,
         message: 'Too many incorrect PIN attempts. Try again in 5 minutes.'
       }
     };
   }
 
-  await Guardian.setPinLockState(guardian.id, { failedAttempts: failures, lockedUntil: null });
   return {
     status: 401,
     body: {
       valid: false,
       locked: false,
-      attemptsLeft: PIN_MAX_ATTEMPTS - failures,
+      attemptsLeft: Math.max(0, PIN_MAX_ATTEMPTS - outcome.failedAttempts),
       message: 'Incorrect PIN'
     }
   };
@@ -177,6 +188,22 @@ async function login(req, res) {
 async function logout(req, res) {
   await Guardian.incrementTokenVersion(req.guardianId);
   return res.json({ loggedOut: true });
+}
+
+/**
+ * Issues a fresh JWT bound to the guardian's current token_version without disrupting in-flight calls.
+ */
+async function refresh(req, res) {
+  const guardian = await Guardian.findById(req.guardianId);
+  if (!guardian) {
+    return res.status(401).json({ message: 'Session is no longer valid' });
+  }
+  const authState = await Guardian.findAuthState(guardian.id);
+  const currentVersion = authState?.token_version ?? req.tokenPayload?.tv ?? 1;
+  return res.json({
+    token: tokenFor(guardian.id, currentVersion),
+    guardian
+  });
 }
 
 async function me(req, res) {
@@ -432,6 +459,7 @@ module.exports = {
   register,
   login,
   logout,
+  refresh,
   me,
   updateMe,
   changePassword,

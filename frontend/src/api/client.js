@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// Physical phone reaches host PC over local Wi-Fi IPv4 (restore 10.0.2.2 for emulator/git).
-export const API_URL = 'http://192.168.1.56:5000/api';
+// Android emulator reaches host PC on 10.0.2.2 (use local Wi-Fi IPv4 for a physical device).
+export const API_URL = 'http://10.0.2.2:5000/api';
 export const api = axios.create({ baseURL: API_URL, timeout: 10000 });
 
 let unauthorizedHandler = null;

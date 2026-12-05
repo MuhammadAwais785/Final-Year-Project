@@ -15,7 +15,9 @@ jest.mock('../src/config/db', () => {
     attempts: [],
     stress_summaries: [],
     break_events: [],
-    nextId: 1
+    nextId: 1,
+    disableRpc: false,
+    failInsertTableOnce: null
   };
 
   function makeQuery(tableName) {
@@ -27,6 +29,7 @@ jest.mock('../src/config/db', () => {
       _upsertOpts: null,
       _order: null,
       _limit: null,
+      _range: null,
       _single: false,
       _maybeSingle: false,
 
@@ -69,6 +72,10 @@ jest.mock('../src/config/db', () => {
         query._limit = n;
         return query;
       },
+      range(from, to) {
+        query._range = [from, to];
+        return query;
+      },
       single() {
         query._single = true;
         return query.execute();
@@ -88,7 +95,16 @@ jest.mock('../src/config/db', () => {
           query._inFilters.every(([c, set]) => set.has(row[c]));
 
         if (query._op === 'insert') {
+          if (state.failInsertTableOnce === tableName) {
+            state.failInsertTableOnce = null;
+            return { data: null, error: { code: '23514', message: 'Injected insert failure' } };
+          }
           const rows = Array.isArray(query._payload) ? query._payload : [query._payload];
+          for (const r of rows) {
+            if (tableName === 'consent_records' && table.some((e) => e.child_id === r.child_id && e.version === r.version)) {
+              return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
+            }
+          }
           const inserted = rows.map((r) => {
             const now = new Date().toISOString();
             const row = { id: `uuid-${state.nextId++}`, created_at: now, updated_at: now, ...r };
@@ -146,7 +162,10 @@ jest.mock('../src/config/db', () => {
             return (a[col] < b[col] ? -1 : 1) * (ascending ? 1 : -1);
           });
         }
-        if (typeof query._limit === 'number') {
+        if (query._range) {
+          const [from, to] = query._range;
+          rows = rows.slice(from, to + 1);
+        } else if (typeof query._limit === 'number') {
           rows = rows.slice(0, query._limit);
         }
         if (query._single || query._maybeSingle) {
@@ -171,12 +190,79 @@ jest.mock('../src/config/db', () => {
       state.stress_summaries = [];
       state.break_events = [];
       state.nextId = 1;
+      state.disableRpc = false;
+      state.failInsertTableOnce = null;
     },
-    getSupabase: () => ({ from: (tableName) => makeQuery(tableName) }),
+    isMissingRpcError: (error) =>
+      Boolean(error && (error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message || ''))),
+    getSupabase: () => ({
+      from: (tableName) => makeQuery(tableName),
+      async rpc(fnName, params) {
+        if (state.disableRpc) {
+          return { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${fnName}` } };
+        }
+        if (fnName === 'bump_guardian_token_version') {
+          const g = state.guardians.find((row) => row.id === params.p_guardian_id);
+          if (!g) return { data: null, error: null };
+          g.token_version = (g.token_version ?? 1) + 1;
+          g.updated_at = new Date().toISOString();
+          return { data: g.token_version, error: null };
+        }
+        if (fnName === 'set_guardian_password_atomic') {
+          const g = state.guardians.find((row) => row.id === params.p_guardian_id);
+          if (!g) return { data: null, error: null };
+          g.password_hash = params.p_password_hash;
+          g.password_reset_hash = null;
+          g.password_reset_expires_at = null;
+          g.token_version = (g.token_version ?? 1) + 1;
+          g.updated_at = new Date().toISOString();
+          return { data: { ...g }, error: null };
+        }
+        if (fnName === 'record_guardian_pin_failure') {
+          const g = state.guardians.find((row) => row.id === params.p_guardian_id);
+          if (!g) return { data: null, error: null };
+          const nowMs = Date.now();
+          const curLockMs = g.pin_locked_until ? Date.parse(g.pin_locked_until) : 0;
+          if (Number.isFinite(curLockMs) && curLockMs > nowMs) {
+            return { data: { pin_failed_attempts: g.pin_failed_attempts, pin_locked_until: g.pin_locked_until, locked: true }, error: null };
+          }
+          const prevExpired = g.pin_locked_until && curLockMs <= nowMs;
+          const nextAttempts = (prevExpired ? 0 : (g.pin_failed_attempts || 0)) + 1;
+          const locked = nextAttempts >= params.p_max_attempts;
+          const nextLocked = locked ? new Date(nowMs + params.p_lockout_seconds * 1000).toISOString() : null;
+          g.pin_failed_attempts = nextAttempts;
+          g.pin_locked_until = nextLocked;
+          return { data: { pin_failed_attempts: nextAttempts, pin_locked_until: nextLocked, locked }, error: null };
+        }
+        if (fnName === 'replace_child_goals') {
+          const ownsChild = state.child_profiles.some(
+            (c) => c.id === params.p_child_id && c.guardian_id === params.p_guardian_id
+          );
+          if (!ownsChild) {
+            return { data: null, error: { code: '23503', message: 'Child profile not found' } };
+          }
+          state.child_goals = state.child_goals.filter(
+            (g) => !(g.guardian_id === params.p_guardian_id && g.child_id === params.p_child_id)
+          );
+          const nowIso = new Date().toISOString();
+          const inserted = (params.p_goals || []).map((g) => {
+            const row = { id: `uuid-${state.nextId++}`, created_at: nowIso, updated_at: nowIso, ...g };
+            state.child_goals.push(row);
+            return row;
+          });
+          return { data: inserted, error: null };
+        }
+        return { data: null, error: { code: 'PGRST202', message: `Unknown rpc ${fnName}` } };
+      }
+    }),
     throwIfSupabaseError: (error) => {
-      if (error) throw new Error(error.message);
+      if (!error) return;
+      const err = new Error(error.message || 'Database query failed');
+      if (error.code === '23505') err.status = 409;
+      else if (['22P02', '23502', '23503', '23514', 'PGRST116'].includes(error.code)) err.status = 400;
+      throw err;
     },
-    connectDatabase: async () => {}
+    connectDatabase: async () => { }
   };
 });
 
@@ -1245,6 +1331,264 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(pdfStr.startsWith('%PDF-1.4\n')).toBe(true);
       expect(pdfStr).toContain('%%EOF');
       expect(pdfStr).toContain('not a medical diagnosis');
+    });
+  });
+
+  describe('Production Hardening & Audit Fixes', () => {
+    test('health readiness, auth refresh, and baseline checklist endpoints behave cleanly', async () => {
+      const liveness = await request(app).get('/api/health');
+      expect(liveness.status).toBe(200);
+      expect(liveness.body).toEqual({ status: 'ok' });
+
+      const ready = await request(app).get('/api/health/ready');
+      expect(ready.status).toBe(200);
+      expect(ready.body).toMatchObject({ status: 'ready', database: 'connected' });
+
+      const refreshed = await request(app)
+        .post('/api/auth/refresh')
+        .set('Authorization', `Bearer ${token}`);
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.body.token).toBeTruthy();
+      expect(refreshed.body.guardian.email).toBe('awais@example.com');
+
+      const logout = await request(app)
+        .post('/api/auth/logout')
+        .set('Authorization', `Bearer ${token}`);
+      expect(logout.status).toBe(200);
+
+      const postLogoutRefresh = await request(app)
+        .post('/api/auth/refresh')
+        .set('Authorization', `Bearer ${refreshed.body.token}`);
+      expect(postLogoutRefresh.status).toBe(401);
+
+      const relogin = await request(app)
+        .post('/api/auth/login')
+        .send({ email: 'awais@example.com', password: 'Password123!' });
+      const checklist = await request(app)
+        .get('/api/games/baseline-checklist')
+        .set('Authorization', `Bearer ${relogin.body.token}`);
+      expect(checklist.status).toBe(200);
+      expect(checklist.body.version).toBe('v1');
+      expect(checklist.body.tasks).toHaveLength(10);
+      expect(checklist.body.tasks[0]).toMatchObject({ id: 'apple', word: { en: 'apple', ur: 'سیب' } });
+    });
+
+    test('concurrent PIN failures serialize atomically and lock cleanly on threshold', async () => {
+      await request(app)
+        .put('/api/auth/pin')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ pin: '2468' });
+
+      const burst = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          request(app)
+            .post('/api/auth/pin/verify')
+            .set('Authorization', `Bearer ${token}`)
+            .send({ pin: '0000' })
+        )
+      );
+
+      expect(burst.some((r) => r.status === 429 && r.body.locked === true)).toBe(true);
+      const lockedRes = await request(app)
+        .post('/api/auth/pin/verify')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ pin: '2468' });
+      expect(lockedRes.status).toBe(429);
+      expect(lockedRes.body.locked).toBe(true);
+    });
+
+    test('goal replacement preserves previous goals on fallback insert error & consent retries duplicate races', async () => {
+      const initial = await request(app)
+        .put(`/api/profiles/${childId}/goals`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ goals: [{ id: 'g-1', type: 'weekly_words', target: 10 }] });
+      expect(initial.status).toBe(200);
+
+      // Simulate missing v6 RPC + failing insert mid-replacement
+      db.__state.disableRpc = true;
+      db.__state.failInsertTableOnce = 'child_goals';
+      const failedReplace = await request(app)
+        .put(`/api/profiles/${childId}/goals`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ goals: [{ id: 'g-2', type: 'daily_minutes', target: 15 }] });
+      expect(failedReplace.status).toBe(400);
+
+      // Original goal must still be present via rollback compensation
+      const preserved = await request(app)
+        .get(`/api/profiles/${childId}/goals`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(preserved.body.goals).toEqual([{ id: 'g-1', type: 'weekly_words', target: 10 }]);
+
+      // Consent saves serialize/recover cleanly under parallel requests and idempotent retries
+      const parallelConsents = await Promise.all([
+        request(app)
+          .post(`/api/profiles/${childId}/consent`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true }),
+        request(app)
+          .post(`/api/profiles/${childId}/consent`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ audioLocalAllowed: true, cameraAllowed: false, derivedSyncAllowed: false })
+      ]);
+      expect(parallelConsents.every((r) => r.status === 201)).toBe(true);
+    });
+
+    test('game sessions filter in SQL with offset pagination and progress paginates beyond 1000 rows', async () => {
+      const base = Date.UTC(2026, 11, 4, 10, 0, 0);
+      for (let i = 0; i < 4; i += 1) {
+        db.__state.sessions.push({
+          id: `s-${i}`,
+          guardian_id: guardianId,
+          child_id: childId,
+          client_id: `c-${i}`,
+          activity: i === 2 ? 'colour_matching' : 'object_naming',
+          level: 1,
+          started_at: new Date(base + i * 60000).toISOString(),
+          ended_at: new Date(base + i * 60000 + 30000).toISOString(),
+          stars: 2,
+          practiced: 5,
+          correct: 4,
+          partial: false
+        });
+      }
+
+      const filtered = await request(app)
+        .get(`/api/games/sessions/${childId}?activity=object_naming&limit=2&offset=1`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.sessions.map((s) => s.clientId)).toEqual(['c-1', 'c-0']);
+      expect(filtered.body.pagination).toEqual({
+        activity: 'object_naming',
+        limit: 2,
+        offset: 1,
+        hasMore: true
+      });
+
+      const badOffset = await request(app)
+        .get(`/api/games/sessions/${childId}?offset=-2`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(badOffset.status).toBe(400);
+
+      // Seed > 1000 sessions total to verify paginated reads do not truncate at 1000
+      for (let i = 4; i < 1050; i += 1) {
+        db.__state.sessions.push({
+          id: `s-${i}`,
+          guardian_id: guardianId,
+          child_id: childId,
+          client_id: `c-${i}`,
+          activity: 'object_naming',
+          level: 1,
+          started_at: new Date(base - i * 1000).toISOString(),
+          ended_at: new Date(base - i * 1000 + 500).toISOString(),
+          stars: 1,
+          practiced: 1,
+          correct: 1,
+          partial: false
+        });
+      }
+
+      const progress = await request(app)
+        .get(`/api/games/progress/${childId}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(progress.status).toBe(200);
+      expect(progress.body.totalSessions).toBe(1050);
+
+      const dashboard = await request(app)
+        .get(`/api/reports/dashboard/${childId}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(dashboard.status).toBe(200);
+      expect(dashboard.body.totalStars).toBe(4 * 2 + 1046 * 1);
+    });
+
+    test('sync enforces batch size caps, consent purge deletes stress data, and html export supports safe RTL Urdu', async () => {
+      const hugeSessions = Array.from({ length: 251 }, (_, idx) => ({
+        clientId: `batch-${idx}`,
+        childId,
+        activity: 'object_naming',
+        startedAt: Date.now() - 2000,
+        endedAt: Date.now() - 1000,
+        stars: 1,
+        practiced: 1,
+        correct: 1
+      }));
+
+      const overLimit = await request(app)
+        .post('/api/sync')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ sessions: hugeSessions });
+      expect(overLimit.status).toBe(400);
+      expect(overLimit.body.message).toContain('cannot exceed 250');
+
+      await request(app)
+        .post(`/api/profiles/${childId}/consent`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true });
+
+      const now = Date.now();
+      await request(app)
+        .post('/api/sync')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          stressSummaries: [{
+            clientId: 'st-purge-1',
+            childId,
+            activity: 'object_naming',
+            avgStress: 0.7,
+            peakStress: 0.85,
+            sampleCount: 4,
+            at: now - 5000
+          }],
+          breakEvents: [
+            {
+              clientId: 'br-stress-1',
+              childId,
+              activity: 'object_naming',
+              triggerType: 'sustained_stress',
+              avgStress: 0.75,
+              peakStress: 0.88,
+              startedAt: now - 4000,
+              endedAt: now - 2000
+            },
+            {
+              clientId: 'br-manual-1',
+              childId,
+              activity: 'object_naming',
+              triggerType: 'manual',
+              startedAt: now - 1500,
+              endedAt: now - 500
+            }
+          ]
+        });
+
+      const purged = await request(app)
+        .delete(`/api/profiles/${childId}/consent/derived-data?withdrawConsent=true`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(purged.status).toBe(200);
+      expect(purged.body).toMatchObject({
+        childId,
+        deletedStressSummaries: 1,
+        deletedStressBreaks: 1
+      });
+      expect(purged.body.consent).toMatchObject({ cameraAllowed: false, derivedSyncAllowed: false });
+      expect(db.__state.stress_summaries).toHaveLength(0);
+      expect(db.__state.break_events.map((b) => b.client_id)).toEqual(['br-manual-1']);
+
+      // Verify XSS-safe RTL Urdu printable HTML export
+      await request(app)
+        .patch(`/api/profiles/${childId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: 'عائشہ <script>alert(1)</script>' });
+
+      const htmlRes = await request(app)
+        .get(`/api/reports/export/${childId}?format=html&lang=ur`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(htmlRes.status).toBe(200);
+      expect(htmlRes.headers['content-type']).toContain('text/html');
+      expect(htmlRes.text).toContain('dir="rtl"');
+      expect(htmlRes.text).toContain('عائشہ');
+      expect(htmlRes.text).not.toContain('<script>');
+      expect(htmlRes.text).toContain('&lt;script&gt;');
+      expect(htmlRes.text).toContain('طبی تشخیص نہیں ہے');
     });
   });
 });

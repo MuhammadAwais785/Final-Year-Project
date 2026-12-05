@@ -11,6 +11,20 @@ const { requireAuth } = require('../middleware/auth');
 const { httpError } = require('../utils/httpError');
 
 const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents']);
+const SYNC_BATCH_LIMITS = [
+  ['sessions', 250],
+  ['attempts', 2500],
+  ['stressSummaries', 500],
+  ['breakEvents', 250]
+];
+
+function assertSyncBatchLimits(body) {
+  for (const [key, maxItems] of SYNC_BATCH_LIMITS) {
+    if (body[key] !== undefined && Array.isArray(body[key]) && body[key].length > maxItems) {
+      throw httpError(400, `${key} batch cannot exceed ${maxItems} items per sync request`);
+    }
+  }
+}
 
 router.post('/', requireAuth, async (req, res) => {
   const body = req.body;
@@ -23,6 +37,8 @@ router.post('/', requireAuth, async (req, res) => {
       throw httpError(400, `Field '${key}' is not allowed in sync payload (BR-20)`);
     }
   }
+
+  assertSyncBatchLimits(body);
 
   const sessionRows = Session.prepareSessions(req.guardianId, body.sessions);
   const attemptRows = Attempt.prepareAttempts(req.guardianId, body.attempts);
@@ -94,9 +110,9 @@ router.get('/status', requireAuth, async (req, res) => {
   }
 
   const [sessions, stressSummaries, breakEvents] = await Promise.all([
-    Session.findRecentByGuardian(req.guardianId, { childId, limit: 200 }),
-    StressSummary.findRecentByGuardian(req.guardianId, { childId, limit: 200 }),
-    BreakEvent.findRecentByGuardian(req.guardianId, { childId, limit: 200 })
+    Session.findAllByGuardian(req.guardianId, { childId }),
+    StressSummary.findAllByGuardian(req.guardianId, { childId }),
+    BreakEvent.findAllByGuardian(req.guardianId, { childId })
   ]);
 
   const attempts = await Attempt.findByGuardianSessions(

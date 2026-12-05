@@ -11,6 +11,10 @@ export const saveChildAvatar = (id, avatar) => api.put(`/profiles/${id}/avatar`,
 
 export const getChildConsent = (id) => api.get(`/profiles/${id}/consent`);
 export const saveChildConsent = (id, consent) => api.post(`/profiles/${id}/consent`, consent);
+export const purgeChildDerivedData = (id, { withdrawConsent = false } = {}) =>
+  api.delete(`/profiles/${id}/consent/derived-data`, {
+    params: withdrawConsent ? { withdrawConsent: 'true' } : undefined,
+  });
 
 export const getChildGoals = (id) => api.get(`/profiles/${id}/goals`);
 export const saveChildGoals = (id, goals) => api.put(`/profiles/${id}/goals`, { goals });

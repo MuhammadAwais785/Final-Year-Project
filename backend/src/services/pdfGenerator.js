@@ -104,6 +104,15 @@ function buildReportPdfBuffer(report) {
     });
   }
 
+  if (report.language === 'ur' || report.lang === 'ur' || /[^\x20-\x7E]/.test(String(report.child?.name || ''))) {
+    lines.push({ font: 'F1', size: 10, text: ' ' });
+    lines.push({
+      font: 'F1',
+      size: 9,
+      text: 'Note: For full Urdu RTL script typography, export with ?format=html.'
+    });
+  }
+
   lines.push({ font: 'F1', size: 10, text: ' ' });
   lines.push({ font: 'F1', size: 10, text: '--------------------------------------------------------------------------' });
   lines.push({
@@ -169,4 +178,127 @@ function buildReportPdfBuffer(report) {
   return Buffer.from(pdf, 'latin1');
 }
 
-module.exports = { buildReportPdfBuffer, escapePdfText };
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Generates a print-ready standalone HTML progress report supporting English (LTR) and Urdu (RTL).
+ */
+function buildReportHtml(report) {
+  const isUrdu = (report.language || report.lang) === 'ur';
+  const dir = isUrdu ? 'rtl' : 'ltr';
+  const langAttr = isUrdu ? 'ur' : 'en';
+  const childName = escapeHtml(report.child?.name || (isUrdu ? 'بچہ' : 'Child Profile'));
+  const childAge = escapeHtml(report.child?.age ?? '-');
+  const periodRange = `${escapeHtml(formatDate(report.range.startAt))} - ${escapeHtml(formatDate(report.range.endAt))}`;
+  const generated = escapeHtml(formatDate(report.generatedAt));
+
+  const actLabels = isUrdu
+    ? { object_naming: 'اشیاء کے نام', colour_matching: 'رنگ ملائیں', sound_imitation: 'آواز دہرائیں' }
+    : ACTIVITY_LABELS;
+  const goalLabels = isUrdu
+    ? { weekly_words: 'ہفتہ وار الفاظ', daily_minutes: 'روزانہ منٹ', skill: 'توجہ کی مہارت' }
+    : GOAL_LABELS;
+
+  const activityRows = (report.activityBreakdown || [])
+    .map((act) => `
+      <tr>
+        <td>${escapeHtml(actLabels[act.activity] || act.activity)}</td>
+        <td>${escapeHtml(act.currentLevel)}</td>
+        <td>${escapeHtml(act.sessionsCount)}</td>
+        <td>${escapeHtml(act.accuracyPercent)}%</td>
+        <td>${escapeHtml(act.starsEarned)}</td>
+      </tr>`)
+    .join('');
+
+  const goalsHtml = !report.goalProgress || report.goalProgress.length === 0
+    ? `<p class="muted">${isUrdu ? 'ابھی تک کوئی سیکھنے کا ہدف مقرر نہیں کیا گیا۔' : 'No learning goals configured yet.'}</p>`
+    : `<ul>${report.goalProgress.map((gp) => {
+      const label = gp.goal.skill
+        ? `${goalLabels.skill} (${gp.goal.skill})`
+        : (goalLabels[gp.goal.type] || gp.goal.type);
+      const targetStr = gp.target ? `${gp.current}/${gp.target}` : `${gp.current}`;
+      return `<li><strong>${escapeHtml(label)}</strong>: ${escapeHtml(targetStr)} (${escapeHtml(gp.percent)}%)</li>`;
+    }).join('')}</ul>`;
+
+  const hintsHtml = report.topHintedPrompts && report.topHintedPrompts.length > 0
+    ? `<section>
+        <h2>${isUrdu ? 'جن الفاظ میں اشارے مددگار رہے' : 'Prompts Where Hints Helped Most'}</h2>
+        <ul>${report.topHintedPrompts.map((item) => `<li><strong>${escapeHtml(item.promptId)}</strong>: ${escapeHtml(item.hints)} hints / ${escapeHtml(item.attempts)} attempts</li>`).join('')}</ul>
+      </section>`
+    : '';
+
+  const stressHtml = report.stressOverview && report.stressOverview.weeklyCount > 0
+    ? `<section>
+        <h2>${isUrdu ? 'سکون اور دباؤ کے اشارے (اجازت کے ساتھ)' : 'Derived Calm & Stress Indicators (Consent-Gated)'}</h2>
+        <p>${escapeHtml(report.stressOverview.weeklyCount)} check-ins | Avg ${escapeHtml(report.stressOverview.latestAvgStress)}% | Peak ${escapeHtml(report.stressOverview.latestPeakStress)}%</p>
+      </section>`
+    : '';
+
+  const disclaimer = escapeHtml(isUrdu
+    ? (report.disclaimer?.ur || report.disclaimer?.en || '')
+    : (report.disclaimer?.en || ''));
+
+  return `<!DOCTYPE html>
+<html lang="${langAttr}" dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${isUrdu ? 'پیش رفت رپورٹ' : 'Progress Report'} - ${childName}</title>
+  <style>
+    body { font-family: ${isUrdu ? "'Noto Nastaliq Urdu', 'Noto Naskh Arabic', 'Segoe UI', Tahoma, sans-serif" : "'Segoe UI', Arial, sans-serif"}; color: #1f2937; margin: 32px auto; max-width: 780px; line-height: 1.65; padding: 0 20px; }
+    header { border-bottom: 2px solid #e5e7eb; padding-bottom: 12px; margin-bottom: 20px; }
+    h1 { margin: 0 0 6px; font-size: 22px; color: #0f172a; }
+    h2 { font-size: 16px; color: #0f172a; margin: 22px 0 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 4px; }
+    .meta { color: #475569; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin: 12px 0; }
+    .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+    .card-label { font-size: 12px; color: #64748b; }
+    .card-val { font-size: 18px; font-weight: 700; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+    th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: ${isUrdu ? 'right' : 'left'}; }
+    th { background: #f1f5f9; }
+    .muted { color: #64748b; font-size: 14px; }
+    footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #475569; }
+    @media print { body { margin: 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>${isUrdu ? 'بچے کی پیش رفت کی رپورٹ' : 'Silent Screen Syndrome - Progress Report'}</h1>
+    <div class="meta">${isUrdu ? 'نام' : 'Learner'}: <strong>${childName}</strong> (${isUrdu ? 'عمر' : 'Age'} ${childAge}) &nbsp;|&nbsp; ${isUrdu ? 'مدت' : 'Period'}: ${periodRange} &nbsp;|&nbsp; ${isUrdu ? 'تاریخ' : 'Generated'}: ${generated}</div>
+  </header>
+  <section>
+    <h2>${isUrdu ? 'خلاصہ' : 'Summary'}</h2>
+    <div class="grid">
+      <div class="card"><div class="card-label">${isUrdu ? 'مکمل سیشن' : 'Completed Sessions'}</div><div class="card-val">${escapeHtml(report.summary.completedSessions)} / ${escapeHtml(report.summary.sessionsCount)}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'مشق کا وقت' : 'Practice Minutes'}</div><div class="card-val">${escapeHtml(report.summary.minutes)}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'درستگی' : 'Accuracy'}</div><div class="card-val">${escapeHtml(report.summary.accuracyPercent)}%</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'ستارے' : 'Stars Earned'}</div><div class="card-val">${escapeHtml(report.summary.starsEarned)} (${escapeHtml(report.summary.totalStars)})</div></div>
+    </div>
+  </section>
+  <section>
+    <h2>${isUrdu ? 'کھیل کی کارکردگی' : 'Game Activity Breakdown'}</h2>
+    <table>
+      <thead><tr><th>${isUrdu ? 'سرگرمی' : 'Activity'}</th><th>${isUrdu ? 'درجہ' : 'Level'}</th><th>${isUrdu ? 'سیشن' : 'Sessions'}</th><th>${isUrdu ? 'درستگی' : 'Accuracy'}</th><th>${isUrdu ? 'ستارے' : 'Stars'}</th></tr></thead>
+      <tbody>${activityRows}</tbody>
+    </table>
+  </section>
+  <section>
+    <h2>${isUrdu ? 'سیکھنے کے اہداف' : 'Learning Goals'}</h2>
+    ${goalsHtml}
+  </section>
+  ${hintsHtml}
+  ${stressHtml}
+  <footer><strong>${isUrdu ? 'نوٹ (CON-6)' : 'Notice (CON-6)'}:</strong> ${disclaimer}</footer>
+</body>
+</html>`;
+}
+
+module.exports = { buildReportPdfBuffer, buildReportHtml, escapePdfText, escapeHtml };

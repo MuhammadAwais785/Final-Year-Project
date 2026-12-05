@@ -105,47 +105,74 @@ async function findHistoryByChild(guardianId, childId) {
   return (data || []).map(toResponse);
 }
 
+const MAX_VERSION_RETRIES = 4;
+
+async function findByChildAndVersion(guardianId, childId, version) {
+  const { data, error } = await getSupabase()
+    .from('consent_records')
+    .select('*')
+    .eq('guardian_id', guardianId)
+    .eq('child_id', childId)
+    .eq('version', version)
+    .maybeSingle();
+
+  throwIfSupabaseError(error);
+  return data ? toResponse(data) : null;
+}
+
 /**
  * Saves a versioned consent record for a child (FR-10, FR-16, BR-24).
  * Re-sending an already-stored version is idempotent for offline sync retries.
  */
 async function saveForChild(guardianId, childId, input) {
   const fields = validateConsentInput(input, childId);
-  const latest = await findLatestByChild(guardianId, childId);
 
-  if (fields.version !== null && latest && fields.version <= latest.version) {
-    const { data: existing, error: lookupError } = await getSupabase()
+  for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
+    const latest = await findLatestByChild(guardianId, childId);
+
+    if (fields.version !== null && latest && fields.version <= latest.version) {
+      const existing = await findByChildAndVersion(guardianId, childId, fields.version);
+      if (existing) return existing;
+    }
+
+    const nextVersion = fields.version !== null && (!latest || fields.version > latest.version)
+      ? fields.version
+      : (latest?.version || 0) + 1;
+
+    const { data, error } = await getSupabase()
       .from('consent_records')
+      .insert({
+        guardian_id: guardianId,
+        child_id: childId,
+        audio_local_allowed: fields.audio_local_allowed,
+        camera_allowed: fields.camera_allowed,
+        derived_sync_allowed: fields.derived_sync_allowed,
+        version: nextVersion,
+        updated_at: fields.updated_at
+      })
       .select('*')
-      .eq('guardian_id', guardianId)
-      .eq('child_id', childId)
-      .eq('version', fields.version)
-      .maybeSingle();
+      .single();
 
-    throwIfSupabaseError(lookupError);
-    if (existing) return toResponse(existing);
+    if (!error) {
+      return toResponse(data);
+    }
+
+    if (error.code === '23505') {
+      if (fields.version !== null && fields.version === nextVersion) {
+        const raced = await findByChildAndVersion(guardianId, childId, fields.version);
+        if (raced) return raced;
+      }
+      if (fields.version === null || attempt < MAX_VERSION_RETRIES - 1) {
+        continue;
+      }
+    }
+
+    throwIfSupabaseError(error);
   }
 
-  const nextVersion = fields.version !== null && (!latest || fields.version > latest.version)
-    ? fields.version
-    : (latest?.version || 0) + 1;
-
-  const { data, error } = await getSupabase()
-    .from('consent_records')
-    .insert({
-      guardian_id: guardianId,
-      child_id: childId,
-      audio_local_allowed: fields.audio_local_allowed,
-      camera_allowed: fields.camera_allowed,
-      derived_sync_allowed: fields.derived_sync_allowed,
-      version: nextVersion,
-      updated_at: fields.updated_at
-    })
-    .select('*')
-    .single();
-
-  throwIfSupabaseError(error);
-  return toResponse(data);
+  const conflict = new Error('Concurrent consent version conflict, please retry');
+  conflict.status = 409;
+  throw conflict;
 }
 
 module.exports = {
