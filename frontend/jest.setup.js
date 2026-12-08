@@ -66,3 +66,13 @@ jest.mock('./src/modules/m02_avatar/doctorVoice', () => {
   const fake = { speakLine: async () => {}, stopSpeaking: async () => {}, hasVoice: async () => false };
   return { ...actual, ...fake, __esModule: true, default: fake };
 });
+
+// No test may play real audio: clips are played through an injected player in the Doctor voice tests.
+jest.mock('react-native-audio-api', () => ({
+  AudioContext: class {
+    destination = {};
+    decodeAudioData = jest.fn(async () => ({}));
+    createGain = () => ({ gain: { value: 1 }, connect: jest.fn() });
+    createBufferSource = () => ({ connect: jest.fn(), start: jest.fn(), stop: jest.fn() });
+  },
+}));
