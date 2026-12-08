@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PIN } from '../src/utils/constants';
 import * as pinStore from '../src/modules/m01_onboarding/pinStore';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -55,7 +56,34 @@ describe('pinStore (BR-34)', () => {
     const { bytesToHex } = require('@noble/hashes/utils');
     expect(bytesToHex(pbkdf2(sha256, 'password', 'salt', { c: 1, dkLen: 32 })))
       .toBe('120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b');
-    expect(pinStore.ITERATIONS).toBeGreaterThanOrEqual(10000);
+    expect(PIN.HASH_ITERATIONS).toBeLessThan(PIN.LEGACY_ITERATIONS);
+  });
+
+  test('stores the iteration count with the record and uses the constant', async () => {
+    await pinStore.savePin('1357');
+    const rec = JSON.parse(AsyncStorage.setItem.mock.calls.at(-1)[1]);
+    expect(rec.c).toBe(PIN.HASH_ITERATIONS);
+    expect(rec.hash).toBe(pinStore.hashPin('1357', rec.salt, PIN.HASH_ITERATIONS));
+  });
+
+  test('a legacy record without a count verifies at 10000 and is upgraded once', async () => {
+    const salt = 'old-salt';
+    await AsyncStorage.setItem('@silent_screen/parent_pin', JSON.stringify({ salt, hash: pinStore.hashPin('9876', salt, PIN.LEGACY_ITERATIONS) }));
+    expect(await pinStore.checkPin('9875')).toBe(false);
+    expect(JSON.parse(await AsyncStorage.getItem('@silent_screen/parent_pin')).c).toBeUndefined();
+    expect(await pinStore.checkPin('9876')).toBe(true);
+    expect(JSON.parse(await AsyncStorage.getItem('@silent_screen/parent_pin')).c).toBe(PIN.HASH_ITERATIONS);
+    expect(await pinStore.checkPin('9876')).toBe(true);
+    expect(await pinStore.checkPin('0000')).toBe(false);
+  });
+
+  test('a failed upgrade write never blocks the right legacy PIN (no lock-out)', async () => {
+    const salt = 'old-salt';
+    await AsyncStorage.setItem('@silent_screen/parent_pin', JSON.stringify({ salt, hash: pinStore.hashPin('4321', salt, PIN.LEGACY_ITERATIONS) }));
+    AsyncStorage.setItem.mockImplementationOnce(async () => { throw new Error('disk full'); });
+    await expect(pinStore.checkPin('4321')).resolves.toBe(true);
+    expect(JSON.parse(await AsyncStorage.getItem('@silent_screen/parent_pin')).c).toBeUndefined();
+    expect(await pinStore.checkPin('4321')).toBe(true);
   });
 
   test('the lock state starts empty and survives a reload', async () => {
