@@ -29,7 +29,7 @@ Mark each step **Pass**, **Fail** or **Issue** (works but confusing or looks wro
 | --- | --- | --- | --- | --- |
 | A1 | Create account, then log out and log in again | Errors are clear; wrong password shows a message, not a crash | | |
 | A2 | Set the parent PIN, then enter a wrong PIN 3 times | Lock and message appear; correct PIN opens the Parent Portal | | |
-| A3 | Add a child (name, age 3–7, language) | Age outside 3–7 is refused; Urdu name works | | |
+| A3 | Add a child (name, age, language) | Only ages 3–7 can be picked; an Urdu name works | | |
 | A4 | Consent screen | Every switch is clear; camera is off by default | | |
 | A5 | Baseline check | Questions read well; result is saved | | |
 | A6 | Goals | Suggested goals appear; can edit; at most 5 | | |
@@ -49,14 +49,14 @@ Mark each step **Pass**, **Fail** or **Issue** (works but confusing or looks wro
 
 | # | Step | Check | Result | Notes |
 | --- | --- | --- | --- | --- |
-| C1 | Start a round | Doctor asks; mic opens only after the Doctor stops speaking | | |
+| C1 | Start a round | Doctor asks; "Listening…" appears only after the Doctor stops speaking | | |
 | C2 | Microphone permission | Asked once; app still works if refused | | |
 | C3 | Hint after two misses | Hint appears and is spoken | | |
 | C4 | Finish a round | Summary with stars; stars added to the total | | |
 | C5 | Leave in the middle | Round saved as partial; no stars lost | | |
 | C6 | Replay button on the speech bubble | Doctor repeats the line | | |
 
-Note: speech recognition is still a stand-in (M-04), so every answer is marked right. Test the flow, not the scoring.
+Note: speech recognition is still a stand-in (M-04): it does not use the microphone and marks every answer right after about 1.5 s. Test the flow, not the scoring; check the real microphone again when M-04 arrives.
 
 ### D. Calming break
 
