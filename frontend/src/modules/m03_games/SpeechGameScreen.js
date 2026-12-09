@@ -41,7 +41,8 @@ const newRound = (ids, size) => createRound(pickPrompts(ids, size));
 
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
- * `content` is { itemById(id), itemIds(level), text: { en, ur }, activity }; PromptCard shows an icon or a swatch.
+ * `content` is { itemById(id), itemIds(level), text: { en, ur }, activity, scoreByLevel? }; PromptCard shows an icon or a swatch.
+ * scoreByLevel: the recogniser gets the item's level so it uses level thresholds (sound imitation, BR-16).
  * Owns the round state and the listen loop: listen -> applyResult -> feedback.
  * phase: 'listening' | 'retry' (message shown, tap the mic) | 'correct' | 'moving_on' | 'done'.
  * recognizer, itemIds, roundSize and voice are props so tests can script the answers and the Doctor's voice.
@@ -101,7 +102,7 @@ export default function SpeechGameScreen({
       if (!active || exitedRef.current) return;
       await stop(); // ...and is silent before the mic opens (otherwise it hears him)
       if (!active || exitedRef.current) return;
-      const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS);
+      const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, content.scoreByLevel ? { level: item.level } : undefined);
       if (!active || !result) return; // cancelled or replaced: not a miss
       const { state, feedback } = applyResult(roundRef.current, result, now());
       roundRef.current = state;
@@ -111,7 +112,7 @@ export default function SpeechGameScreen({
       setPhase(ended ? feedback : 'retry');
     })();
     return () => { active = false; };
-  }, [phase, item, language, recognizer, now, say, stop, listenKey]);
+  }, [phase, item, language, recognizer, now, say, stop, listenKey, content.scoreByLevel]);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
 

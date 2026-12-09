@@ -66,6 +66,41 @@ describe('sound imitation game (UC-13)', () => {
     expect(bubble()).toBe('Say it like me!');
   });
 
+  test('asks the recogniser to score each sound with its own level (BR-16)', async () => {
+    const recognizer = createMockRecognizer({ script: [] });
+    const spy = jest.spyOn(recognizer, 'recognize');
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <ChildProfileProvider>
+          <WithChild child={{ _id: undefined, name: 'Ali', language: 'en' }}>
+            <SoundImitationScreen recognizer={recognizer} itemIds={IDS} roundSize={2} />
+          </WithChild>
+        </ChildProfileProvider>,
+      );
+    });
+    await wait();
+    const asked = spy.mock.calls[0][0];
+    const item = IDS.map(soundItem).find((i) => i.en.accepted.join() === asked.acceptedAnswers.join());
+    expect(asked.level).toBe(item.level);
+  });
+
+  test.each([['ba-ba', 2], ['word_cat', 3]])('sends level %s -> %i from the item, not a fixed level 1 (BR-16)', async (id, expected) => {
+    const recognizer = createMockRecognizer({ script: [] });
+    const spy = jest.spyOn(recognizer, 'recognize');
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <ChildProfileProvider>
+          <WithChild child={{ _id: undefined, name: 'Ali', language: 'en' }}>
+            <SoundImitationScreen recognizer={recognizer} itemIds={[id]} roundSize={1} />
+          </WithChild>
+        </ChildProfileProvider>,
+      );
+    });
+    await wait();
+    expect(soundItem(id).level).toBe(expected);
+    expect(spy.mock.calls[0][0].level).toBe(expected);
+  });
+
   test('a right answer shows praise and stars, then Next sound moves on', async () => {
     await render(['recognized']);
     await wait();
