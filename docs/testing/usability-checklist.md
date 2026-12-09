@@ -28,7 +28,7 @@ Mark each step **Pass**, **Fail** or **Issue** (works but confusing or looks wro
 | # | Step | Check | Result | Notes |
 | --- | --- | --- | --- | --- |
 | A1 | Create account, then log out and log in again | Errors are clear; wrong password shows a message, not a crash | | |
-| A2 | Set the parent PIN, then enter a wrong PIN 3 times | Lock and message appear; correct PIN opens the Parent Portal | | |
+| A2 | Set the parent PIN, then enter a wrong PIN 5 times | Locks for 5 minutes with a clear message; correct PIN opens the Parent Portal quickly (under 1 s) | | |
 | A3 | Add a child (name, age, language) | Only ages 3–7 can be picked; an Urdu name works | | |
 | A4 | Consent screen | Every switch is clear; camera is off by default | | |
 | A5 | Baseline check | Questions read well; result is saved | | |
