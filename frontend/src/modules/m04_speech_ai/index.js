@@ -22,4 +22,11 @@
 
 export { speechRecognizer } from './mockRecognizer';
 export { scoreClarity, scoreImitation, imitationPassThreshold } from './ClarityScorer';
-export { createWhisperRecognizer, evaluateTranscript, WHISPER_MODELS } from './whisperEngine';
+export {
+  createWhisperRecognizer,
+  createLazyWhisperContext,
+  evaluateTranscript,
+  scoreVoiceEnergy,
+  WHISPER_MODELS,
+} from './whisperEngine';
+export { runWhisperSmokeCheck, SMOKE_PROMPTS, MAX_LATENCY_MS } from './whisperSmokeTest';

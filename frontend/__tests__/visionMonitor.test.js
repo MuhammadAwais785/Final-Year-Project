@@ -12,6 +12,8 @@ const {
   subscribeIndicators,
   buildStressSummary,
   computeStressFromFace,
+  createCameraStressHandler,
+  createStressSessionTracker,
   DEFAULT_SAMPLE_INTERVAL_MS,
 } = require('../src/modules/m05_vision_ai');
 const { ACTIVITIES } = require('../src/utils/constants');
@@ -162,5 +164,64 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     expect(cb).toHaveBeenCalledTimes(3);
 
     unsub();
+  });
+
+  test('createCameraStressHandler throttles ML Kit detection and maps no-face frames', async () => {
+    let clock = 10000;
+    const detectFaces = jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { smilingProbability: 0.85, leftEyeOpenProbability: 0.95, rightEyeOpenProbability: 0.95, headEulerAngleY: 0 },
+    ]);
+
+    const handler = createCameraStressHandler({ detectFaces, now: () => clock });
+
+    const r1 = await handler.onFrame({ id: 'raw-frame-1' });
+    expect(r1.stress).toBeGreaterThanOrEqual(0.6);
+
+    clock = 10100; // within 250ms → skipped before calling ML Kit
+    expect(await handler.onFrame({ id: 'raw-frame-2' })).toBeNull();
+    expect(detectFaces).toHaveBeenCalledTimes(1);
+
+    clock = 10300;
+    const r3 = await handler.onFrame({ id: 'raw-frame-3' });
+    expect(r3.stress).toBeLessThan(0.25);
+    expect(detectFaces).toHaveBeenCalledTimes(2);
+
+    handler.dispose();
+  });
+
+  test('createStressSessionTracker triggers break automatically on sustained stress (M-05 → M-07)', async () => {
+    loadConsent.mockResolvedValue({ cameraAllowed: true, derivedSyncAllowed: true });
+    let clock = 20000;
+    const onBreakTriggered = jest.fn();
+
+    const tracker = createStressSessionTracker({
+      childId: 'c-break',
+      activity: ACTIVITIES.OBJECT_NAMING,
+      onBreakTriggered,
+      intervalMs: 60000,
+      now: () => clock,
+    });
+    await flush();
+
+    // Push sustained high stress across >= 80% of 10s window (23000 → 31000, aging out initial 20000 sample)
+    clock = 23000;
+    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
+    clock = 27000;
+    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
+    clock = 31000;
+    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
+
+    await flush();
+    expect(onBreakTriggered).toHaveBeenCalledTimes(1);
+    expect(onBreakTriggered).toHaveBeenCalledWith(expect.objectContaining({
+      stressedActivity: ACTIVITIES.OBJECT_NAMING,
+      summary: expect.objectContaining({
+        clientId: expect.any(String),
+        childId: 'c-break',
+        activity: ACTIVITIES.OBJECT_NAMING,
+      }),
+    }));
+
+    tracker.stop();
   });
 });

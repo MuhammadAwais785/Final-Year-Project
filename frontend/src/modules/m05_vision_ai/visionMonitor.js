@@ -1,5 +1,7 @@
 import { loadConsent } from '../m01_onboarding/consentStore';
+import { BREAK } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
+import { shouldStartBreak } from '../m07_intervention/shouldStartBreak';
 import { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
 
 /**
@@ -23,6 +25,7 @@ function createVisionMonitor() {
   let simulated = null;
   let prevFace = null;
   let lastPushedAt = 0;
+  let latestCameraSnapshot = null;
   const activeListeners = new Set();
 
   /** Pre-load the indicator values emitted on the next ticks (for tests / dev gallery). */
@@ -31,6 +34,11 @@ function createVisionMonitor() {
   }
 
   function nextSnapshot(now) {
+    const t = now();
+    // Use the latest camera-derived snapshot while live frames are arriving (within 2s)
+    if (!simulated && latestCameraSnapshot && t - latestCameraSnapshot.at <= 2000) {
+      return { ...latestCameraSnapshot, at: t };
+    }
     const base = simulated ?? {
       stress: 0.15,
       frustration: 0.1,
@@ -42,7 +50,7 @@ function createVisionMonitor() {
       frustration: clamp01(base.frustration),
       boredom: clamp01(base.boredom),
       confidence: clamp01(base.confidence),
-      at: now(),
+      at: t,
     };
   }
 
@@ -65,6 +73,7 @@ function createVisionMonitor() {
     prevFace = face ? { ...face } : null;
 
     const snapshot = { ...scores, at };
+    latestCameraSnapshot = snapshot;
     if (activeListeners.size > 0) {
       activeListeners.forEach((emit) => emit(snapshot));
     }
@@ -160,5 +169,46 @@ export async function buildStressSummary({ childId, activity, indicators = [], n
     peakStress: Math.round(peak * 100) / 100,
     sampleCount: indicators.length,
     at: now(),
+  };
+}
+
+/**
+ * Connect M-05 indicators to M-07 `shouldStartBreak()` for a single game session.
+ * Maintains a rolling BREAK.WINDOW_MS buffer, fires `onBreakTriggered` once if
+ * sustained stress is detected, and stops immediately on `stop()`.
+ */
+export function createStressSessionTracker({
+  childId,
+  activity,
+  onBreakTriggered,
+  intervalMs = 2000,
+  now = Date.now,
+  monitor = visionMonitor,
+} = {}) {
+  let buffer = [];
+  let triggered = false;
+
+  const unsubscribe = monitor.subscribeIndicators(
+    childId,
+    (sample) => {
+      if (triggered) return;
+      const cutoff = sample.at - BREAK.WINDOW_MS;
+      buffer = [...buffer.filter((s) => s.at >= cutoff), sample];
+
+      const { startBreak, stressedActivity } = shouldStartBreak(buffer, activity);
+      if (startBreak) {
+        triggered = true;
+        unsubscribe();
+        Promise.resolve(buildStressSummary({ childId, activity, indicators: buffer, now }))
+          .then((summary) => onBreakTriggered?.({ stressedActivity, summary }))
+          .catch(() => onBreakTriggered?.({ stressedActivity, summary: null }));
+      }
+    },
+    { intervalMs, now },
+  );
+
+  return {
+    stop: unsubscribe,
+    getSamples: () => [...buffer],
   };
 }

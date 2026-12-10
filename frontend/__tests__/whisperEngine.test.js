@@ -20,7 +20,14 @@ jest.mock('../src/utils/constants', () => ({
   LEVELS: [1, 2, 3],
 }));
 
-const { createWhisperRecognizer, evaluateTranscript, WHISPER_MODELS } = require('../src/modules/m04_speech_ai/whisperEngine');
+const {
+  createWhisperRecognizer,
+  createLazyWhisperContext,
+  evaluateTranscript,
+  scoreVoiceEnergy,
+  WHISPER_MODELS,
+} = require('../src/modules/m04_speech_ai/whisperEngine');
+const { runWhisperSmokeCheck } = require('../src/modules/m04_speech_ai/whisperSmokeTest');
 
 describe('evaluateTranscript', () => {
   test('empty transcript returns no_response', () => {
@@ -118,5 +125,53 @@ describe('createWhisperRecognizer', () => {
   test('documents quantized and tiny multilingual model sizes', () => {
     expect(WHISPER_MODELS.TINY_QUANTIZED.approxMb).toBeLessThan(WHISPER_MODELS.TINY.approxMb);
     expect(WHISPER_MODELS.TINY.multilingual).toBe(true);
+  });
+
+  test('Level 1 single-sound voice-energy fallback passes sustained vocalisation when STT is empty', () => {
+    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.2, level: 1 })).toBeGreaterThanOrEqual(40);
+    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.2, level: 3 })).toBe(0);
+
+    const res = evaluateTranscript({
+      heard: '',
+      acceptedAnswers: ['آ', 'آہ'],
+      level: 1,
+      audioStats: { durationMs: 400, avgRms: 0.16 },
+    });
+    expect(res.status).toBe('recognized');
+    expect(res.score).toBeGreaterThanOrEqual(40);
+  });
+
+  test('createLazyWhisperContext caches initialization and retries after failure', async () => {
+    const initWhisper = jest.fn()
+      .mockRejectedValueOnce(new Error('load failed'))
+      .mockResolvedValueOnce({ transcribeRealtime: jest.fn() });
+
+    const getContext = createLazyWhisperContext({ initWhisper, modelAsset: 'ggml-tiny-q5_1.bin' });
+    await expect(getContext()).rejects.toThrow('load failed');
+
+    const ctx1 = await getContext();
+    const ctx2 = await getContext();
+    expect(ctx1).toBe(ctx2);
+    expect(initWhisper).toHaveBeenCalledTimes(2);
+  });
+
+  test('runWhisperSmokeCheck verifies apple and سیب offline recognition under 3 seconds', async () => {
+    let t = 1000;
+    const fakeRecognizer = {
+      recognize: jest.fn(async ({ language }) => {
+        t += 650;
+        return {
+          heard: language === 'ur' ? 'سیب' : 'apple',
+          confidence: 0.9,
+          score: 100,
+          status: 'recognized',
+        };
+      }),
+    };
+
+    const report = await runWhisperSmokeCheck({ recognizer: fakeRecognizer, now: () => t });
+    expect(report.passed).toBe(true);
+    expect(report.results).toHaveLength(2);
+    expect(report.results.every((r) => r.latencyMs <= 3000)).toBe(true);
   });
 });

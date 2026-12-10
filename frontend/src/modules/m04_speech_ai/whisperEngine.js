@@ -39,18 +39,51 @@ function bestWordScore(transcript, acceptedAnswers) {
   return best;
 }
 
-/** Map a Whisper transcription result through README §Status rule. */
-export function evaluateTranscript({ heard, confidence, acceptedAnswers = [], level } = {}) {
+/**
+ * Fallback acoustic check for Level 1 single sounds ("aa", "ee", "آ", "ای")
+ * when speech-to-text drops a pure vowel. Rewards clear voiced duration + loudness
+ * without ever saving or uploading audio (BR-16, BR-20).
+ *
+ * @param {object} [stats]
+ * @param {number} [stats.durationMs=0] - voiced segment length in ms
+ * @param {number} [stats.avgRms=0]     - normalised loudness (0–1)
+ * @param {number} [level]
+ * @returns {number} 0–100 score
+ */
+export function scoreVoiceEnergy({ durationMs = 0, avgRms = 0, level } = {}) {
+  if (level !== 1) return 0;
+  if (durationMs < 220 || avgRms < 0.08) return 0;
+  // Clear sustained vowel sound passes Level 1 threshold (PHONEME_PASS = 40)
+  return durationMs >= 450 && avgRms >= 0.15 ? 55 : 45;
+}
+
+/**
+ * Map a Whisper transcription result through README §Status rule.
+ * Uses Level 1 voice-energy fallback only when transcript is empty at Level 1.
+ */
+export function evaluateTranscript({ heard, confidence, acceptedAnswers = [], level, audioStats } = {}) {
   const cleanHeard = typeof heard === 'string' ? heard.trim() : '';
-  if (!cleanHeard) return { ...NO_RESPONSE };
+  const useImitation = LEVELS.includes(level);
+  const passThreshold = useImitation ? imitationPassThreshold(level) : SPEECH.SCORE_PASS;
+
+  if (!cleanHeard) {
+    const energyScore = scoreVoiceEnergy({ ...audioStats, level });
+    if (energyScore >= passThreshold) {
+      return {
+        heard: acceptedAnswers[0] ?? null,
+        confidence: 0.72,
+        score: energyScore,
+        status: 'recognized',
+      };
+    }
+    return { ...NO_RESPONSE };
+  }
 
   const conf = typeof confidence === 'number' ? confidence : 0.85;
   if (conf < SPEECH.CONFIDENCE_MIN) {
     return { heard: cleanHeard, confidence: conf, score: 0, status: 'inconclusive' };
   }
 
-  const useImitation = LEVELS.includes(level);
-  const passThreshold = useImitation ? imitationPassThreshold(level) : SPEECH.SCORE_PASS;
   const score = useImitation
     ? scoreImitation(cleanHeard, acceptedAnswers, level).score
     : bestWordScore(cleanHeard, acceptedAnswers);
@@ -60,6 +93,27 @@ export function evaluateTranscript({ heard, confidence, acceptedAnswers = [], le
     confidence: conf,
     score,
     status: score >= passThreshold ? 'recognized' : 'incorrect',
+  };
+}
+
+/**
+ * Create a lazy singleton loader around `whisper.rn`'s `initWhisper()`.
+ * Ensures the GGML model is loaded once and failed loads can be retried cleanly.
+ */
+export function createLazyWhisperContext({ initWhisper, modelAsset } = {}) {
+  let contextPromise = null;
+
+  return async function getContext() {
+    if (typeof initWhisper !== 'function' || !modelAsset) return null;
+    if (!contextPromise) {
+      contextPromise = Promise.resolve()
+        .then(() => initWhisper({ filePath: modelAsset }))
+        .catch((err) => {
+          contextPromise = null;
+          throw err;
+        });
+    }
+    return contextPromise;
   };
 }
 
@@ -148,6 +202,7 @@ export function createWhisperRecognizer({ getContext, checkMicrophone = requestM
 
           let latestHeard = '';
           let latestConfidence = 0.85;
+          let latestAudioStats = null;
 
           const { stop, subscribe } = await ctx.transcribeRealtime({
             language: forcedLang,
@@ -171,6 +226,7 @@ export function createWhisperRecognizer({ getContext, checkMicrophone = requestM
                 confidence: latestConfidence,
                 acceptedAnswers,
                 level,
+                audioStats: latestAudioStats,
               }),
             );
           }, listenMs);
@@ -184,13 +240,17 @@ export function createWhisperRecognizer({ getContext, checkMicrophone = requestM
                 latestConfidence = evt.data.confidence;
               }
             }
-            if (!evt?.isCapturing && latestHeard) {
+            if (evt?.data?.audioStats) {
+              latestAudioStats = evt.data.audioStats;
+            }
+            if (!evt?.isCapturing && (latestHeard || latestAudioStats)) {
               finish(
                 evaluateTranscript({
                   heard: latestHeard,
                   confidence: latestConfidence,
                   acceptedAnswers,
                   level,
+                  audioStats: latestAudioStats,
                 }),
               );
             }
