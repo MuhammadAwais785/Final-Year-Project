@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { fs, open } from 'react-native-blob-util';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { exportReport, fetchReports, fetchReportSummary } from '../../api/reports';
 import ActionButton from '../../components/ActionButton';
@@ -166,6 +167,7 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
     if (!activeId || exporting) return;
     setExporting(true);
     setExportStatus(null);
+    let savedPath = null;
     try {
       const res = await exportReport(activeId, {
         period,
@@ -174,10 +176,33 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
         tzOffsetMinutes: -new Date().getTimezoneOffset(),
       });
       const bytes = res?.data?.byteLength ?? res?.data?.length ?? 0;
+      if (!res?.data || bytes === 0) {
+        throw new Error('Empty PDF response');
+      }
       const kb = Math.max(1, Math.round(bytes / 1024));
+
+      const dir = fs?.dirs?.CacheDir || fs?.dirs?.DocumentDir;
+      if (!dir) {
+        throw new Error('Storage directory unavailable');
+      }
+      const safeSlug = String(child?.name || 'child')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'child';
+      savedPath = `${dir}/progress-report-${safeSlug}-${period}.pdf`;
+
+      await fs.writeFile(savedPath, res.data);
       setExportStatus({ ok: true, text: t.pdfSuccess(kb) });
     } catch {
       setExportStatus({ ok: false, text: t.pdfOffline });
+      setExporting(false);
+      return;
+    }
+
+    try {
+      await open.file(savedPath, { mime: 'application/pdf' });
+    } catch {
+      await open.chooser(savedPath, { mime: 'application/pdf', title: t.exportPdf }).catch(() => {});
     } finally {
       setExporting(false);
     }

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../theme';
 import { useAuth } from '../context/AuthContext';
@@ -70,13 +70,15 @@ function defaultLevelsMap() {
 }
 
 /**
- * Blocks the Android hardware back button while Child Mode screens are active (UI-06 / BR-28).
+ * Blocks the Android hardware back button only while a Child Mode screen is focused (UI-06 / BR-28).
  */
 function useLockHardwareBack() {
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
-    return () => sub.remove();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+      return () => sub.remove();
+    }, []),
+  );
 }
 
 function ChildHomeRoute({ navigation }) {
@@ -311,7 +313,12 @@ export default function AppNavigator() {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator
+        screenOptions={{
+          headerShown: false,
+          gestureEnabled: true,
+          fullScreenGestureEnabled: true,
+        }}>
         {!guardian ? (
           <Stack.Screen name="Login" component={LoginScreen} />
         ) : (
@@ -454,10 +461,12 @@ export default function AppNavigator() {
             <Stack.Screen
               name="ChildHome"
               component={ChildHomeRoute}
-              options={{ gestureEnabled: false }}
+              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
             />
 
-            <Stack.Screen name="ObjectNaming" options={{ gestureEnabled: false }}>
+            <Stack.Screen
+              name="ObjectNaming"
+              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}>
               {(props) => (
                 <ChildGameRoute
                   {...props}
@@ -468,7 +477,9 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
-            <Stack.Screen name="ColourMatching" options={{ gestureEnabled: false }}>
+            <Stack.Screen
+              name="ColourMatching"
+              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}>
               {(props) => (
                 <ChildGameRoute
                   {...props}
@@ -479,7 +490,9 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
-            <Stack.Screen name="SoundImitation" options={{ gestureEnabled: false }}>
+            <Stack.Screen
+              name="SoundImitation"
+              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}>
               {(props) => (
                 <ChildGameRoute
                   {...props}
@@ -490,7 +503,9 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
-            <Stack.Screen name="CalmingBreak" options={{ gestureEnabled: false }}>
+            <Stack.Screen
+              name="CalmingBreak"
+              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}>
               {(props) => <CalmingBreakRoute {...props} onBreakSaved={runSync} />}
             </Stack.Screen>
           </>

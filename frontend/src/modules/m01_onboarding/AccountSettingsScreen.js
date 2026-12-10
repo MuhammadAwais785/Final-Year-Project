@@ -36,6 +36,7 @@ const ACCOUNT_TEXT = {
       nameInvalid: `Name must be 1–${AUTH_LIMITS.NAME_MAX_LENGTH} characters.`,
       currentRequired: 'Please enter your current password.',
       newShort: `New password must be at least ${AUTH_LIMITS.PASSWORD_MIN_LENGTH} characters.`,
+      newWeak: 'Use uppercase and lowercase letters, a number, and a symbol.',
       deletePasswordRequired: 'Enter your password to confirm deletion.',
       wrongPassword: 'Incorrect password.',
       network: 'Could not reach the server. Please check your internet.',
@@ -64,6 +65,7 @@ const ACCOUNT_TEXT = {
       nameInvalid: `نام 1 سے ${AUTH_LIMITS.NAME_MAX_LENGTH} حروف کا ہونا چاہیے۔`,
       currentRequired: 'براہ کرم موجودہ پاس ورڈ درج کریں۔',
       newShort: `نیا پاس ورڈ کم از کم ${AUTH_LIMITS.PASSWORD_MIN_LENGTH} حروف کا ہونا چاہیے۔`,
+      newWeak: 'پاس ورڈ میں بڑے اور چھوٹے حروف، ایک نمبر اور ایک علامت شامل کریں۔',
       deletePasswordRequired: 'حذف کرنے کی تصدیق کے لیے پاس ورڈ درج کریں۔',
       wrongPassword: 'پاس ورڈ غلط ہے۔',
       network: 'سرور سے رابطہ نہیں ہو سکا۔ انٹرنیٹ چیک کریں۔',
@@ -130,6 +132,10 @@ export default function AccountSettingsScreen({ onBack, onAccountDeleted, langua
       setPasswordStatus({ ok: false, text: t.errors.newShort });
       return;
     }
+    if (!/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword) || !/[^A-Za-z0-9]/.test(newPassword)) {
+      setPasswordStatus({ ok: false, text: t.errors.newWeak });
+      return;
+    }
 
     busyRef.current = true;
     setSavingPassword(true);
@@ -143,7 +149,9 @@ export default function AccountSettingsScreen({ onBack, onAccountDeleted, langua
     } catch (error) {
       setPasswordStatus({
         ok: false,
-        text: error?.response?.status === 401 ? t.errors.wrongPassword : t.errors.network,
+        text: error?.response?.status === 401
+          ? t.errors.wrongPassword
+          : (error?.response?.status === 400 ? error.response?.data?.message : t.errors.network),
       });
     } finally {
       busyRef.current = false;
