@@ -13,12 +13,11 @@ import { initialLockState } from './pinLock';
  */
 const PIN_KEY = '@silent_screen/parent_pin';
 const LOCK_KEY = '@silent_screen/pin_lock';
-export const ITERATIONS = 10000; // slows down guessing all 10,000 four-digit PINs
 
 // The salt only has to be unique, not secret, so a time + random value is enough.
 const makeSalt = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-export const hashPin = (pin, salt) => bytesToHex(pbkdf2(sha256, pin, salt, { c: ITERATIONS, dkLen: 32 }));
+export const hashPin = (pin, salt, c = PIN.HASH_ITERATIONS) => bytesToHex(pbkdf2(sha256, pin, salt, { c, dkLen: 32 }));
 
 async function readJson(key) {
   const raw = await AsyncStorage.getItem(key);
@@ -31,12 +30,16 @@ export async function hasPin() {
 
 export async function savePin(pin) {
   const salt = makeSalt();
-  await AsyncStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: hashPin(pin, salt) }));
+  await AsyncStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: hashPin(pin, salt), c: PIN.HASH_ITERATIONS }));
 }
 
 export async function checkPin(pin) {
   const stored = await readJson(PIN_KEY);
-  return stored !== null && hashPin(pin, stored.salt) === stored.hash;
+  if (stored === null) return false;
+  const c = stored.c ?? PIN.LEGACY_ITERATIONS; // records saved before the count was stored used 10000
+  if (hashPin(pin, stored.salt, c) !== stored.hash) return false;
+  if (c !== PIN.HASH_ITERATIONS) await savePin(pin).catch(() => {}); // upgrade once; a failed upgrade must never block the right PIN
+  return true;
 }
 
 export async function loadLockState() {

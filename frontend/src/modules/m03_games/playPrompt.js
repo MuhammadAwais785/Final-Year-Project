@@ -1,3 +1,5 @@
+import { LEVELS } from '../../utils/constants';
+
 // Bridges a game item to the recogniser and back to round.applyResult (FR-11, FR-12).
 const generations = new WeakMap(); // recogniser -> listen/cancel counter, to drop stale results
 
@@ -8,13 +10,18 @@ function bump(recognizer) {
   return next;
 }
 
-/** Result for round.applyResult, or null if cancelled or replaced by a newer listen. */
-export async function listenForPrompt(recognizer, item, language, listenMs) {
+/**
+ * Result for round.applyResult, or null if cancelled or replaced by a newer listen.
+ * `level` (1-3) is sent only when given: sound imitation scores sounds, syllables and words
+ * with level thresholds (BR-16); the word games keep the normal pass score.
+ */
+export async function listenForPrompt(recognizer, item, language, listenMs, { level } = {}) {
   const gen = bump(recognizer);
   const { status, score } = await recognizer.recognize({
     acceptedAnswers: item[language].accepted,
     language,
     listenMs,
+    ...(LEVELS.includes(level) ? { level } : {}),
   });
   if (generations.get(recognizer) !== gen) return null;
   return { status, score };

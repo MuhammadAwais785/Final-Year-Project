@@ -5,6 +5,7 @@ import { ACTIVITIES, LEVELS } from '../../utils/constants';
 import { SOUND_TEXT } from './soundText';
 
 const CONTENT = { itemById: soundItem, itemIds: soundItemIds, text: SOUND_TEXT, activity: ACTIVITIES.SOUND_IMITATION,
+  scoreByLevel: true, // each sound is scored with its own level's threshold (BR-16)
   promptLine: (item, language, text) => `${text.ask} ${item[language].word}` }; // the Doctor says the sound to copy (FR-5)
 
 /**

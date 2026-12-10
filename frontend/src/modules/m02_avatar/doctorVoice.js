@@ -1,18 +1,29 @@
 import Speech from '@mhpdev/react-native-speech';
+import { Platform } from 'react-native';
 import { LANGUAGES, VOICE } from '../../utils/constants';
+import clipPlayer from './clipPlayer';
+import urduClips from './urduClips';
 
 // Preferred locale per child language; any voice with the same language prefix is accepted.
 const PREFERRED = { [LANGUAGES.URDU]: 'ur-PK', [LANGUAGES.ENGLISH]: 'en-US' };
 const norm = (tag) => String(tag ?? '').replace('_', '-').toLowerCase();
+// Best voice first: one that works offline (Android names network voices "...-network"; offline-first, no lag without internet),
+// then Enhanced quality, then the preferred locale.
+const rank = (v, preferred) => (/network/i.test(`${v.identifier ?? ''} ${v.name ?? ''}`) ? 0 : 4)
+  + (v.quality === 'Enhanced' ? 2 : 0)
+  + (norm(v.language) === norm(preferred) ? 1 : 0);
 
 /**
- * Doctor voice (FR-5, SI-3, R-07): text-to-speech only. Nothing is recorded or stored (BR-20).
+ * Doctor voice (FR-5, SI-3, R-07): pre-made Urdu clips when the exact line has one (the phone's Urdu voice
+ * mispronounces words), otherwise text-to-speech. Nothing is recorded or stored (BR-20).
  * Every method is safe to call at any time and never rejects: if there is no voice the line is
- * simply not spoken and the screen stays text-only. `speechImpl` is injectable for tests.
+ * simply not spoken and the screen stays text-only. `speechImpl`, `clips` (exact Urdu text -> asset) and
+ * `player` are injectable for tests.
  */
-export function createDoctorVoice(speechImpl = Speech) {
-  const locales = new Map(); // language -> locale string, or null when no voice (cached after a successful check)
+export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, player = clipPlayer } = {}) {
+  const locales = new Map(); // language -> { language, voice } of the chosen voice, or null when no voice (cached after a successful check)
   const active = new Set(); // finish callbacks of lines still speaking
+  const clipStops = new Set(); // stop functions of clips still playing
 
   const localeFor = async (language) => {
     const lang = language === LANGUAGES.URDU ? LANGUAGES.URDU : LANGUAGES.ENGLISH;
@@ -20,8 +31,8 @@ export function createDoctorVoice(speechImpl = Speech) {
     try {
       const voices = await speechImpl.getAvailableVoices(lang);
       const matches = (Array.isArray(voices) ? voices : []).filter((v) => norm(v?.language).split('-')[0] === lang);
-      const preferred = matches.find((v) => norm(v.language) === norm(PREFERRED[lang]));
-      const locale = (preferred ?? matches[0])?.language ?? null;
+      const best = matches.reduce((top, v) => (!top || rank(v, PREFERRED[lang]) > rank(top, PREFERRED[lang]) ? v : top), null); // first wins ties
+      const locale = best ? { language: best.language, voice: best.identifier } : null;
       locales.set(lang, locale);
       return locale;
     } catch {
@@ -35,9 +46,34 @@ export function createDoctorVoice(speechImpl = Speech) {
   /** Stops any speech now and settles every pending speakLine. */
   const stopSpeaking = async () => {
     const pending = [...active];
+    clipStops.forEach((stopClip) => stopClip());
     try { await speechImpl.stop(); } catch { /* nothing to stop */ }
     pending.forEach((finish) => finish());
   };
+
+  /** Plays a clip and resolves true when it ended, was stopped or timed out; false when it could not play. */
+  const playClip = (clip, soft) => new Promise((resolve) => {
+    let done = false;
+    let timer;
+    let handle = null;
+    const stopClip = () => { try { handle?.stop(); } catch { /* already finished */ } };
+    const finish = (played = true) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      active.delete(finish);
+      clipStops.delete(stopClip);
+      stopClip();
+      resolve(played);
+    };
+    active.add(finish);
+    clipStops.add(stopClip);
+    timer = setTimeout(finish, VOICE.TIMEOUT_MS);
+    Promise.resolve(player.play(clip, { volume: soft ? VOICE.SOFT_VOLUME : 1, onEnd: () => finish() })).then((result) => {
+      handle = result;
+      if (done) stopClip(); // stopped while loading
+    }).catch(() => finish(false));
+  });
 
   /**
    * Speaks one line in the child's language. Resolves when it finishes, is stopped, fails,
@@ -46,8 +82,14 @@ export function createDoctorVoice(speechImpl = Speech) {
   const speakLine = async (text, language, { soft = false } = {}) => {
     try {
       if (!text) return;
-      const locale = await localeFor(language);
-      if (!locale) return;
+      const clip = language === LANGUAGES.URDU ? clips[text] : undefined;
+      if (clip != null) {
+        if (active.size) await stopSpeaking(); // one line at a time
+        if (await playClip(clip, soft)) return; // false: the clip could not play, so TTS speaks it
+      }
+      const picked = await localeFor(language);
+      if (!picked) return;
+      const { RATE, PITCH } = VOICE.BY_LANGUAGE[language === LANGUAGES.URDU ? LANGUAGES.URDU : LANGUAGES.ENGLISH];
       if (active.size) await stopSpeaking(); // one line at a time
       await new Promise((resolve) => {
         let id = null;
@@ -77,9 +119,10 @@ export function createDoctorVoice(speechImpl = Speech) {
           try { speechImpl.stop?.()?.catch?.(() => {}); } catch { /* a failing stop must not hang the game */ }
         }, VOICE.TIMEOUT_MS);
         Promise.resolve(speechImpl.speak(text, {
-          language: locale,
-          rate: soft ? VOICE.RATE * 0.9 : VOICE.RATE,
-          pitch: VOICE.PITCH,
+          language: picked.language,
+          ...(picked.voice ? { voice: picked.voice } : {}),
+          rate: (Platform.OS === 'ios' ? 0.5 : 1) * (soft ? RATE * 0.9 : RATE), // iOS normal speed is 0.5, Android 1.0
+          pitch: PITCH,
           volume: soft ? VOICE.SOFT_VOLUME : 1,
         })).then((result) => {
           id = result;

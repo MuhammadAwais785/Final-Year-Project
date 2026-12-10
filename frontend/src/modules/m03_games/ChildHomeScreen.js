@@ -10,6 +10,7 @@ import { colors, fonts, radius, spacing, textStyle } from '../../theme';
 import { ACTIVITIES, LEVELS } from '../../utils/constants';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
+import { GREETING } from './homeText';
 import LevelBadges from './LevelBadges';
 import { levelSummary } from './levelBadgesText';
 
@@ -21,8 +22,8 @@ export const GAMES = [
 ];
 
 const TEXT = {
-  en: { greeting: (name) => (name ? `Hello ${name}! Let's play!` : "Hello! Let's play!"), kid: 'Kid', exit: 'Grown-ups: hold to exit' },
-  ur: { greeting: (name) => (name ? `ہیلو ${name}! آئیں کھیلیں!` : 'ہیلو! آئیں کھیلیں!'), kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں' },
+  en: { greeting: GREETING.en, kid: 'Kid', exit: 'Grown-ups: hold to exit' },
+  ur: { greeting: GREETING.ur, kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں' },
 };
 
 /**

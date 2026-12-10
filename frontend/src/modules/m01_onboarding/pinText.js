@@ -13,6 +13,7 @@ export const PIN_TEXT = {
     back: 'Back',
     forgot: 'Forgot PIN? Reset with email & password',
     delete: 'Delete',
+    checking: 'Checking…',
     digitsEntered: (n, total) => `${n} of ${total} digits entered`,
   },
   ur: {
@@ -26,6 +27,7 @@ export const PIN_TEXT = {
     back: 'واپس',
     forgot: 'پن بھول گئے؟ ای میل اور پاس ورڈ سے ری سیٹ کریں',
     delete: 'مٹائیں',
+    checking: 'جانچ رہے ہیں…',
     digitsEntered: (n, total) => `${total} میں سے ${n} ہندسے درج ہو چکے ہیں`,
   },
 };

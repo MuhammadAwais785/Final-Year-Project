@@ -2,7 +2,9 @@ export const LANGUAGES = { ENGLISH: 'en', URDU: 'ur' };
 export const CHILD_AGE = { MIN: 3, MAX: 7 }; // BR-1
 export const CHILD_NAME_MAX_LENGTH = 30;
 // Parent PIN (UC-23, BR-34): 4 digits; 5 wrong tries in a row lock it for 5 minutes (lock time: to confirm with supervisor).
-export const PIN = { LENGTH: 4, MAX_ATTEMPTS: 5, LOCK_MS: 5 * 60 * 1000 };
+// HASH_ITERATIONS is low on purpose: pure-JS PBKDF2 costs ~0.55 ms per iteration on a mid-range phone (10000 took ~5.5 s). With only 10,000 possible PINs the real
+// protection is the lockout (pinLock) and the account PIN; the local hash just keeps the PIN out of plain storage (BR-34). LEGACY_ITERATIONS is for records saved before.
+export const PIN = { LENGTH: 4, MAX_ATTEMPTS: 5, LOCK_MS: 5 * 60 * 1000, HASH_ITERATIONS: 500, LEGACY_ITERATIONS: 10000 };
 export const MODULES = ['m01_onboarding', 'm02_avatar', 'm03_games', 'm04_speech_ai', 'm05_vision_ai', 'm06_difficulty', 'm07_intervention', 'm08_sync', 'm09_dashboard', 'm10_reports'];
 // One id per game and numeric levels, shared by games (M-03), difficulty (M-06) and the break (M-07). Import these; never type the strings.
 export const ACTIVITIES = { OBJECT_NAMING: 'object_naming', COLOUR_MATCHING: 'colour_matching', SOUND_IMITATION: 'sound_imitation' };
@@ -28,7 +30,8 @@ export const BREAK = { WINDOW_MS: 10000, STRESS_THRESHOLD: 0.65, MIN_SAMPLES: 3,
 export const GOALS = { MAX: 5, WORDS_MIN: 1, WORDS_MAX: 50, MINUTES_MIN: 5, MINUTES_MAX: 30 };
 // Doctor voice (FR-5, SI-3): text-to-speech settings. RATE, PITCH and SOFT_VOLUME are first guesses: tune on a real device.
 // TIMEOUT_MS is a safety net so a missing "finished" event can never block a game; SOFT_VOLUME is for the calm breathing cues (BR-30).
-export const VOICE = { RATE: 0.8, PITCH: 1.1, TIMEOUT_MS: 10000, SOFT_VOLUME: 0.6 };
+// Per-language Doctor voice (FR-5). Urdu: no pitch shift and a natural rate, because the device engine's Urdu voice distorts when pitched.
+export const VOICE = { BY_LANGUAGE: { en: { RATE: 0.8, PITCH: 1.1 }, ur: { RATE: 0.9, PITCH: 1.0 } }, TIMEOUT_MS: 10000, SOFT_VOLUME: 0.6 };
 // Doctor customisation (UC-6, BR-9): cosmetic only. Name is 2-20 letters (English or Urdu) and spaces, no rude words; the background is one of the
 // theme tones behind the Doctor on child screens. The first background (none, no box behind him) is the default. Limits are our own choice: to confirm with supervisor.
 export const AVATAR = { NAME_MIN: 2, NAME_MAX: 20, BACKGROUNDS: ['none', 'sky', 'peach', 'mint'] };

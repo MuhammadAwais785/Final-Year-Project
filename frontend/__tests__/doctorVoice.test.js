@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { createDoctorVoice } from '../src/modules/m02_avatar/doctorVoice';
 import { VOICE } from '../src/utils/constants';
 
@@ -25,12 +26,17 @@ beforeEach(() => jest.useFakeTimers());
 afterEach(() => { jest.clearAllTimers(); jest.useRealTimers(); });
 
 describe('doctorVoice (FR-5, SI-3, R-07)', () => {
+  // Rates below are Android values (1.0 = normal); the iOS test switches the platform itself.
+  const startOS = Platform.OS;
+  beforeAll(() => { Platform.OS = 'android'; });
+  afterAll(() => { Platform.OS = startOS; });
+
   test('speaks with the child language locale, gentle rate and pitch', async () => {
     const speech = fakeSpeech();
     const voice = createDoctorVoice(speech);
     const p = voice.speakLine('Hello', 'ur');
     await flush();
-    expect(speech.speak).toHaveBeenCalledWith('Hello', expect.objectContaining({ language: 'ur-PK', rate: VOICE.RATE, pitch: VOICE.PITCH }));
+    expect(speech.speak).toHaveBeenCalledWith('Hello', expect.objectContaining({ language: 'ur-PK', rate: VOICE.BY_LANGUAGE.ur.RATE, pitch: 1 }));
     speech.emit('finish', 'u1');
     await p;
   });
@@ -41,6 +47,64 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     const p = voice.speakLine('Breathe in', 'en', { soft: true });
     await flush();
     expect(speech.speak.mock.calls[0][1]).toEqual(expect.objectContaining({ language: 'en_GB', volume: VOICE.SOFT_VOLUME }));
+    speech.emit('finish', 'u1');
+    await p;
+  });
+
+  test('Urdu is not pitch shifted; English keeps its settings; soft lines are slower and quieter', async () => {
+    const speech = fakeSpeech();
+    const voice = createDoctorVoice(speech);
+    expect(VOICE.BY_LANGUAGE.ur.PITCH).toBe(1);
+    let p = voice.speakLine('a', 'en');
+    await flush();
+    expect(speech.speak.mock.calls[0][1]).toEqual(expect.objectContaining({ rate: VOICE.BY_LANGUAGE.en.RATE, pitch: VOICE.BY_LANGUAGE.en.PITCH, volume: 1 }));
+    speech.emit('finish', 'u1');
+    await p;
+    p = voice.speakLine('b', 'ur', { soft: true });
+    await flush();
+    expect(speech.speak.mock.calls[1][1]).toEqual(expect.objectContaining({ rate: VOICE.BY_LANGUAGE.ur.RATE * 0.9, pitch: 1, volume: VOICE.SOFT_VOLUME }));
+    speech.emit('finish', 'u1');
+    await p;
+  });
+
+  test('halves the rate on iOS, where normal speed is 0.5', async () => {
+    const os = Platform.OS;
+    Platform.OS = 'ios';
+    try {
+      const speech = fakeSpeech();
+      const p = createDoctorVoice(speech).speakLine('Hello', 'en');
+      await flush();
+      expect(speech.speak.mock.calls[0][1].rate).toBeCloseTo(VOICE.BY_LANGUAGE.en.RATE * 0.5);
+      speech.emit('finish', 'u1');
+      await p;
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
+  test('picks the best voice: offline, then Enhanced, then the preferred locale', async () => {
+    const v = (identifier, language, quality = 'Default') => ({ identifier, name: identifier, language, quality });
+    const pick = async (list) => {
+      const speech = fakeSpeech({ voices: { ur: list } });
+      const p = createDoctorVoice(speech).speakLine('x', 'ur');
+      await flush();
+      speech.emit('finish', 'u1');
+      await p;
+      return speech.speak.mock.calls[0][1];
+    };
+    expect(await pick([v('a-local', 'ur-PK'), v('b-local', 'ur-IN', 'Enhanced')])).toEqual(expect.objectContaining({ voice: 'b-local', language: 'ur-IN' }));
+    expect(await pick([v('a-network', 'ur-PK'), v('b-local', 'ur-IN')])).toEqual(expect.objectContaining({ voice: 'b-local' }));
+    expect(await pick([v('a-network', 'ur-PK', 'Enhanced'), v('b-local', 'ur-IN')])).toEqual(expect.objectContaining({ voice: 'b-local' }));
+    expect(await pick([v('a-local', 'ur-IN'), v('b-local', 'ur-PK')])).toEqual(expect.objectContaining({ voice: 'b-local', language: 'ur-PK' }));
+    expect(await pick([v('a-local', 'ur-IN'), v('b-local', 'ur-AE')])).toEqual(expect.objectContaining({ voice: 'a-local' }));
+  });
+
+  test('sends no voice option when the chosen voice has no identifier (language only)', async () => {
+    const speech = fakeSpeech();
+    const p = createDoctorVoice(speech).speakLine('x', 'en');
+    await flush();
+    expect(speech.speak.mock.calls[0][1]).not.toHaveProperty('voice');
+    expect(speech.speak.mock.calls[0][1].language).toBe('en-US');
     speech.emit('finish', 'u1');
     await p;
   });

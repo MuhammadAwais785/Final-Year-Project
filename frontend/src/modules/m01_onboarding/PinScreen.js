@@ -13,6 +13,8 @@ import { initialLockState, isLocked, lockRemainingMs, registerFailure, registerS
  * later visits verify it. 5 wrong PINs in a row lock entry for a while, even after an app restart.
  * store: { hasPin, savePin, checkPin, loadLockState, saveLockState } (all async).
  */
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now = Date.now, language }) {
   const lang = useScreenLanguage(language);
   const urdu = lang === 'ur';
@@ -21,6 +23,7 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
   const [message, setMessage] = useState(null);
   const [lock, setLock] = useState(initialLockState);
   const [clock, setClock] = useState(0);
+  const [checking, setChecking] = useState(false);
   const firstPin = useRef('');
   const busy = useRef(false);
 
@@ -45,6 +48,10 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
   const submit = async (pin) => {
     busy.current = true;
     try {
+      if (mode !== 'create') {
+        setChecking(true);
+        await nextFrame(); // let the filled dots and "checking" paint before the hash blocks the JS thread
+      }
       if (mode === 'create') {
         firstPin.current = pin;
         setMessage(null);
@@ -72,6 +79,7 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
         setMessage(isLocked(next, at) ? null : { key: 'wrong', n: remainingAttempts(next) });
       }
     } finally {
+      setChecking(false);
       setEntry('');
       busy.current = false;
     }
@@ -88,7 +96,7 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
 
   // Messages are stored as keys so they re-render in the current language.
   const line = (m, l) => (typeof PIN_TEXT[l][m.key] === 'function' ? PIN_TEXT[l][m.key](m.n) : PIN_TEXT[l][m.key]);
-  const shown = locked ? { key: 'locked', n: Math.ceil(lockRemainingMs(lock, clock) / 60000) } : message;
+  const shown = checking ? null : locked ? { key: 'locked', n: Math.ceil(lockRemainingMs(lock, clock) / 60000) } : message;
   const t = PIN_TEXT[lang];
 
   return <SafeAreaView style={styles.screen}>
@@ -111,6 +119,7 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
         <View style={styles.dots} accessible accessibilityLabel={t.digitsEntered(entry.length, PIN.LENGTH)}>
           {Array.from({ length: PIN.LENGTH }, (_, i) => <View key={i} testID="pin-dot" style={[styles.dot, i < entry.length && styles.dotFilled]} />)}
         </View>
+        {checking && <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.subtitle]}>{t.checking}</Text>}
         {shown && <View style={styles.banner} accessibilityLiveRegion="polite">
           <Text style={[textStyle('body', lang), styles.bannerText]}>⚠ {line(shown, lang)}</Text>
         </View>}
