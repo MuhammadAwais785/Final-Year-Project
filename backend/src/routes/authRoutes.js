@@ -2,6 +2,7 @@ const router = require('express').Router();
 const {
   register,
   login,
+  verifyEmail,
   logout,
   refresh,
   me,
@@ -31,9 +32,9 @@ const forgotLimiter = createRateLimiter({
 
 const resetVerifyLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 30,
   keyGenerator: (req) => `${req.ip || 'unknown'}:${String(req.body?.email || '').trim().toLowerCase()}`,
-  message: 'Too many password reset verification attempts, please try again later'
+  message: 'Too many verification requests, please try again later'
 });
 
 const origReset = authLimiter.reset;
@@ -45,6 +46,7 @@ authLimiter.reset = () => {
 
 router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
+router.post('/verify-email', resetVerifyLimiter, verifyEmail);
 router.post('/logout', requireAuth, logout);
 router.post('/refresh', requireAuth, authLimiter, refresh);
 router.post('/forgot-password', forgotLimiter, forgotPassword);

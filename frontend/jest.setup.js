@@ -76,3 +76,14 @@ jest.mock('react-native-audio-api', () => ({
     createBufferSource = () => ({ connect: jest.fn(), start: jest.fn(), stop: jest.fn() });
   },
 }));
+
+jest.mock('react-native-blob-util', () => ({
+  fs: {
+    dirs: { CacheDir: '/mock/cache', DocumentDir: '/mock/docs' },
+    writeFile: jest.fn(async () => 0),
+  },
+  open: {
+    file: jest.fn(async () => {}),
+    chooser: jest.fn(async () => {}),
+  },
+}));

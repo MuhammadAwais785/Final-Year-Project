@@ -65,6 +65,8 @@ export function validateRegister(
     errors.password = t.passwordShort;
   } else if (pass.length > AUTH_LIMITS.PASSWORD_MAX_LENGTH) {
     errors.password = t.passwordTooLong;
+  } else if (!/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass) || !/[^A-Za-z0-9]/.test(pass)) {
+    errors.password = t.passwordWeak;
   }
 
   if (confirm !== pass) {
@@ -93,6 +95,8 @@ export function validateResetPassword({ email = '', code = '', newPassword = '' 
     errors.password = t.passwordShort;
   } else if (pass.length > AUTH_LIMITS.PASSWORD_MAX_LENGTH) {
     errors.password = t.passwordTooLong;
+  } else if (!/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass) || !/[^A-Za-z0-9]/.test(pass)) {
+    errors.password = t.passwordWeak;
   }
 
   return Object.keys(errors).length

@@ -103,6 +103,18 @@ async function create({ name, email, passwordHash, language }) {
   };
 }
 
+/** Updates a pending account during a verification-code resend. */
+async function updatePendingRegistration(id, { name, passwordHash, language }) {
+  const { data, error } = await getSupabase()
+    .from('guardians')
+    .update({ name, password_hash: passwordHash, language, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select(PUBLIC_SELECT)
+    .maybeSingle();
+  throwIfSupabaseError(error);
+  return data ? toPublicGuardian(data) : null;
+}
+
 /**
  * Updates allowed guardian profile fields (name and/or language).
  */
@@ -355,6 +367,7 @@ module.exports = {
   findByIdWithSecrets,
   findAuthState,
   create,
+  updatePendingRegistration,
   updateProfile,
   setPasswordHash,
   incrementTokenVersion,

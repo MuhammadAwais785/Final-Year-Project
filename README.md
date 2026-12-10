@@ -93,8 +93,17 @@ PORT=5000
 SUPABASE_URL=https://your-project-id.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 JWT_SECRET=use-a-long-random-secret
+BREVO_API_KEY=your-brevo-api-key
+BREVO_SENDER_EMAIL=your-verified-brevo-sender@your-domain.com
+BREVO_SENDER_NAME=Silent Screen
 CLIENT_ORIGIN=*
 ```
+
+The backend uses Brevo to send 6-digit registration verification and password-reset
+codes. New accounts cannot sign in until verified. Email registration also checks
+that the domain has MX records and rejects a small list of known disposable domains.
+Password lockout and OTP attempt counters are held in backend memory, so they reset
+when the backend process restarts.
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`

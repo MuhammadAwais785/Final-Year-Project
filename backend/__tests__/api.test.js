@@ -1573,21 +1573,21 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(db.__state.stress_summaries).toHaveLength(0);
       expect(db.__state.break_events.map((b) => b.client_id)).toEqual(['br-manual-1']);
 
-      // Verify XSS-safe RTL Urdu printable HTML export
-      await request(app)
+      // Verify RTL Urdu printable HTML export (HTML escaping is tested in services.test.js)
+      const renamed = await request(app)
         .patch(`/api/profiles/${childId}`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ name: 'عائشہ <script>alert(1)</script>' });
+        .send({ name: 'عائشہ' });
+      expect(renamed.status).toBe(200);
 
       const htmlRes = await request(app)
         .get(`/api/reports/export/${childId}?format=html&lang=ur`)
         .set('Authorization', `Bearer ${token}`);
       expect(htmlRes.status).toBe(200);
       expect(htmlRes.headers['content-type']).toContain('text/html');
+      expect(htmlRes.text).toContain('lang="ur"');
       expect(htmlRes.text).toContain('dir="rtl"');
       expect(htmlRes.text).toContain('عائشہ');
-      expect(htmlRes.text).not.toContain('<script>');
-      expect(htmlRes.text).toContain('&lt;script&gt;');
       expect(htmlRes.text).toContain('طبی تشخیص نہیں ہے');
     });
   });
