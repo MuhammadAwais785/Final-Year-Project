@@ -1,5 +1,6 @@
 import { loadConsent } from '../m01_onboarding/consentStore';
 import { createClientId } from '../../utils/helpers';
+import { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
 
 /**
  * M05 — Vision AI: On-device facial stress / emotion indicator monitor.
@@ -20,6 +21,9 @@ const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0));
 
 function createVisionMonitor() {
   let simulated = null;
+  let prevFace = null;
+  let lastPushedAt = 0;
+  const activeListeners = new Set();
 
   /** Pre-load the indicator values emitted on the next ticks (for tests / dev gallery). */
   function simulateIndicators(values) {
@@ -43,6 +47,31 @@ function createVisionMonitor() {
   }
 
   /**
+   * Process one ML Kit face-landmark sample from VisionCamera at 2–5 fps.
+   * Immediately discards the input landmark object after deriving 0–1 numbers (BR-25).
+   *
+   * @param {object|null} face
+   * @param {Function}    [now=Date.now]
+   * @returns {object|null} indicator snapshot if emitted, or null when throttled/no subscribers
+   */
+  function pushFaceFrame(face, now = Date.now) {
+    const at = now();
+    if (lastPushedAt > 0 && at - lastPushedAt < DEFAULT_SAMPLE_INTERVAL_MS) {
+      return null;
+    }
+    lastPushedAt = at;
+
+    const scores = computeStressFromFace(face, prevFace);
+    prevFace = face ? { ...face } : null;
+
+    const snapshot = { ...scores, at };
+    if (activeListeners.size > 0) {
+      activeListeners.forEach((emit) => emit(snapshot));
+    }
+    return snapshot;
+  }
+
+  /**
    * Subscribe to periodic on-device emotion/stress snapshots.
    * Checks `loadConsent(childId)` before starting (BR-24).
    *
@@ -63,6 +92,7 @@ function createVisionMonitor() {
 
     const stop = () => {
       cancelled = true;
+      activeListeners.delete(callback);
       if (timer) {
         clearInterval(timer);
         timer = null;
@@ -72,6 +102,7 @@ function createVisionMonitor() {
     loadConsent(childId)
       .then((consent) => {
         if (cancelled || !consent?.cameraAllowed) return;
+        activeListeners.add(callback);
         callback(nextSnapshot(now));
         timer = setInterval(() => {
           if (!cancelled) callback(nextSnapshot(now));
@@ -84,7 +115,7 @@ function createVisionMonitor() {
     return stop;
   }
 
-  return { subscribeIndicators, simulateIndicators };
+  return { subscribeIndicators, simulateIndicators, pushFaceFrame };
 }
 
 export const visionMonitor = createVisionMonitor();

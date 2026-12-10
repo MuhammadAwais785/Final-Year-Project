@@ -13,3 +13,4 @@
  */
 
 export { visionMonitor, subscribeIndicators, buildStressSummary } from './visionMonitor';
+export { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';

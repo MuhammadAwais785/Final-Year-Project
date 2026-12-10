@@ -7,7 +7,13 @@ jest.mock('../src/modules/m01_onboarding/consentStore', () => ({
 }));
 
 const { loadConsent } = require('../src/modules/m01_onboarding/consentStore');
-const { visionMonitor, subscribeIndicators, buildStressSummary } = require('../src/modules/m05_vision_ai');
+const {
+  visionMonitor,
+  subscribeIndicators,
+  buildStressSummary,
+  computeStressFromFace,
+  DEFAULT_SAMPLE_INTERVAL_MS,
+} = require('../src/modules/m05_vision_ai');
 const { ACTIVITIES } = require('../src/utils/constants');
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -100,5 +106,61 @@ describe('buildStressSummary (BR-24, BR-25)', () => {
   test('returns null when indicators array is empty', async () => {
     loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: true });
     expect(await buildStressSummary({ childId: 'c1', activity: ACTIVITIES.OBJECT_NAMING, indicators: [] })).toBeNull();
+  });
+});
+
+describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', () => {
+  test('sampling interval stays within 2–5 fps (200–500 ms)', () => {
+    expect(DEFAULT_SAMPLE_INTERVAL_MS).toBeGreaterThanOrEqual(200);
+    expect(DEFAULT_SAMPLE_INTERVAL_MS).toBeLessThanOrEqual(500);
+  });
+
+  test('calm centered smiling face yields low stress and high confidence', () => {
+    const res = computeStressFromFace({
+      facePresent: true,
+      smilingProbability: 0.8,
+      leftEyeOpenProbability: 0.9,
+      rightEyeOpenProbability: 0.9,
+      headEulerAngleY: 2,
+      headEulerAngleX: 1,
+      headEulerAngleZ: 0,
+    });
+    expect(res.stress).toBeLessThan(0.25);
+    expect(res.confidence).toBeGreaterThanOrEqual(0.85);
+  });
+
+  test('missing face or turned head with no smile raises stress', () => {
+    const missing = computeStressFromFace(null);
+    expect(missing.stress).toBeGreaterThanOrEqual(0.6);
+
+    const tense = computeStressFromFace({
+      facePresent: true,
+      smilingProbability: 0.05,
+      leftEyeOpenProbability: 0.15,
+      rightEyeOpenProbability: 0.15,
+      headEulerAngleY: 32,
+      headEulerAngleX: 20,
+    });
+    expect(tense.stress).toBeGreaterThanOrEqual(0.65);
+  });
+
+  test('pushFaceFrame throttles frames at 4 fps and notifies consent-gated subscribers', async () => {
+    loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: false });
+    const cb = jest.fn();
+    const unsub = subscribeIndicators('child-cam', cb, { intervalMs: 5000, now: () => 5000 });
+    await flush();
+
+    // First frame at t=6000 emits; second frame 50ms later is throttled; frame at 6300 emits
+    const first = visionMonitor.pushFaceFrame({ facePresent: true, smilingProbability: 0.9 }, () => 6000);
+    const throttled = visionMonitor.pushFaceFrame({ facePresent: true, smilingProbability: 0.1 }, () => 6050);
+    const third = visionMonitor.pushFaceFrame({ facePresent: false }, () => 6300);
+
+    expect(first).not.toBeNull();
+    expect(throttled).toBeNull();
+    expect(third.stress).toBeGreaterThanOrEqual(0.65);
+    // 1 initial tick + 2 pushed frames = 3 calls
+    expect(cb).toHaveBeenCalledTimes(3);
+
+    unsub();
   });
 });

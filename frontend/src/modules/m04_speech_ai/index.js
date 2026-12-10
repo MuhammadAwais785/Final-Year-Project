@@ -22,3 +22,4 @@
 
 export { speechRecognizer } from './mockRecognizer';
 export { scoreClarity, scoreImitation, imitationPassThreshold } from './ClarityScorer';
+export { createWhisperRecognizer, evaluateTranscript, WHISPER_MODELS } from './whisperEngine';
