@@ -1,7 +1,5 @@
 import { loadConsent } from '../m01_onboarding/consentStore';
-import { BREAK } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
-import { shouldStartBreak } from '../m07_intervention/shouldStartBreak';
 import { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
 
 /**
@@ -169,46 +167,5 @@ export async function buildStressSummary({ childId, activity, indicators = [], n
     peakStress: Math.round(peak * 100) / 100,
     sampleCount: indicators.length,
     at: now(),
-  };
-}
-
-/**
- * Connect M-05 indicators to M-07 `shouldStartBreak()` for a single game session.
- * Maintains a rolling BREAK.WINDOW_MS buffer, fires `onBreakTriggered` once if
- * sustained stress is detected, and stops immediately on `stop()`.
- */
-export function createStressSessionTracker({
-  childId,
-  activity,
-  onBreakTriggered,
-  intervalMs = 2000,
-  now = Date.now,
-  monitor = visionMonitor,
-} = {}) {
-  let buffer = [];
-  let triggered = false;
-
-  const unsubscribe = monitor.subscribeIndicators(
-    childId,
-    (sample) => {
-      if (triggered) return;
-      const cutoff = sample.at - BREAK.WINDOW_MS;
-      buffer = [...buffer.filter((s) => s.at >= cutoff), sample];
-
-      const { startBreak, stressedActivity } = shouldStartBreak(buffer, activity);
-      if (startBreak) {
-        triggered = true;
-        unsubscribe();
-        Promise.resolve(buildStressSummary({ childId, activity, indicators: buffer, now }))
-          .then((summary) => onBreakTriggered?.({ stressedActivity, summary }))
-          .catch(() => onBreakTriggered?.({ stressedActivity, summary: null }));
-      }
-    },
-    { intervalMs, now },
-  );
-
-  return {
-    stop: unsubscribe,
-    getSamples: () => [...buffer],
   };
 }

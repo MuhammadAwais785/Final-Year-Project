@@ -16,8 +16,7 @@
 - `createCameraStressHandler({ detectFaces })` → `{ onFrame, dispose }`
   - Front camera adapter for `react-native-vision-camera` (attached with Fasih on game screens).
   - Throttles at 4 fps before invoking ML Kit and drops frame objects immediately (BR-25).
-- `createStressSessionTracker({ childId, activity, onBreakTriggered })`
-  - Buffers rolling `BREAK.WINDOW_MS` indicators and triggers `shouldStartBreak()` (M-07) automatically on sustained stress.
+  - Feeds `visionMonitor.pushFaceFrame()`, which streams snapshots to `AppNavigator.js`'s `subscribeIndicators` → `shouldStartBreak` → `saveStressSummary` loop.
 - `buildStressSummary({ childId, activity, indicators })` → `Promise<summary | null>`
   - Returns `null` unless **both** `cameraAllowed` and `derivedSyncAllowed` are `true`.
 

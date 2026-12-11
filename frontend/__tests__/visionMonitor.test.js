@@ -13,7 +13,6 @@ const {
   buildStressSummary,
   computeStressFromFace,
   createCameraStressHandler,
-  createStressSessionTracker,
   DEFAULT_SAMPLE_INTERVAL_MS,
 } = require('../src/modules/m05_vision_ai');
 const { ACTIVITIES } = require('../src/utils/constants');
@@ -187,41 +186,5 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     expect(detectFaces).toHaveBeenCalledTimes(2);
 
     handler.dispose();
-  });
-
-  test('createStressSessionTracker triggers break automatically on sustained stress (M-05 → M-07)', async () => {
-    loadConsent.mockResolvedValue({ cameraAllowed: true, derivedSyncAllowed: true });
-    let clock = 20000;
-    const onBreakTriggered = jest.fn();
-
-    const tracker = createStressSessionTracker({
-      childId: 'c-break',
-      activity: ACTIVITIES.OBJECT_NAMING,
-      onBreakTriggered,
-      intervalMs: 60000,
-      now: () => clock,
-    });
-    await flush();
-
-    // Push sustained high stress across >= 80% of 10s window (23000 → 31000, aging out initial 20000 sample)
-    clock = 23000;
-    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
-    clock = 27000;
-    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
-    clock = 31000;
-    visionMonitor.pushFaceFrame({ facePresent: false }, () => clock);
-
-    await flush();
-    expect(onBreakTriggered).toHaveBeenCalledTimes(1);
-    expect(onBreakTriggered).toHaveBeenCalledWith(expect.objectContaining({
-      stressedActivity: ACTIVITIES.OBJECT_NAMING,
-      summary: expect.objectContaining({
-        clientId: expect.any(String),
-        childId: 'c-break',
-        activity: ACTIVITIES.OBJECT_NAMING,
-      }),
-    }));
-
-    tracker.stop();
   });
 });
