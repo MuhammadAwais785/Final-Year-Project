@@ -7,9 +7,11 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
+    "voice:ur": "node scripts/make-urdu-voice.js",
     "test": "jest"
   },
   "dependencies": {
+    "@mhpdev/react-native-speech": "1.4.4",
     "@noble/hashes": "1.8.0",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@react-native/new-app-screen": "0.88.1",
@@ -18,6 +20,8 @@
     "axios": "^1.21.1",
     "react": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-audio-api": "^1.0.2",
+    "react-native-blob-util": "^1.2.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.30.1"
   },

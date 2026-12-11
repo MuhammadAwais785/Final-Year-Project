@@ -51,6 +51,22 @@ describe('statuses flow into round.applyResult', () => {
   });
 });
 
+describe('level for sound imitation (BR-16)', () => {
+  const fake = () => ({ recognize: jest.fn().mockResolvedValue({ status: 'recognized', score: 90 }), cancel: jest.fn() });
+
+  test('sends the level when one is given', async () => {
+    const rec = fake();
+    await listenForPrompt(rec, cat, 'en', 6000, { level: 2 });
+    expect(rec.recognize.mock.calls[0][0].level).toBe(2);
+  });
+
+  test.each([[undefined], [{}], [{ level: 0 }], [{ level: 4 }], [{ level: '2' }]])('sends no level for %p', async (opts) => {
+    const rec = fake();
+    await listenForPrompt(rec, cat, 'en', 6000, opts);
+    expect(rec.recognize.mock.calls[0][0]).not.toHaveProperty('level');
+  });
+});
+
 describe('accepted answers', () => {
   test.each([['en'], ['ur']])('passes %s answers, language and listenMs', async (lang) => {
     const rec = { recognize: jest.fn().mockResolvedValue({ status: 'recognized', score: 90 }), cancel: jest.fn() };

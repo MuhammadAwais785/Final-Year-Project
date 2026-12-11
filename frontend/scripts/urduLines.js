@@ -1,0 +1,42 @@
+/* eslint-env node */
+// Every fixed Urdu line the Doctor speaks (FR-5), read from the app's own text modules so nothing is copied by hand.
+// Lines that contain a runtime value (the child's name) cannot be pre-made: they are listed separately and stay with TTS.
+const root = '../src/modules';
+const load = (path) => require(`${root}/${path}`);
+
+function collectUrduLines() {
+  const { GAME_TEXT } = load('m03_games/gameText');
+  const { NAMING_TEXT } = load('m03_games/objectNamingText');
+  const { COLOUR_TEXT } = load('m03_games/colourText');
+  const { SOUND_TEXT } = load('m03_games/soundText');
+  const { OBJECT_NAMING } = load('m03_games/objectNamingContent');
+  const { COLOUR_MATCHING } = load('m03_games/colourContent');
+  const { SOUND_IMITATION } = load('m03_games/soundContent');
+  const { hintText } = load('m03_games/itemShape');
+  const { PRAISE } = load('m03_games/rewardText');
+  const { BREAK_TEXT } = load('m07_intervention/calmingBreakText');
+  const { GREETING } = load('m03_games/homeText');
+
+  const lines = new Set();
+  const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
+
+  // Feedback spoken after each try (SpeechGameScreen).
+  ['unclear', 'tryAgain', 'correct', 'movingOn'].forEach((key) => add(GAME_TEXT.ur[key]));
+  [NAMING_TEXT, COLOUR_TEXT, SOUND_TEXT].forEach((t) => add(t.ur.ask));
+
+  // Hint ladder for every item (BR-12); sound imitation also says the sound after the prompt.
+  [OBJECT_NAMING, COLOUR_MATCHING, SOUND_IMITATION].forEach((content) => {
+    content.items.forEach((item) => [1, 2, 3].forEach((level) => add(hintText(item, 'ur', level))));
+  });
+  SOUND_IMITATION.items.forEach((item) => add(`${SOUND_TEXT.ur.ask} ${item.ur.word}`));
+
+  PRAISE.ur.forEach(add);
+  ['start', 'ready', 'breatheIn', 'breatheOut', 'soundsDoctor'].forEach((key) => add(BREAK_TEXT.ur[key]));
+  add(GREETING.ur(''));
+
+  // Runtime values (the name): spoken by TTS.
+  const leftToTts = [GREETING.ur('{name}')];
+  return { lines: [...lines], leftToTts };
+}
+
+module.exports = { collectUrduLines };

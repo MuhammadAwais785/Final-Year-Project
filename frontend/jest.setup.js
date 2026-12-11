@@ -1,3 +1,4 @@
+/* eslint-env jest */
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
   setItem: jest.fn(async () => {}),
@@ -55,3 +56,34 @@ jest.mock('react-native-safe-area-context', () => {
     initialWindowMetrics: { insets, frame },
   };
 });
+
+// No test may touch native speech (FR-5). The library's own mock is used, and the shared Doctor voice
+// is replaced by one that settles at once, so screens never wait for a "finished" event.
+// Tests of the real service build their own with createDoctorVoice(fakeSpeech).
+jest.mock('@mhpdev/react-native-speech', () => require('@mhpdev/react-native-speech/jest'));
+jest.mock('./src/modules/m02_avatar/doctorVoice', () => {
+  const actual = jest.requireActual('./src/modules/m02_avatar/doctorVoice');
+  const fake = { speakLine: async () => {}, stopSpeaking: async () => {}, hasVoice: async () => false };
+  return { ...actual, ...fake, __esModule: true, default: fake };
+});
+
+// No test may play real audio: clips are played through an injected player in the Doctor voice tests.
+jest.mock('react-native-audio-api', () => ({
+  AudioContext: class {
+    destination = {};
+    decodeAudioData = jest.fn(async () => ({}));
+    createGain = () => ({ gain: { value: 1 }, connect: jest.fn() });
+    createBufferSource = () => ({ connect: jest.fn(), start: jest.fn(), stop: jest.fn() });
+  },
+}));
+
+jest.mock('react-native-blob-util', () => ({
+  fs: {
+    dirs: { CacheDir: '/mock/cache', DocumentDir: '/mock/docs' },
+    writeFile: jest.fn(async () => 0),
+  },
+  open: {
+    file: jest.fn(async () => {}),
+    chooser: jest.fn(async () => {}),
+  },
+}));

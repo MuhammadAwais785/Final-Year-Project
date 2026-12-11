@@ -1,9 +1,55 @@
 const router = require('express').Router();
 const Attempt = require('../models/Attempt');
+const Baseline = require('../models/Baseline');
+const BreakEvent = require('../models/BreakEvent');
+const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const Session = require('../models/Session');
+const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
+const { requireOwnedChild } = require('../middleware/ownedChild');
+const { buildPeriodReport, computeDashboardStats } = require('../services/analyticsService');
+const { buildReportHtml, buildReportPdfBuffer } = require('../services/pdfGenerator');
+const { badRequest } = require('../utils/httpError');
 
+const ownedChild = requireOwnedChild('childId');
+
+function parseTzOffset(raw) {
+  if (raw === undefined) return 0;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < -840 || parsed > 840) {
+    throw badRequest('tzOffsetMinutes must be an integer between -840 and 840');
+  }
+  return parsed;
+}
+
+async function loadChildReportData(guardianId, childId) {
+  const [sessions, stressSummaries, breakEvents, goals, baselineData] = await Promise.all([
+    Session.findAllByGuardian(guardianId, { childId }),
+    StressSummary.findAllByGuardian(guardianId, { childId }),
+    BreakEvent.findAllByGuardian(guardianId, { childId }),
+    ChildGoal.findByChild(guardianId, childId),
+    Baseline.findByChild(guardianId, childId)
+  ]);
+
+  const attempts = await Attempt.findByGuardianSessions(
+    guardianId,
+    sessions.map((s) => s.clientId)
+  );
+
+  return {
+    sessions,
+    attempts,
+    stressSummaries,
+    breakEvents,
+    goals,
+    latestBaseline: baselineData.latestCompleted
+  };
+}
+
+/**
+ * Raw sync readout for mobile Dashboard & Reports caching.
+ */
 router.get('/', requireAuth, async (req, res) => {
   const childId = req.query.childId ? String(req.query.childId) : undefined;
   if (childId) {
@@ -11,13 +57,107 @@ router.get('/', requireAuth, async (req, res) => {
     if (!child) return res.status(404).json({ message: 'Child profile not found' });
   }
 
-  const sessions = await Session.findRecentByGuardian(req.guardianId, { childId });
+  const [sessions, stressSummaries, breakEvents] = await Promise.all([
+    Session.findRecentByGuardian(req.guardianId, { childId }),
+    StressSummary.findRecentByGuardian(req.guardianId, { childId }),
+    BreakEvent.findRecentByGuardian(req.guardianId, { childId })
+  ]);
+
   const attempts = await Attempt.findByGuardianSessions(
     req.guardianId,
     sessions.map((s) => s.clientId)
   );
 
-  return res.json({ sessions, attempts });
+  return res.json({ sessions, attempts, stressSummaries, breakEvents });
+});
+
+/**
+ * Server-computed M-09 Parent Dashboard analytics for a single child (BR-19, CON-6).
+ */
+router.get('/dashboard/:childId', requireAuth, ownedChild, async (req, res) => {
+  const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
+  const data = await loadChildReportData(req.guardianId, req.params.childId);
+
+  const dashboard = computeDashboardStats({
+    child: req.childProfile,
+    ...data,
+    tzOffsetMinutes
+  });
+
+  return res.json(dashboard);
+});
+
+/**
+ * Period summary report (7d / 14d / 30d / custom) with bilingual Share text (M-10, CON-6).
+ */
+router.get('/summary/:childId', requireAuth, ownedChild, async (req, res) => {
+  const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
+  const data = await loadChildReportData(req.guardianId, req.params.childId);
+
+  const report = buildPeriodReport({
+    child: req.childProfile,
+    ...data,
+    period: req.query.period,
+    from: req.query.from,
+    to: req.query.to,
+    lang: req.query.lang,
+    tzOffsetMinutes
+  });
+
+  return res.json(report);
+});
+
+/**
+ * Downloadable progress report export in PDF, plain text, or JSON format (M-10, CON-6).
+ */
+router.get('/export/:childId', requireAuth, ownedChild, async (req, res) => {
+  const format = String(req.query.format || 'pdf').toLowerCase();
+  if (!['pdf', 'html', 'text', 'json'].includes(format)) {
+    throw badRequest("format must be 'pdf', 'html', 'text', or 'json'");
+  }
+
+  const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
+  const data = await loadChildReportData(req.guardianId, req.params.childId);
+
+  const report = buildPeriodReport({
+    child: req.childProfile,
+    ...data,
+    period: req.query.period,
+    from: req.query.from,
+    to: req.query.to,
+    lang: req.query.lang,
+    tzOffsetMinutes
+  });
+
+  const slug = String(req.childProfile.name || 'child')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'child';
+  const disposition = req.query.preview === 'true' ? 'inline' : 'attachment';
+
+  if (format === 'html') {
+    const html = buildReportHtml(report);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.html"`);
+    return res.send(html);
+  }
+
+  if (format === 'text') {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.txt"`);
+    return res.send(report.formattedText);
+  }
+
+  if (format === 'json') {
+    res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.json"`);
+    return res.json(report);
+  }
+
+  const pdfBuffer = buildReportPdfBuffer(report);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `${disposition}; filename="progress-report-${slug}.pdf"`);
+  res.setHeader('Content-Length', String(pdfBuffer.length));
+  return res.send(pdfBuffer);
 });
 
 module.exports = router;

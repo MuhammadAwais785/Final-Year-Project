@@ -2,9 +2,14 @@ const router = require('express').Router();
 const {
   register,
   login,
+  verifyEmail,
+  logout,
+  refresh,
   me,
   updateMe,
   changePassword,
+  forgotPassword,
+  resetPassword,
   deleteMe,
   setPin,
   verifyPin
@@ -18,8 +23,34 @@ const authLimiter = createRateLimiter({
   message: 'Too many authentication attempts, please try again later'
 });
 
+const forgotLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => `${req.ip || 'unknown'}:${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: 'Too many password reset requests, please try again later'
+});
+
+const resetVerifyLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `${req.ip || 'unknown'}:${String(req.body?.email || '').trim().toLowerCase()}`,
+  message: 'Too many verification requests, please try again later'
+});
+
+const origReset = authLimiter.reset;
+authLimiter.reset = () => {
+  origReset();
+  forgotLimiter.reset();
+  resetVerifyLimiter.reset();
+};
+
 router.post('/register', authLimiter, register);
 router.post('/login', authLimiter, login);
+router.post('/verify-email', resetVerifyLimiter, verifyEmail);
+router.post('/logout', requireAuth, logout);
+router.post('/refresh', requireAuth, authLimiter, refresh);
+router.post('/forgot-password', forgotLimiter, forgotPassword);
+router.post('/reset-password', resetVerifyLimiter, resetPassword);
 router.get('/me', requireAuth, me);
 router.patch('/me', requireAuth, updateMe);
 router.delete('/me', requireAuth, authLimiter, deleteMe);
@@ -29,3 +60,5 @@ router.post('/pin/verify', requireAuth, authLimiter, verifyPin);
 
 module.exports = router;
 module.exports.authLimiter = authLimiter;
+module.exports.forgotLimiter = forgotLimiter;
+module.exports.resetVerifyLimiter = resetVerifyLimiter;

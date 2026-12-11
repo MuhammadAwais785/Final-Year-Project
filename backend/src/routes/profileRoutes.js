@@ -1,16 +1,14 @@
 const router = require('express').Router();
 const Baseline = require('../models/Baseline');
+const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const ConsentRecord = require('../models/ConsentRecord');
+const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
+const { requireOwnedChild } = require('../middleware/ownedChild');
 
-async function requireOwnedChild(req, res, next) {
-  const child = await ChildProfile.findByIdForGuardian(req.params.id, req.guardianId);
-  if (!child) return res.status(404).json({ message: 'Child profile not found' });
-  req.childProfile = child;
-  return next();
-}
+const ownedChild = requireOwnedChild('id');
 
 router.get('/', requireAuth, async (req, res) => {
   const profiles = await ChildProfile.findByGuardian(req.guardianId);
@@ -42,7 +40,17 @@ router.delete('/:id', requireAuth, async (req, res) => {
   return res.json(deleted);
 });
 
-router.get('/:id/consent', requireAuth, requireOwnedChild, async (req, res) => {
+router.get('/:id/avatar', requireAuth, ownedChild, (req, res) => {
+  res.json({ childId: req.childProfile.id, avatar: req.childProfile.avatar });
+});
+
+router.put('/:id/avatar', requireAuth, ownedChild, async (req, res) => {
+  const updated = await ChildProfile.updateAvatarForGuardian(req.params.id, req.guardianId, req.body);
+  if (!updated) return res.status(404).json({ message: 'Child profile not found' });
+  return res.json({ childId: updated.id, avatar: updated.avatar });
+});
+
+router.get('/:id/consent', requireAuth, ownedChild, async (req, res) => {
   const [consent, history] = await Promise.all([
     ConsentRecord.findLatestByChild(req.guardianId, req.params.id),
     ConsentRecord.findHistoryByChild(req.guardianId, req.params.id)
@@ -50,27 +58,55 @@ router.get('/:id/consent', requireAuth, requireOwnedChild, async (req, res) => {
   res.json({ consent, history });
 });
 
-router.post('/:id/consent', requireAuth, requireOwnedChild, async (req, res) => {
+router.post('/:id/consent', requireAuth, ownedChild, async (req, res) => {
   const consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, req.body);
   res.status(201).json({ consent });
 });
 
-router.get('/:id/goals', requireAuth, requireOwnedChild, async (req, res) => {
+/**
+ * Purges cloud-stored derived stress indicators & stress break events for a child (BR-25).
+ * Optionally records consent withdrawal when withdrawConsent=true is passed.
+ */
+router.delete('/:id/consent/derived-data', requireAuth, ownedChild, async (req, res) => {
+  const withdrawConsent = req.query.withdrawConsent === 'true' || req.body?.withdrawConsent === true;
+  const [deletedStressSummaries, deletedStressBreaks] = await Promise.all([
+    StressSummary.removeByChild(req.guardianId, req.params.id),
+    BreakEvent.removeStressDerivedByChild(req.guardianId, req.params.id)
+  ]);
+
+  let consent = await ConsentRecord.findLatestByChild(req.guardianId, req.params.id);
+  if (withdrawConsent && (!consent || consent.derivedSyncAllowed || consent.cameraAllowed)) {
+    consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, {
+      audioLocalAllowed: consent?.audioLocalAllowed ?? true,
+      cameraAllowed: false,
+      derivedSyncAllowed: false
+    });
+  }
+
+  return res.json({
+    childId: req.params.id,
+    deletedStressSummaries,
+    deletedStressBreaks,
+    consent
+  });
+});
+
+router.get('/:id/goals', requireAuth, ownedChild, async (req, res) => {
   const goals = await ChildGoal.findByChild(req.guardianId, req.params.id);
   res.json({ goals });
 });
 
-router.put('/:id/goals', requireAuth, requireOwnedChild, async (req, res) => {
+router.put('/:id/goals', requireAuth, ownedChild, async (req, res) => {
   const goals = await ChildGoal.replaceForChild(req.guardianId, req.params.id, req.body?.goals);
   res.json({ goals });
 });
 
-router.get('/:id/baselines', requireAuth, requireOwnedChild, async (req, res) => {
+router.get('/:id/baselines', requireAuth, ownedChild, async (req, res) => {
   const data = await Baseline.findByChild(req.guardianId, req.params.id);
   res.json(data);
 });
 
-router.post('/:id/baselines', requireAuth, requireOwnedChild, async (req, res) => {
+router.post('/:id/baselines', requireAuth, ownedChild, async (req, res) => {
   const baseline = await Baseline.saveForChild(req.guardianId, req.params.id, req.body);
   res.status(201).json({ baseline });
 });

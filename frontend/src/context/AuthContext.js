@@ -3,6 +3,7 @@ import {
   deleteMe,
   getMe,
   login as loginRequest,
+  logout as logoutRequest,
   register as registerRequest,
   updateMe,
 } from '../api/auth';
@@ -44,7 +45,23 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const logout = useCallback(() => {
+  const refreshToken = useCallback((nextToken) => {
+    if (!nextToken) return;
+    tokenRef.current = nextToken;
+    setAuthToken(nextToken);
+    setGuardian((prev) => {
+      if (prev) {
+        saveAuthSession({ token: nextToken, guardian: prev }).catch(() => {});
+      }
+      return prev;
+    });
+  }, []);
+
+  const logout = useCallback(({ remote = true } = {}) => {
+    const activeToken = tokenRef.current;
+    if (remote && activeToken) {
+      logoutRequest().catch(() => {});
+    }
     tokenRef.current = null;
     setAuthToken(null);
     setGuardian(null);
@@ -54,7 +71,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(logout);
+    setUnauthorizedHandler(() => logout({ remote: false }));
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
@@ -108,7 +125,17 @@ export function AuthProvider({ children }) {
   }, [refreshProfiles]);
 
   const login = useCallback((data) => authenticate(loginRequest, data), [authenticate]);
-  const register = useCallback((data) => authenticate(registerRequest, data), [authenticate]);
+  const register = useCallback(async (data) => {
+    const response = await registerRequest(data);
+    if (response?.data?.verificationRequired) return response.data;
+    const { token, guardian: nextGuardian } = response.data;
+    tokenRef.current = token;
+    setAuthToken(token);
+    setGuardian(nextGuardian);
+    await saveAuthSession({ token, guardian: nextGuardian }).catch(() => {});
+    try { await refreshProfiles(); } catch { /* Account creation succeeded. */ }
+    return response.data;
+  }, [refreshProfiles]);
 
   const updateProfile = useCallback(async (updates) => {
     const response = await updateMe(updates);
@@ -124,7 +151,7 @@ export function AuthProvider({ children }) {
 
   const deleteAccount = useCallback(async (password) => {
     await deleteMe(password);
-    logout();
+    logout({ remote: false });
   }, [logout]);
 
   return (
@@ -135,6 +162,7 @@ export function AuthProvider({ children }) {
         initializing,
         setProfiles,
         refreshProfiles,
+        refreshToken,
         markPinConfigured,
         updateProfile,
         deleteAccount,

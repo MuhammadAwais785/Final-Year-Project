@@ -1,4 +1,4 @@
-const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
 
 const MAX_GOALS = 5; // BR-7
 const WORDS_MIN = 1;
@@ -98,7 +98,32 @@ async function replaceForChild(guardianId, childId, goals) {
     ...g
   }));
 
-  const { error: deleteError } = await getSupabase()
+  const supabase = getSupabase();
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase.rpc('replace_child_goals', {
+      p_guardian_id: guardianId,
+      p_child_id: childId,
+      p_goals: prepared
+    });
+
+    if (!error) {
+      return (data || []).map(toResponse);
+    }
+    if (!isMissingRpcError(error)) {
+      throwIfSupabaseError(error);
+    }
+  }
+
+  // Fallback for pre-v6 databases: snapshot existing rows to restore if insert fails.
+  const { data: previousRows, error: snapError } = await supabase
+    .from('child_goals')
+    .select('guardian_id, child_id, client_goal_id, type, target, skill')
+    .eq('guardian_id', guardianId)
+    .eq('child_id', childId);
+
+  throwIfSupabaseError(snapError);
+
+  const { error: deleteError } = await supabase
     .from('child_goals')
     .delete()
     .eq('guardian_id', guardianId)
@@ -108,12 +133,17 @@ async function replaceForChild(guardianId, childId, goals) {
 
   if (prepared.length === 0) return [];
 
-  const { data, error: insertError } = await getSupabase()
+  const { data, error: insertError } = await supabase
     .from('child_goals')
     .insert(prepared)
     .select('*');
 
-  throwIfSupabaseError(insertError);
+  if (insertError) {
+    if (Array.isArray(previousRows) && previousRows.length > 0) {
+      await supabase.from('child_goals').insert(previousRows);
+    }
+    throwIfSupabaseError(insertError);
+  }
   return (data || []).map(toResponse);
 }
 

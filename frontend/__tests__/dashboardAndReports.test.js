@@ -52,24 +52,49 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
     { id: 'g2', type: GOAL_TYPES.DAILY_MINUTES, target: 10 },
   ];
 
-  test('computes weekly sessions, minutes, stars, goals progress, and hint hotspots', () => {
+  test('computes weekly sessions, minutes, stars, goals progress, hint hotspots, levels, and stress overview', () => {
+    const passingSound = [1, 2, 3].map((i) => ({
+      clientId: `snd-${i}`,
+      childId: 'c1',
+      activity: 'sound_imitation',
+      level: 1,
+      startedAt: now - i * 60000,
+      endedAt: now - i * 60000 + 30000,
+      stars: 6,
+      practiced: 3,
+      correct: 3,
+      partial: false,
+    }));
+
     const stats = computeDashboardStats({
-      sessions,
+      childId: 'c1',
+      sessions: [...sessions, ...passingSound],
       attempts,
       goals,
+      stressSummaries: [{ clientId: 'st1', avgStress: 0.65, peakStress: 0.85, at: now }],
       rewards: { totalStars: 13, todayStars: 6 },
       now,
     });
 
     expect(stats.totalStars).toBe(13);
-    expect(stats.weeklySessionsCount).toBe(2);
-    expect(stats.weeklyMinutes).toBe(8);
-    expect(stats.todayMinutes).toBe(5);
-    expect(stats.weeklyCorrect).toBe(5);
-    expect(stats.goalProgress[0]).toMatchObject({ current: 5, target: 10, percent: 50 });
-    expect(stats.goalProgress[1]).toMatchObject({ current: 5, target: 10, percent: 50 });
+    expect(stats.weeklySessionsCount).toBe(5);
+    expect(stats.weeklyMinutes).toBe(10);
+    expect(stats.todayMinutes).toBe(7);
+    expect(stats.weeklyCorrect).toBe(14);
+    expect(stats.goalProgress[0]).toMatchObject({ current: 14, target: 10, percent: 100 });
+    expect(stats.goalProgress[1]).toMatchObject({ current: 7, target: 10, percent: 70 });
     expect(stats.recentSessions[0].clientId).toBe('s1');
     expect(summarizeHintHotspots(attempts)[0]).toEqual({ promptId: 'blue', hints: 2, attempts: 2 });
+    expect(stats.activityLevels.find((a) => a.activity === 'sound_imitation')).toEqual({
+      activity: 'sound_imitation',
+      level: 2,
+      unlocked: [1, 2],
+    });
+    expect(stats.stressOverview).toEqual({
+      weeklyCount: 1,
+      latestAvgStress: 65,
+      latestPeakStress: 85,
+    });
   });
 
   test('builds and formats weekly report in English and Urdu', () => {

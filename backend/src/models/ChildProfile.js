@@ -1,15 +1,12 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { validateAvatarInput } = require('../services/avatarValidator');
+const { badRequest } = require('../utils/httpError');
+const Attempt = require('./Attempt');
 
 const MIN_AGE = 3;
 const MAX_AGE = 7;
 const MAX_NAME_LENGTH = 30;
 const LANGUAGES = new Set(['en', 'ur']);
-
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
-}
 
 /**
  * Validates and normalizes child profile fields against BR-1 (age 3-7) and UI-8 (en/ur).
@@ -56,6 +53,10 @@ function toResponse(row) {
     name: row.name,
     age: row.age,
     language: row.language,
+    avatar: {
+      name: row.avatar_name ?? null,
+      background: row.avatar_background || 'none'
+    },
     createdAt: row.created_at,
     updatedAt: row.updated_at
   };
@@ -88,7 +89,12 @@ async function create({ guardianId, name, age, language }) {
   const fields = validateProfileFields({ name, age, language });
   const { data, error } = await getSupabase()
     .from('child_profiles')
-    .insert({ guardian_id: guardianId, ...fields })
+    .insert({
+      guardian_id: guardianId,
+      avatar_name: null,
+      avatar_background: 'none',
+      ...fields
+    })
     .select('*')
     .single();
 
@@ -114,7 +120,40 @@ async function updateForGuardian(id, guardianId, updates) {
   return data ? toResponse(data) : null;
 }
 
+/**
+ * Updates cosmetic Doctor avatar settings for one child (UC-6, BR-9).
+ */
+async function updateAvatarForGuardian(id, guardianId, avatarInput) {
+  const avatar = validateAvatarInput(avatarInput);
+  const { data, error } = await getSupabase()
+    .from('child_profiles')
+    .update({
+      avatar_name: avatar.name,
+      avatar_background: avatar.background,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', id)
+    .eq('guardian_id', guardianId)
+    .select('*')
+    .maybeSingle();
+
+  throwIfSupabaseError(error);
+  return data ? toResponse(data) : null;
+}
+
+/**
+ * Permanently removes a child profile and cleans up attempts belonging to its sessions.
+ */
 async function removeForGuardian(id, guardianId) {
+  const { data: childSessions, error: sessionsErr } = await getSupabase()
+    .from('sessions')
+    .select('client_id')
+    .eq('guardian_id', guardianId)
+    .eq('child_id', id);
+
+  throwIfSupabaseError(sessionsErr);
+  const sessionClientIds = (childSessions || []).map((s) => s.client_id).filter(Boolean);
+
   const { data, error } = await getSupabase()
     .from('child_profiles')
     .delete()
@@ -124,7 +163,10 @@ async function removeForGuardian(id, guardianId) {
     .maybeSingle();
 
   throwIfSupabaseError(error);
-  return data ? { id: data.id, deleted: true } : null;
+  if (!data) return null;
+
+  await Attempt.removeBySessionClientIds(guardianId, sessionClientIds);
+  return { id: data.id, deleted: true };
 }
 
 module.exports = {
@@ -134,6 +176,7 @@ module.exports = {
   findByIdForGuardian,
   create,
   updateForGuardian,
+  updateAvatarForGuardian,
   removeForGuardian,
   toResponse
 };

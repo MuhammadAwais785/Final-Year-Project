@@ -1,10 +1,13 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { badRequest } = require('../utils/httpError');
+const { applyLimitAndOffset, chunkArray, fetchAllPaged } = require('../utils/pagination');
 
 const ALLOWED_ACTIVITIES = new Set(['object_naming', 'colour_matching', 'sound_imitation']);
 const ALLOWED_SESSION_KEYS = new Set([
   'clientId',
   'childId',
   'activity',
+  'level',
   'startedAt',
   'endedAt',
   'stars',
@@ -12,12 +15,6 @@ const ALLOWED_SESSION_KEYS = new Set([
   'correct',
   'partial'
 ]);
-
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
-}
 
 function toIsoTimestamp(value, fieldName) {
   const date = typeof value === 'number' ? new Date(value) : new Date(String(value || ''));
@@ -60,15 +57,36 @@ function validateSessionRecord(record) {
     throw badRequest('Session partial must be a boolean');
   }
 
+  let level = 1;
+  if (record.level !== undefined) {
+    if (!Number.isInteger(record.level) || record.level < 1 || record.level > 3) {
+      throw badRequest('Session level must be 1, 2, or 3');
+    }
+    level = record.level;
+  }
+
+  const startedAt = toIsoTimestamp(record.startedAt, 'startedAt');
+  const endedAt = toIsoTimestamp(record.endedAt, 'endedAt');
+  if (Date.parse(endedAt) < Date.parse(startedAt)) {
+    throw badRequest('Session endedAt cannot be before startedAt');
+  }
+
+  const practiced = toNonNegativeInt(record.practiced, 'practiced');
+  const correct = toNonNegativeInt(record.correct, 'correct');
+  if (correct > practiced) {
+    throw badRequest('Session correct cannot exceed practiced');
+  }
+
   return {
     client_id: clientId,
     child_id: childId,
     activity: record.activity,
-    started_at: toIsoTimestamp(record.startedAt, 'startedAt'),
-    ended_at: toIsoTimestamp(record.endedAt, 'endedAt'),
+    level,
+    started_at: startedAt,
+    ended_at: endedAt,
     stars: toNonNegativeInt(record.stars, 'stars'),
-    practiced: toNonNegativeInt(record.practiced, 'practiced'),
-    correct: toNonNegativeInt(record.correct, 'correct'),
+    practiced,
+    correct,
     partial: record.partial
   };
 }
@@ -84,6 +102,7 @@ function toResponse(row) {
     clientId: row.client_id,
     childId: row.child_id,
     activity: row.activity,
+    level: row.level ?? 1,
     startedAt: Date.parse(row.started_at),
     endedAt: Date.parse(row.ended_at),
     stars: row.stars,
@@ -133,7 +152,7 @@ async function upsertMissing(guardianId, preparedRows) {
 /**
  * Fetches recent learning sessions for a guardian (optionally filtered to one child).
  */
-async function findRecentByGuardian(guardianId, { childId, limit = 100 } = {}) {
+async function findRecentByGuardian(guardianId, { childId, activity, limit = 100, offset = 0 } = {}) {
   let query = getSupabase()
     .from('sessions')
     .select('*')
@@ -142,25 +161,45 @@ async function findRecentByGuardian(guardianId, { childId, limit = 100 } = {}) {
   if (childId) {
     query = query.eq('child_id', childId);
   }
+  if (activity) {
+    query = query.eq('activity', activity);
+  }
 
-  const { data, error } = await query
-    .order('ended_at', { ascending: false })
-    .limit(limit);
+  query = query.order('ended_at', { ascending: false });
+  const { data, error } = await applyLimitAndOffset(query, limit, offset);
 
   throwIfSupabaseError(error);
   return (data || []).map(toResponse);
 }
 
+/**
+ * Fetches all stored sessions for a guardian/child across pages without silent 1000-row truncation.
+ */
+async function findAllByGuardian(guardianId, { childId, activity, pageSize = 500, maxRows = 10000 } = {}) {
+  return fetchAllPaged(
+    (offset, limit) => findRecentByGuardian(guardianId, { childId, activity, limit, offset }),
+    { pageSize, maxRows }
+  );
+}
+
 async function findExistingClientIds(guardianId, clientIds) {
   if (!clientIds || clientIds.length === 0) return new Set();
-  const { data, error } = await getSupabase()
-    .from('sessions')
-    .select('client_id')
-    .eq('guardian_id', guardianId)
-    .in('client_id', clientIds);
+  const uniqueIds = Array.from(new Set(clientIds));
+  const found = new Set();
 
-  throwIfSupabaseError(error);
-  return new Set((data || []).map((row) => row.client_id));
+  for (const chunk of chunkArray(uniqueIds)) {
+    const { data, error } = await getSupabase()
+      .from('sessions')
+      .select('client_id')
+      .eq('guardian_id', guardianId)
+      .in('client_id', chunk);
+
+    throwIfSupabaseError(error);
+    for (const row of data || []) {
+      found.add(row.client_id);
+    }
+  }
+  return found;
 }
 
 module.exports = {
@@ -170,6 +209,7 @@ module.exports = {
   prepareSessions,
   upsertMissing,
   findRecentByGuardian,
+  findAllByGuardian,
   findExistingClientIds,
   toResponse
 };

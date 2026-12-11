@@ -3,7 +3,8 @@ import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { saveAccountPin, verifyAccountPin } from '../../api/auth';
-import { initialLockState, registerSuccess } from './pinLock';
+import { PIN } from '../../utils/constants';
+import { initialLockState } from './pinLock';
 
 /**
  * Parent PIN storage for PinScreen (BR-34: the PIN is stored only in hashed form).
@@ -12,12 +13,11 @@ import { initialLockState, registerSuccess } from './pinLock';
  */
 const PIN_KEY = '@silent_screen/parent_pin';
 const LOCK_KEY = '@silent_screen/pin_lock';
-export const ITERATIONS = 10000; // slows down guessing all 10,000 four-digit PINs
 
 // The salt only has to be unique, not secret, so a time + random value is enough.
 const makeSalt = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-export const hashPin = (pin, salt) => bytesToHex(pbkdf2(sha256, pin, salt, { c: ITERATIONS, dkLen: 32 }));
+export const hashPin = (pin, salt, c = PIN.HASH_ITERATIONS) => bytesToHex(pbkdf2(sha256, pin, salt, { c, dkLen: 32 }));
 
 async function readJson(key) {
   const raw = await AsyncStorage.getItem(key);
@@ -30,12 +30,16 @@ export async function hasPin() {
 
 export async function savePin(pin) {
   const salt = makeSalt();
-  await AsyncStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: hashPin(pin, salt) }));
+  await AsyncStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: hashPin(pin, salt), c: PIN.HASH_ITERATIONS }));
 }
 
 export async function checkPin(pin) {
   const stored = await readJson(PIN_KEY);
-  return stored !== null && hashPin(pin, stored.salt) === stored.hash;
+  if (stored === null) return false;
+  const c = stored.c ?? PIN.LEGACY_ITERATIONS; // records saved before the count was stored used 10000
+  if (hashPin(pin, stored.salt, c) !== stored.hash) return false;
+  if (c !== PIN.HASH_ITERATIONS) await savePin(pin).catch(() => {}); // upgrade once; a failed upgrade must never block the right PIN
+  return true;
 }
 
 export async function loadLockState() {
@@ -91,7 +95,16 @@ export function createAccountPinStore({
         }
         return false;
       } catch (error) {
-        if (error?.response?.status === 401) return false;
+        const status = error?.response?.status;
+        if (status === 401) return false;
+        if (status === 429) {
+          const untilRaw = error?.response?.data?.lockedUntil;
+          const lockedUntil = untilRaw ? Date.parse(untilRaw) : Date.now() + PIN.LOCK_MS;
+          if (Number.isFinite(lockedUntil)) {
+            await saveLockState({ failedAttempts: 0, lockedUntil }).catch(() => {});
+          }
+          return false;
+        }
         throw error;
       }
     },
@@ -102,7 +115,7 @@ export function createAccountPinStore({
     async resetWithPassword({ password, newPin }) {
       await saveRemotePin({ pin: newPin, password });
       await savePin(newPin);
-      await saveLockState(registerSuccess());
+      await saveLockState({ ...initialLockState });
       onPinSynced?.();
     },
   };

@@ -93,8 +93,17 @@ PORT=5000
 SUPABASE_URL=https://your-project-id.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 JWT_SECRET=use-a-long-random-secret
+BREVO_API_KEY=your-brevo-api-key
+BREVO_SENDER_EMAIL=your-verified-brevo-sender@your-domain.com
+BREVO_SENDER_NAME=Silent Screen
 CLIENT_ORIGIN=*
 ```
+
+The backend uses Brevo to send 6-digit registration verification and password-reset
+codes. New accounts cannot sign in until verified. Email registration also checks
+that the domain has MX records and rejects a small list of known disposable domains.
+Password lockout and OTP attempt counters are held in backend memory, so they reset
+when the backend process restarts.
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`
@@ -171,31 +180,49 @@ network.
 
 ## API Overview
 
-The backend currently provides:
+The backend provides:
 
-- `GET /api/health` - Check whether the API is running
+- `GET /api/health` - Process liveness check
+- `GET /api/health/ready` - Database readiness check (verifies Supabase connectivity)
 - `POST /api/auth/register` - Create a guardian account
 - `POST /api/auth/login` - Log in a guardian
+- `POST /api/auth/logout` - Revoke active guardian tokens server-side
+- `POST /api/auth/refresh` - Issue a fresh JWT bound to the current token version
+- `POST /api/auth/forgot-password` - Request a single-use password reset code
+- `POST /api/auth/reset-password` - Reset password with a valid code
 - `GET /api/auth/me` - Get the currently authenticated guardian profile
 - `PATCH /api/auth/me` - Update guardian name or preferred language (`en` / `ur`)
 - `POST /api/auth/change-password` - Change guardian password
 - `DELETE /api/auth/me` - Delete guardian account and cascade child data
 - `PUT /api/auth/pin` - Set or reset the 4-digit parent PIN
-- `POST /api/auth/pin/verify` - Verify the 4-digit parent PIN
+- `POST /api/auth/pin/verify` - Verify the 4-digit parent PIN (5-attempt / 5-minute lockout)
 - `GET /api/profiles` - Get the logged-in guardian's child profiles
 - `POST /api/profiles` - Create a child profile (ages 3–7)
 - `PUT/PATCH /api/profiles/:id` - Update a child profile
 - `DELETE /api/profiles/:id` - Delete a child profile
+- `GET/PUT /api/profiles/:id/avatar` - Read or update a child profile avatar
 - `GET/POST /api/profiles/:id/consent` - Read or save versioned consent records
-- `GET/PUT /api/profiles/:id/goals` - Read or replace child learning goals (BR-7)
+- `DELETE /api/profiles/:id/consent/derived-data` - Purge stress summaries & stress breaks upon consent withdrawal
+- `GET/PUT /api/profiles/:id/goals` - Read or replace child learning goals atomically (BR-7)
 - `GET/POST /api/profiles/:id/baselines` - Read or save baseline assessments (BR-6)
 - `GET /api/games/activities` - List available speech games and metadata
 - `GET /api/games/content` - Fetch bilingual EN/UR game prompts and clues
+- `GET /api/games/baseline-checklist` - Fetch canonical bilingual M-01 baseline screening checklist
+- `GET /api/games/levels/:childId` - Get server-derived adaptive level badges per game
 - `GET /api/games/progress/:childId` - Get child stars, daily milestone, and per-activity stats
-- `GET /api/games/sessions/:childId` - Get child game session history
+- `GET /api/games/sessions/:childId` - Get child game session history (supports `?activity=`, `?limit=`, `?offset=`)
 - `POST /api/games/sessions` - Submit a single game round and attempts (BR-20 allowlist)
-- `POST /api/sync` - Upload offline `{ sessions, attempts }` records (strict BR-20 allowlist)
-- `GET /api/reports` - Get learning session and attempt records (supports `?childId=`)
+- `GET /api/interventions/stress/:childId` - Read derived stress summaries for a child
+- `POST /api/interventions/stress` - Record consent-gated derived stress summary
+- `GET /api/interventions/breaks/:childId` - Read break events for a child
+- `POST /api/interventions/breaks` - Record a calming or manual break event
+- `POST /api/interventions/breaks/:id/acknowledge` - Mark a break alert acknowledged by a guardian
+- `POST /api/sync` - Upload offline `{ sessions, attempts, stressSummaries, breakEvents }` records (bounded batches, strict BR-20 allowlist)
+- `GET /api/sync/status` - Read server sync timestamps and record counts (supports `?childId=`)
+- `GET /api/reports` - Get learning session, attempt, stress, and break records (supports `?childId=`)
+- `GET /api/reports/dashboard/:childId` - Get M-09 Parent Dashboard computed analytics
+- `GET /api/reports/summary/:childId` - Get period summary report (`7d` / `14d` / `30d` / `custom`) with bilingual Share text
+- `GET /api/reports/export/:childId` - Export progress report in `pdf`, `html` (EN/UR RTL printable), `text`, or `json` format
 
 Protected endpoints require this header:
 
@@ -232,6 +259,9 @@ npm start --prefix frontend
 # Build and run Android
 npm run android --prefix frontend
 
+# Verify Supabase schema tables and v6 RPC functions
+npm run check:db --prefix backend
+
 # Run backend tests
 npm test --prefix backend
 
@@ -245,8 +275,9 @@ npm test --prefix frontend
 ## Troubleshooting
 
 - **Supabase connection or permission error:** Check `SUPABASE_URL` and
-  `SUPABASE_SERVICE_ROLE_KEY` in `backend\.env`, and verify you ran
-  `backend/supabase/schema.sql` in the Supabase SQL Editor.
+  `SUPABASE_SERVICE_ROLE_KEY` in `backend\.env`, verify you ran
+  `backend/supabase/schema.sql` (and `migration_v6_production_hardening.sql` on
+  older databases) in the Supabase SQL Editor, and run `npm run check:db --prefix backend`.
 - **Emulator cannot reach the API:** Use `10.0.2.2`, not `localhost`.
 - **Phone cannot reach the API:** Use the computer's local IPv4 address and
   keep both devices on the same Wi-Fi network.

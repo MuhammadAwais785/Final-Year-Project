@@ -6,9 +6,11 @@ import HoldToExitButton, { HOLD_MS } from '../src/components/HoldToExitButton';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import LevelBadges from '../src/modules/m03_games/LevelBadges';
 import ChildHomeScreen, { GAMES } from '../src/modules/m03_games/ChildHomeScreen';
 
 const flat = (node) => StyleSheet.flatten(node.props.style);
+const tileLabel = (root, id) => root.findAll((n) => n.props.testID === id && n.props.accessibilityLabel)[0].props.accessibilityLabel;
 
 function SetChild({ child }) {
   const { setChild } = useChildProfile();
@@ -26,11 +28,17 @@ async function render(child, props = {}) {
       </ChildProfileProvider>,
     );
   });
+  mounted = tree;
   return tree.root;
 }
 
+let mounted;
 beforeEach(() => jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false));
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  ReactTestRenderer.act(() => mounted?.unmount());
+  mounted = null;
+  jest.restoreAllMocks();
+});
 
 describe('ChildHomeScreen (UI-06)', () => {
   test('greets the child by name, shows stars and the three games in English', async () => {
@@ -63,11 +71,42 @@ describe('ChildHomeScreen (UI-06)', () => {
     expect(onSelectGame.mock.calls).toEqual([['object_naming'], ['colour_matching'], ['sound_imitation']]);
   });
 
+  test('shows level pills only for games that have a level (FR-9)', async () => {
+    const levels = { colour_matching: { level: 2, unlocked: [1, 2] } };
+    const root = await render({ name: 'Ali', language: 'en' }, { levels });
+    const badges = root.findAllByType(LevelBadges);
+    expect(badges).toHaveLength(1);
+    expect(badges[0].props).toMatchObject({ level: 2, unlocked: [1, 2], language: 'en', tone: 'peach' });
+    expect(tileLabel(root, 'game-colour_matching')).toBe('Colours, Level 2');
+    expect(tileLabel(root, 'game-object_naming')).toBe('What is this?');
+  });
+
+  test('level pills follow the child\'s Urdu language (BR-3)', async () => {
+    const levels = { colour_matching: { level: 2, unlocked: [1, 2] } };
+    const root = await render({ name: 'Ali', language: 'ur' }, { levels });
+    const badges = root.findAllByType(LevelBadges);
+    expect(badges).toHaveLength(1);
+    expect(badges[0].props.language).toBe('ur');
+    expect(tileLabel(root, 'game-colour_matching')).toBe('رنگ، لیول 2');
+  });
+
+  test('a level entry without a valid level adds neither pills nor a tile label', async () => {
+    const levels = { object_naming: { level: 9, unlocked: [1] } };
+    const root = await render({ name: 'Ali', language: 'en' }, { levels });
+    expect(root.findAllByType(LevelBadges)).toHaveLength(0);
+    expect(tileLabel(root, 'game-object_naming')).toBe('What is this?');
+  });
+
+  test('shows no level pills without levels', async () => {
+    const root = await render({ name: 'Ali', language: 'en' });
+    expect(root.findAllByType(LevelBadges)).toHaveLength(0);
+  });
+
   test('has no bottom navigation: the hold button is the only way out', async () => {
     const root = await render({ name: 'Ali', language: 'en' });
     const buttons = root.findAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string');
     const labels = buttons.map((b) => b.props.accessibilityLabel);
-    expect(labels.sort()).toEqual(['Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'What is this?']);
+    expect(labels.sort()).toEqual(['Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'What is this?']);
   });
 });
 

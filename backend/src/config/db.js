@@ -41,6 +41,18 @@ function throwIfSupabaseError(error) {
 }
 
 /**
+ * Returns true when a Postgres/PostgREST error indicates an un-migrated RPC function.
+ */
+function isMissingRpcError(error) {
+  if (!error) return false;
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    (typeof error.message === 'string' && /could not find the function/i.test(error.message))
+  );
+}
+
+/**
  * Verifies Supabase connectivity and confirms the core schema is accessible.
  */
 async function connectDatabase() {
@@ -50,4 +62,4 @@ async function connectDatabase() {
   console.log('Supabase connected');
 }
 
-module.exports = { connectDatabase, getSupabase, throwIfSupabaseError };
+module.exports = { connectDatabase, getSupabase, throwIfSupabaseError, isMissingRpcError };

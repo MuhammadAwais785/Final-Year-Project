@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ACTIVITIES, SESSIONS } from '../../utils/constants';
+import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
 import { summarize } from './round';
 
@@ -12,9 +12,21 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // stars = earned in the round; only finished rounds are credited to the child's total (rewardStore).
-const toSession = (childId, { activity, startedAt, endedAt, partial, round }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, partial, round }) => {
   const { stars, practiced, correct } = summarize(round);
-  return { clientId: createClientId(), childId, activity, startedAt, endedAt, stars, practiced, correct, partial: !!partial, synced: false };
+  return {
+    clientId: createClientId(),
+    childId,
+    activity,
+    ...(LEVELS.includes(level) ? { level } : {}),
+    startedAt,
+    endedAt,
+    stars,
+    practiced,
+    correct,
+    partial: !!partial,
+    synced: false,
+  };
 };
 const toAttempt = (sessionClientId, a) => ({
   sessionClientId, promptId: a.promptId, status: a.status, score: a.score, hintLevel: a.hintLevel, at: a.at,
@@ -98,5 +110,45 @@ export function markSynced(childId, clientIds) {
   return enqueue(childId, async () => {
     const stored = await read(childId);
     await write(childId, { ...stored, sessions: stored.sessions.map((s) => (ids.has(s.clientId) ? { ...s, synced: true } : s)) });
+  });
+}
+
+/**
+ * Merges synced sessions restored from the backend onto this phone (BR-20 metadata only).
+ * Keeps all existing local unsynced/synced sessions untouched and restores oldest-first order for M-06 levels.
+ */
+export function mergeSyncedSessions(childId, remoteSessions = []) {
+  if (!childId || !Array.isArray(remoteSessions) || remoteSessions.length === 0) return Promise.resolve(0);
+  const allowedActivities = new Set(Object.values(ACTIVITIES));
+  return enqueue(childId, async () => {
+    const stored = await read(childId);
+    const existingIds = new Set(stored.sessions.map((s) => s.clientId));
+    const additions = remoteSessions
+      .filter((s) => s && s.clientId && !existingIds.has(s.clientId) && allowedActivities.has(s.activity))
+      .map((s) => ({
+        clientId: s.clientId,
+        childId,
+        activity: s.activity,
+        ...(LEVELS.includes(s.level) ? { level: s.level } : {}),
+        startedAt: Number(s.startedAt) || 0,
+        endedAt: Number(s.endedAt) || 0,
+        stars: Number(s.stars) || 0,
+        practiced: Number(s.practiced) || 0,
+        correct: Number(s.correct) || 0,
+        partial: Boolean(s.partial),
+        synced: true,
+      }));
+    if (additions.length === 0) return 0;
+
+    const combined = [...additions, ...stored.sessions].sort(
+      (a, b) => (a.endedAt || a.startedAt || 0) - (b.endedAt || b.startedAt || 0),
+    );
+    const sessions = trim(combined);
+    const kept = new Set(sessions.map((s) => s.clientId));
+    await write(childId, {
+      sessions,
+      attempts: stored.attempts.filter((a) => kept.has(a.sessionClientId)),
+    });
+    return additions.length;
   });
 }

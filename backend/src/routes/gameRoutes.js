@@ -1,26 +1,35 @@
 const router = require('express').Router();
-const { CONTENT_VERSION, getGameContent, listActivities } = require('../data/gameCatalog');
+const {
+  CONTENT_VERSION,
+  getBaselineChecklist,
+  getGameContent,
+  listActivities
+} = require('../data/gameCatalog');
 const Attempt = require('../models/Attempt');
 const ChildProfile = require('../models/ChildProfile');
 const GameProgress = require('../models/GameProgress');
 const Session = require('../models/Session');
 const { requireAuth } = require('../middleware/auth');
+const { requireOwnedChild } = require('../middleware/ownedChild');
+const { badRequest } = require('../utils/httpError');
 
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
-}
+const ownedChild = requireOwnedChild('childId');
 
-async function requireOwnedChild(req, res, next) {
-  const child = await ChildProfile.findByIdForGuardian(req.params.childId, req.guardianId);
-  if (!child) return res.status(404).json({ message: 'Child profile not found' });
-  req.childProfile = child;
-  return next();
+function parseTzOffset(raw) {
+  if (raw === undefined) return 0;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < -840 || parsed > 840) {
+    throw badRequest('tzOffsetMinutes must be an integer between -840 and 840');
+  }
+  return parsed;
 }
 
 router.get('/activities', requireAuth, (req, res) => {
   res.json({ version: CONTENT_VERSION, activities: listActivities() });
+});
+
+router.get('/baseline-checklist', requireAuth, (req, res) => {
+  res.json(getBaselineChecklist());
 });
 
 router.get('/content', requireAuth, (req, res) => {
@@ -29,12 +38,20 @@ router.get('/content', requireAuth, (req, res) => {
   res.json(getGameContent({ activity, level }));
 });
 
-router.get('/progress/:childId', requireAuth, requireOwnedChild, async (req, res) => {
-  const progress = await GameProgress.getProgressForChild(req.guardianId, req.params.childId);
+router.get('/levels/:childId', requireAuth, ownedChild, async (req, res) => {
+  const result = await GameProgress.getLevelsForChild(req.guardianId, req.params.childId);
+  res.json(result);
+});
+
+router.get('/progress/:childId', requireAuth, ownedChild, async (req, res) => {
+  const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
+  const progress = await GameProgress.getProgressForChild(req.guardianId, req.params.childId, Date.now(), {
+    tzOffsetMinutes
+  });
   res.json(progress);
 });
 
-router.get('/sessions/:childId', requireAuth, requireOwnedChild, async (req, res) => {
+router.get('/sessions/:childId', requireAuth, ownedChild, async (req, res) => {
   const activity = req.query.activity ? String(req.query.activity) : undefined;
   if (activity && !Session.ALLOWED_ACTIVITIES.has(activity)) {
     throw badRequest('Unknown game activity');
@@ -49,15 +66,31 @@ router.get('/sessions/:childId', requireAuth, requireOwnedChild, async (req, res
     limit = parsed;
   }
 
-  const allSessions = await Session.findRecentByGuardian(req.guardianId, {
-    childId: req.params.childId,
-    limit: activity ? 200 : limit
-  });
-  const sessions = activity
-    ? allSessions.filter((s) => s.activity === activity).slice(0, limit)
-    : allSessions;
+  let offset = 0;
+  if (req.query.offset !== undefined) {
+    const parsedOffset = Number(req.query.offset);
+    if (!Number.isInteger(parsedOffset) || parsedOffset < 0) {
+      throw badRequest('offset must be a non-negative integer');
+    }
+    offset = parsedOffset;
+  }
 
-  res.json({ sessions });
+  const sessions = await Session.findRecentByGuardian(req.guardianId, {
+    childId: req.params.childId,
+    activity,
+    limit,
+    offset
+  });
+
+  res.json({
+    sessions,
+    pagination: {
+      activity: activity || null,
+      limit,
+      offset,
+      hasMore: sessions.length === limit
+    }
+  });
 });
 
 /**

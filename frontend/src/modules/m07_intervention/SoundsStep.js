@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import SpeechBubble from '../../components/SpeechBubble';
 import { colors, spacing, textStyle } from '../../theme';
-import DoctorAvatar from '../m02_avatar/DoctorAvatar';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
+import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { BREAK_TEXT, SOUNDS } from './calmingBreakText';
 import SoundTile from './SoundTile';
 
@@ -12,8 +13,9 @@ import SoundTile from './SoundTile';
  * UI only for now: selecting just highlights the tile. Playback comes later,
  * and nothing is ever recorded (BR-20).
  */
-export default function SoundsStep({ language, onDone }) {
+export default function SoundsStep({ language, onDone, voice }) {
   const text = BREAK_TEXT[language];
+  const { speaking, replay } = useDoctorLine(text.soundsDoctor, language, { voice, soft: true });
   const [selected, setSelected] = useState(null);
   return <View style={styles.wrap}>
     <Text accessibilityRole="header" style={[textStyle('headlineMd', language), styles.title]}>{text.soundsTitle}</Text>
@@ -23,8 +25,8 @@ export default function SoundsStep({ language, onDone }) {
         selected={selected === s.id} onPress={() => setSelected(s.id)} />)}
     </View>
     <View style={styles.doctorRow}>
-      <DoctorAvatar size={110} language={language} />
-      <View style={styles.bubble}><SpeechBubble text={text.soundsDoctor} language={language} tail="side" variant="label" /></View>
+      <ChildDoctor size={110} speaking={speaking} language={language} />
+      <View style={styles.bubble}><SpeechBubble text={text.soundsDoctor} language={language} tail="side" variant="label" onReplay={replay} /></View>
     </View>
     <ActionButton testID="sounds-continue" title={selected ? text.next : text.skip} variant="calm"
       language={language} onPress={onDone} />

@@ -71,6 +71,15 @@ describe('answers (UC-11)', () => {
     expect(root().findByType(HoldToExitButton)).toBeTruthy();
   });
 
+  test('word games keep the normal pass score: no level is sent, even at level 3 (BR-16)', async () => {
+    const recognizer = createMockRecognizer({ script: [] });
+    const spy = jest.spyOn(recognizer, 'recognize');
+    await render([], { recognizer, level: 3 });
+    await wait();
+    expect(spy).toHaveBeenCalled();
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('level');
+  });
+
   test('a right answer shows praise and stars, then Next word moves on', async () => {
     await render(['recognized']);
     const first = shownWord();
