@@ -1,4 +1,4 @@
-import { base64ToBytes, computeAudioStats, concatChunks, createEndOfSpeech } from '../src/modules/m04_speech_ai/audioPcm';
+import { base64ToBytes, computeAudioStats, concatChunks, createEndOfSpeech, trimToVoiced } from '../src/modules/m04_speech_ai/audioPcm';
 import { SPEECH_AUDIO } from '../src/utils/constants';
 import { cleanTranscript, isNoiseOnly } from '../src/modules/m04_speech_ai/transcript';
 
@@ -89,5 +89,26 @@ describe('createEndOfSpeech', () => {
     const bytes = concatChunks([tone(1000, 0.2), tone(800, 0)]);
     expect(ended(bytes, 4096)).toBe(ended(bytes));
     expect(ended(bytes, 4096)).toBe(true);
+  });
+});
+
+describe('trimToVoiced', () => {
+  const clip = (...parts) => concatChunks(parts);
+  test('keeps the voiced span plus 250 ms each side', () => {
+    const out = trimToVoiced(clip(tone(2000, 0), tone(1000, 0.1), tone(2000, 0)));
+    expect(out.length / 32).toBeCloseTo(1500, -1);
+  });
+  test('never shorter than 1 s: a short word is padded from the surrounding audio', () => {
+    const out = trimToVoiced(clip(tone(2000, 0), tone(200, 0.1), tone(2000, 0)));
+    expect(out.length / 32).toBe(1000);
+  });
+  test('short clip stays whole; silence is returned as is', () => {
+    expect(trimToVoiced(tone(600, 0.1)).length).toBe(tone(600, 0.1).length);
+    expect(trimToVoiced(tone(1500, 0)).length).toBe(tone(1500, 0).length);
+  });
+  test('returns a copy with its own buffer', () => {
+    const out = trimToVoiced(clip(tone(1000, 0), tone(500, 0.1), tone(1000, 0)));
+    expect(out.byteOffset).toBe(0);
+    expect(out.buffer.byteLength).toBe(out.length);
   });
 });

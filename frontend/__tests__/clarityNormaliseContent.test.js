@@ -1,4 +1,4 @@
-import { scoreClarity, scoreImitation } from '../src/modules/m04_speech_ai/ClarityScorer';
+import { phoneticKey, scoreClarity, scoreImitation } from '../src/modules/m04_speech_ai/ClarityScorer';
 import { OBJECT_NAMING } from '../src/modules/m03_games/objectNamingContent';
 import { COLOUR_MATCHING } from '../src/modules/m03_games/colourContent';
 import { SOUND_IMITATION } from '../src/modules/m03_games/soundContent';
@@ -7,6 +7,9 @@ import { SOUND_IMITATION } from '../src/modules/m03_games/soundContent';
 const games = [OBJECT_NAMING, COLOUR_MATCHING, SOUND_IMITATION];
 const answers = (game) => game.items.flatMap((item) =>
   ['en', 'ur'].flatMap((lang) => item[lang].accepted.map((word) => ({ id: item.id, word, level: item.level }))));
+
+// Key of a content word as the scorer sees it: a word equal to itself must also match by key.
+const scoreClarityKey = (word) => word.replace(/[\u064B-\u065F\u0670]/g, '').replace(/\u06C1$/, '\u0627');
 
 describe('normalisation keeps content words intact', () => {
   test.each(games.flatMap(answers).map((a) => [a.id, a.word, a.level]))('%s: %s matches itself', (id, word, level) => {
@@ -21,6 +24,17 @@ describe('normalisation keeps content words intact', () => {
         // Single-word answers only: "ba ba" containing "ba" is the multi-word rule, not folding.
         const single = !/\s/.test(a.word) && !/\s/.test(b.word);
         if (single && a.id !== b.id && scoreClarity(a.word, b.word).score === 100) throw new Error(`${a.word} (${a.id}) = ${b.word} (${b.id})`);
+      }
+    }
+  });
+
+  test.each(games.map((g) => [g.version, g]))('no two different items share a phonetic key (%s)', (_v, game) => {
+    const seen = {};
+    for (const item of game.items) {
+      for (const word of item.ur.accepted) {
+        const key = phoneticKey(scoreClarityKey(word));
+        if (seen[key] && seen[key] !== item.id) throw new Error(`${word} (${item.id}) collides with ${seen[key]}`);
+        seen[key] = item.id;
       }
     }
   });

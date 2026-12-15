@@ -25,9 +25,11 @@ const {
   createWhisperRecognizer,
   createLazyWhisperContext,
   evaluateTranscript,
+  audioCtxFor,
   scoreVoiceEnergy,
   WHISPER_MODELS,
 } = require('../src/modules/m04_speech_ai/whisperEngine');
+const { SPEECH_AUDIO } = require('../src/utils/constants');
 const { runWhisperSmokeCheck } = require('../src/modules/m04_speech_ai/whisperSmokeTest');
 
 describe('evaluateTranscript', () => {
@@ -107,7 +109,10 @@ describe('createWhisperRecognizer', () => {
     expect(context.transcribeData).toHaveBeenCalledTimes(1);
     const [data, opts] = context.transcribeData.mock.calls[0];
     expect(data).toBeInstanceOf(ArrayBuffer);
-    expect(opts).toEqual(expect.objectContaining({ language: 'ur', prompt: 'بلی, بلّی', maxThreads: 4 }));
+    expect(opts).toEqual(expect.objectContaining({ language: 'ur', prompt: 'بلی, بلّی', maxThreads: 4, temperatureInc: 0 }));
+    expect(opts.audioCtx).toBeGreaterThanOrEqual(SPEECH_AUDIO.MIN_AUDIO_CTX);
+    expect([audioCtxFor(2), audioCtxFor(10), audioCtxFor(60)]).toEqual([256, 564, 1500]);
+    expect(opts.audioCtx).toBeLessThanOrEqual(1500);
     expect(res).toEqual(expect.objectContaining({ status: 'recognized', heard: 'بلی', score: 100 }));
   });
 

@@ -23,6 +23,23 @@ function squeezeRepeats(word) {
   return word.replace(/(.)\1+/g, '$1');
 }
 
+const URDU_SCRIPT = /[\u0600-\u06FF]/;
+
+/**
+ * Sound-alike key for a NORMALISED Urdu word (BR-3). Whisper spells one spoken word many ways:
+ * ح ھ → ہ, ث ص → س, ذ ض ظ → ز, ط → ت, ة → ہ; then every ہ that is not the first letter is dropped
+ * (it inserts aspiration: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
+ */
+export function phoneticKey(word) {
+  return word
+    .replace(/[\u062D\u06BE\u0629]/g, '\u06C1')
+    .replace(/[\u062B\u0635]/g, '\u0633')
+    .replace(/[\u0630\u0636\u0638]/g, '\u0632')
+    .replace(/\u0637/g, '\u062A')
+    .replace(/(?!^)\u06C1/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
 /** Levenshtein edit distance between two strings (small words only). */
 function editDistance(a, b) {
   const m = a.length;
@@ -101,6 +118,8 @@ export function scoreClarity(transcript, expectedWord) {
       if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
     } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
     else if (editDistance(w, target) <= 1) score = 60;
+    // Urdu targets only: same sound, different spelling (device: ہرا heard as حرہا, ہرہا).
+    if (score < 85 && URDU_SCRIPT.test(target) && phoneticKey(w) === phoneticKey(target)) score = 85;
     if (score > bestScore) {
       bestScore = score;
       bestLabel = score === 100 ? 'perfect' : 'good';

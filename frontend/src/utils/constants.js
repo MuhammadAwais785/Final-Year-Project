@@ -21,7 +21,9 @@ export const SPEECH = { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 };
 // Microphone levels for the on-device recogniser (M04). DEVICE TUNING: measured on one phone
 // (speech whole-clip RMS 0.015-0.025, silence 0.001); re-check on the demo phone.
 export const SPEECH_AUDIO = { VOICED_RMS: 0.015, MIN_PEAK_RMS: 0.03, MIN_VOICED_MS: 120, NOISE_VOICED_MS: 300,
-  ENERGY_MIN_RMS: 0.03, ENERGY_GOOD_RMS: 0.05, START_FRAMES: 3, MIN_SPEECH_MS: 300, END_SILENCE_MS: 800 };
+  ENERGY_MIN_RMS: 0.03, ENERGY_GOOD_RMS: 0.05, START_FRAMES: 3, MIN_SPEECH_MS: 300, END_SILENCE_MS: 800,
+  // Whisper encoder context (~50 per second, 1500 = 30 s). DEVICE TUNING: smaller = faster transcription.
+  MIN_AUDIO_CTX: 256, AUDIO_CTX_MARGIN: 64, TRIM_PAD_MS: 250, MIN_TRIM_MS: 1000 };
 // Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: consecutive passed rounds before promoting.
 // ROUND_PASS_RATIO: minimum correct/practiced ratio for a completed round to count as passed (to confirm with supervisor).
 export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7 };

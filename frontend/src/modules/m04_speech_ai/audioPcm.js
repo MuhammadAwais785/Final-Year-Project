@@ -122,3 +122,37 @@ export function createEndOfSpeech({ voicedRms, startFrames, minSpeechMs, endSile
     return false;
   };
 }
+
+/**
+ * Cut the recording to the voiced span plus padding each side (faster transcription).
+ * Never shorter than minMs: extra audio is taken from around the span. Returns a new array (own buffer).
+ */
+export function trimToVoiced(
+  pcm,
+  { padMs = SPEECH_AUDIO.TRIM_PAD_MS, minMs = SPEECH_AUDIO.MIN_TRIM_MS, voicedRms = SPEECH_AUDIO.VOICED_RMS } = {},
+) {
+  const samples = Math.floor(pcm.length / 2);
+  const view = new DataView(pcm.buffer, pcm.byteOffset, samples * 2);
+  let first = -1;
+  let last = -1;
+  for (let f = 0; (f + 1) * FRAME_BYTES <= samples * 2; f++) {
+    if (frameRms(view, f * FRAME_BYTES) >= voicedRms) {
+      if (first < 0) first = f;
+      last = f;
+    }
+  }
+  if (first < 0) return pcm.slice(0, samples * 2);
+  const perMs = SAMPLE_RATE / 1000;
+  let start = Math.max(0, first * FRAME_SAMPLES - Math.round(padMs * perMs));
+  let end = Math.min(samples, (last + 1) * FRAME_SAMPLES + Math.round(padMs * perMs));
+  const minSamples = Math.min(samples, Math.round(minMs * perMs));
+  let missing = minSamples - (end - start);
+  if (missing > 0) {
+    const before = Math.min(start, Math.ceil(missing / 2));
+    start -= before;
+    end = Math.min(samples, end + (missing - before));
+    missing = minSamples - (end - start);
+    if (missing > 0) start = Math.max(0, start - missing);
+  }
+  return pcm.slice(start * 2, end * 2);
+}

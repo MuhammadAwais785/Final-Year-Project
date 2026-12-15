@@ -175,3 +175,21 @@ describe('Urdu folding: ۀ and alef variants', () => {
     expect(scoreClarity(heard, 'اسد').score).toBe(100);
   });
 });
+
+describe('Urdu phonetic matching (device transcripts)', () => {
+  test.each(['حرہا', 'حرہ', 'ہرہا', 'ہرہا ہے'])('ہرا heard as %s passes', (heard) => {
+    expect(scoreClarity(heard, 'ہرا').score).toBeGreaterThanOrEqual(60);
+  });
+  test('لالل passes for لال', () => {
+    expect(scoreClarity('لالل', 'لال').score).toBeGreaterThanOrEqual(60);
+  });
+  test('a different word still fails', () => {
+    expect(scoreClarity('نیلا', 'ہرا').score).toBe(0);
+  });
+  test('English targets ignore the Urdu key', () => {
+    expect(scoreClarity('hhat', 'hat').score).toBe(0);
+  });
+  test('imitation uses the same key', () => {
+    expect(scoreImitation('ہرہا', ['ہرا'], 3).score).toBeGreaterThanOrEqual(60);
+  });
+});

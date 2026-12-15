@@ -23,7 +23,7 @@
 
 import { GAME, LEVELS, SPEECH, SPEECH_AUDIO } from '../../utils/constants';
 import { requestMicrophone } from '../../utils/permissions';
-import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech } from './audioPcm';
+import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech, trimToVoiced, SAMPLE_RATE } from './audioPcm';
 import { imitationPassThreshold, scoreClarity, scoreImitation } from './ClarityScorer';
 import { cleanTranscript, isNoiseOnly } from './transcript';
 
@@ -126,6 +126,11 @@ export function createLazyWhisperContext({ initWhisper, modelAsset } = {}) {
 
 // Four threads is the sweet spot on mid-range phones; more only adds contention.
 const MAX_THREADS = 4;
+
+/** Encoder context for a clip: ~50 per second, capped at 1500 (30 s); short clips transcribe much faster. */
+export function audioCtxFor(seconds) {
+  return Math.min(1500, Math.max(SPEECH_AUDIO.MIN_AUDIO_CTX, Math.ceil(seconds * 50) + SPEECH_AUDIO.AUDIO_CTX_MARGIN));
+}
 
 /**
  * Confidence rule. whisper.rn gives no per-word probability, so we derive it from the audio:
@@ -261,11 +266,15 @@ export function createWhisperRecognizer({
           return finish({ ...NO_RESPONSE });
         }
 
+        // Transcribe only the voiced span (+ padding): the model cost grows with clip length.
+        pcm = trimToVoiced(pcm);
         run.job = ctx.transcribeData(pcm.buffer, {
           language: language === 'ur' ? 'ur' : 'en',
           prompt: acceptedAnswers.filter(Boolean).join(', '),
           maxLen: 0,
           maxThreads: MAX_THREADS,
+          audioCtx: audioCtxFor(pcm.length / 2 / SAMPLE_RATE),
+          temperatureInc: 0, // no fallback re-decoding
         });
         run.job.promise.then(() => { run.jobSettled = true; }, () => { run.jobSettled = true; });
         pcm = null;
