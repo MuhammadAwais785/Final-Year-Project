@@ -147,6 +147,8 @@ export function audioCtxFor(seconds) {
  *    or 1.5 s+ of voice that produced a single character (not for Level 1, where one long "aa" is normal).
  */
 export function transcriptConfidence(text, { durationMs = 0 } = {}, level) {
+  // Level 1 sounds are short by nature ("آہ" in under 200 ms): never low-confidence (BR-16).
+  if (level === 1) return 0.85;
   if (durationMs < 200) return 0.5;
   if (level !== 1 && durationMs >= 1500 && text.replace(/\s/g, '').length < 2) return 0.5;
   return 0.85;
