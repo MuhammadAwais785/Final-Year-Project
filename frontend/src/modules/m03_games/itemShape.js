@@ -6,7 +6,8 @@ export const makeWordItem = (id, en, ur, level = 1) => ({
   id,
   level,
   en: { word: en.accepted[0], accepted: en.accepted, clue: en.clue },
-  ur: { word: ur.accepted[0], accepted: ur.accepted, clue: ur.clue },
+  // `roman`: Latin spellings of the Urdu word; Whisper often writes Urdu that way. Scored, not prompted.
+  ur: { word: ur.accepted[0], accepted: ur.accepted, roman: ur.roman ?? [], clue: ur.clue },
 });
 
 /** Hint ladder (BR-12): 0 none, 1 clue, 2 first sound, 3+ say it with me. */

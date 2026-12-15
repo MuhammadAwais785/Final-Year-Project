@@ -46,3 +46,22 @@ describe('normalisation keeps content words intact', () => {
     expect(scoreClarity('Apple.', 'apple').score).toBe(100);
   });
 });
+
+describe('Urdu Roman spellings', () => {
+  test.each(games.map((g) => [g.version, g]))('every Urdu item has a roman list (%s)', (_v, game) => {
+    for (const item of game.items) {
+      expect(item.ur.roman.length).toBeGreaterThan(0);
+      for (const r of item.ur.roman) expect(r).toMatch(/^[a-z]+$/);
+    }
+  });
+
+  test.each(games.map((g) => [g.version, g]))('no roman word belongs to two items (%s)', (_v, game) => {
+    const owner = {};
+    for (const item of game.items) {
+      for (const r of item.ur.roman) {
+        expect(owner[r] === undefined || owner[r] === item.id).toBe(true);
+        owner[r] = item.id;
+      }
+    }
+  });
+});

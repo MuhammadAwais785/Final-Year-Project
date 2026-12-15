@@ -116,6 +116,19 @@ describe('createWhisperRecognizer', () => {
     expect(res).toEqual(expect.objectContaining({ status: 'recognized', heard: 'بلی', score: 100 }));
   });
 
+  test('Urdu prompt holds only Urdu-script answers; Roman spelling heard still scores', async () => {
+    const { recognizer, context } = build({ context: fakeContext({ text: 'Nila.' }) });
+    const res = await recognizer.recognize({ acceptedAnswers: ['نیلا', 'neela', 'nila'], language: 'ur' });
+    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('نیلا');
+    expect(res.status).toBe('recognized');
+  });
+
+  test('English prompt keeps only Latin answers', async () => {
+    const { recognizer, context } = build({ context: fakeContext({ text: 'cat' }) });
+    await recognizer.recognize({ acceptedAnswers: ['cat', 'بلی'], language: 'en' });
+    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('cat');
+  });
+
   test('English word recognized; punctuation and case ignored', async () => {
     const { recognizer } = build({ context: fakeContext({ text: ' Apple. ' }) });
     const res = await recognizer.recognize({ acceptedAnswers: ['apple'], language: 'en' });

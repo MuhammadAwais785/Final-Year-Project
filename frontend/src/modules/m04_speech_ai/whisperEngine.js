@@ -35,6 +35,13 @@ export const WHISPER_MODELS = {
 
 const NO_RESPONSE = { heard: null, confidence: 0, score: 0, status: 'no_response' };
 
+const ARABIC = /[\u0600-\u06FF]/;
+/** Whisper prompt in the target script only: a Latin word in an Urdu prompt invites Latin output. */
+export function promptFor(acceptedAnswers, language) {
+  const urdu = language === 'ur';
+  return acceptedAnswers.filter((a) => a && ARABIC.test(a) === urdu).join(', ');
+}
+
 /** Pick the best score across all accepted answers for word games. */
 function bestWordScore(transcript, acceptedAnswers) {
   let best = 0;
@@ -270,7 +277,7 @@ export function createWhisperRecognizer({
         pcm = trimToVoiced(pcm);
         run.job = ctx.transcribeData(pcm.buffer, {
           language: language === 'ur' ? 'ur' : 'en',
-          prompt: acceptedAnswers.filter(Boolean).join(', '),
+          prompt: promptFor(acceptedAnswers, language),
           maxLen: 0,
           maxThreads: MAX_THREADS,
           audioCtx: audioCtxFor(pcm.length / 2 / SAMPLE_RATE),

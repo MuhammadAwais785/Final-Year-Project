@@ -18,7 +18,8 @@ function bump(recognizer) {
 export async function listenForPrompt(recognizer, item, language, listenMs, { level } = {}) {
   const gen = bump(recognizer);
   const { status, score } = await recognizer.recognize({
-    acceptedAnswers: item[language].accepted,
+    // Urdu also accepts Roman spellings, since Whisper may write Urdu words in Latin letters.
+    acceptedAnswers: language === 'ur' ? [...item.ur.accepted, ...(item.ur.roman ?? [])] : item[language].accepted,
     language,
     listenMs,
     ...(LEVELS.includes(level) ? { level } : {}),
