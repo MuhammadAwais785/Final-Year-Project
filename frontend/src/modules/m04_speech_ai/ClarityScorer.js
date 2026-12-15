@@ -46,19 +46,28 @@ function editDistance(a, b) {
 }
 
 /**
- * Normalise a word: lowercase, strip diacritics (for Urdu transliteration),
- * trim punctuation and extra spaces.
+ * Normalise a word for comparison (BR-3). English: lowercase, punctuation removed.
+ * Urdu: Whisper spells the same sound several ways, so we fold the variants together:
+ * diacritics (zer/zabar/pesh/shadd) dropped, ي/ى → ی, ك → ک, ه/ۀ/ۂ/ە → ہ, أ/إ/ٱ → ا, a word-final ہ → ا
+ * ("کیلہ" = "کیلا"), the Urdu full stop ۔ and a trailing filler "ہے" ("کیلہ ہے" = "کیلا") removed.
  */
 function normalise(word) {
   if (!word) return '';
-  return word
+  const words = word
     .toLowerCase()
-    .replace(/[\u064B-\u065F]/g, '') // Arabic/Urdu diacritics
+    .replace(/[\u064B-\u065F\u0670]/g, '') // Arabic/Urdu diacritics
     .replace(/[\u064A\u0649]/g, '\u06CC') // ي ى → ی
     .replace(/\u0643/g, '\u06A9') // ك → ک
-    .replace(/\u0647/g, '\u06C1') // ه → ہ
+    .replace(/[\u0647\u06C0\u06C2\u06D5]/g, '\u06C1') // ه ۂ ە → ہ
+    .replace(/[\u0623\u0625\u0671]/g, '\u0627') // أ إ ٱ → ا
+    .replace(/[\u060C\u061B\u061F\u06D4]/g, ' ') // ، ؛ ؟ ۔
     .replace(/[^a-z0-9\u0600-\u06FF\s]/g, '')
-    .trim();
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/\u06C1$/, '\u0627')); // final ہ → ا
+  // "ہے" ("is") after the word is filler; a lone "ہے" is kept.
+  if (words.length > 1 && words[words.length - 1] === '\u06C1\u06D2') words.pop();
+  return words.join(' ');
 }
 
 /**

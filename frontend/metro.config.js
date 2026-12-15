@@ -1,11 +1,7 @@
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 
-/**
- * Metro configuration
- * https://reactnative.dev/docs/metro
- *
- * @type {import('@react-native/metro-config').MetroConfig}
- */
-const config = {};
+const defaults = getDefaultConfig(__dirname);
+// Bundle the on-device Whisper model (assets/models/*.bin) in the app (M-04).
+const config = { resolver: { assetExts: [...defaults.resolver.assetExts, 'bin'] } };
 
-module.exports = mergeConfig(getDefaultConfig(__dirname), config);
+module.exports = mergeConfig(defaults, config);

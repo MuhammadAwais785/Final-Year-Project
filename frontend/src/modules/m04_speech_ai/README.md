@@ -66,3 +66,13 @@ Add unit tests for the status rule (SRS Appendix B.2: TD-07 to TD-11).
 | M06 Difficulty | Abdullah | `nextDifficulty(history)` → level | Up one step after 3 correct in a row, only between rounds (BR-14). Start at level 1 or the last played level. Levels are the numbers in `LEVELS`. |
 | M07 Trigger | Abdullah | `shouldStartBreak(recentIndicators)` → `{ startBreak, stressedActivity }` | Only when stress stays above the threshold for a sustained time, not one spike (BR-27). |
 | M07 Screens | Fasih | Calming break screens | Already designed in `docs/design/screens/calming_break_*`. |
+
+## Real recogniser (on device)
+
+`appRecognizer.js` is the real recogniser the app uses. `whisperEngine.js` holds its logic:
+
+- **Model:** `whisper.rn` with the bundled `ggml-tiny-q5_1.bin` (multilingual, ~31 MB).
+- **Audio:** PCM is streamed into memory and never written to a file (`wavFile: ''`), logged or uploaded (BR-20).
+- **End of speech:** the recording stops after about 800 ms of quiet that follows the child's speech. `listenMs` is the hard cap: the recording always ends by then.
+- **Tuning:** the microphone levels and the timing live in `SPEECH_AUDIO` in `src/utils/constants.js`. They were measured on one phone, so re-check them on the demo phone.
+- **Tests:** Jest uses the mock recogniser (`mockRecognizer.js`) through `jest.setup.js`, so no test touches the microphone or the model. The `whisperEngine` tests build the engine from fakes.

@@ -4,7 +4,7 @@
 
 ## 1. Architecture & Privacy Design
 
-- **Speech (M-04):** `whisper.rn` (`whisper.cpp`) multilingual offline engine. Audio stays in RAM only (`audioOutputPath: undefined`), never written to disk, logged, or uploaded (FR-10, BR-20, SEC-1).
+- **Speech (M-04):** `whisper.rn` (`whisper.cpp`) multilingual offline engine. Audio stays in RAM only (PCM streamed into memory, `wavFile: ''`), never written to disk, logged, or uploaded (FR-10, BR-20, SEC-1).
   - Urdu mode forces `language: 'ur'` and passes `acceptedAnswers` as the Whisper `prompt` bias.
   - Bundled model options: `ggml-tiny-q5_1.bin` (~31 MB) or `ggml-tiny.bin` (~75 MB).
   - Fallback for Level 1 single vowels (`آ`, `ای`, `aa`, `ee`): `scoreVoiceEnergy()` checks voiced duration and RMS energy when STT omits pure vowels.
@@ -22,7 +22,7 @@
 | TD-09 | M-04 | Valid English/Urdu word (`>= 60`) | `status: 'recognized'` | ✅ Pass (`clarityScorer.test.js`, `whisperEngine.test.js`) | *Pending device run* |
 | TD-10 | M-04 | Wrong word or score `< 60` | `status: 'incorrect'` | ✅ Pass (`clarityScorer.test.js`, `whisperEngine.test.js`) | *Pending device run* |
 | TD-11 | M-04 | `cancel()` mid-listen | Stops capture & resolves `no_response` | ✅ Pass (`speechRecognizer.test.js`, `whisperEngine.test.js`) | *Pending device run* |
-| AI-01 | M-04 | Offline smoke probe (`apple` & `سیب`) | Recognized in `<= 3000 ms` (FR-13) | ✅ Pass (`whisperEngine.test.js`) | *Pending `whisper.rn` APK* |
+| AI-01 | M-04 | Offline smoke probe (`apple` & `سیب`) | Recognized in `<= 3000 ms` (FR-13) | ✅ Pass (`whisperEngine.test.js`) | Not passed: measured 3.35–3.5 s transcription on Infinix (above the 3000 ms target; tuning maxThreads/temperatureInc pending) |
 | AI-02 | M-04 | Sound Imitation levels 1/2/3 (`40/50/60`) + Level 1 vowel energy fallback | Level thresholds enforced (BR-16) | ✅ Pass (`clarityScorer.test.js`, `whisperEngine.test.js`) | *Pending device run* |
 | AI-03 | M-05 | Camera consent off (`cameraAllowed: false`) | Zero monitoring, no indicators emitted (BR-24) | ✅ Pass (`visionMonitor.test.js`) | *Pending device run* |
 | AI-04 | M-05/M-07 | Sustained stress over `>= 80%` of `10s` window vs single spike | Break triggers on sustained stress only (BR-27) | ✅ Pass (`shouldStartBreak.test.js`, `visionMonitor.test.js`) | *Pending camera wiring* |

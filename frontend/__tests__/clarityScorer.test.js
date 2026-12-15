@@ -139,3 +139,39 @@ describe('scoreImitation (Sound Imitation BR-16)', () => {
   });
 });
 
+
+describe('Urdu normalisation (BR-3)', () => {
+  test('final ہ equals final ا: کیلہ vs کیلا', () => {
+    expect(scoreClarity('کیلہ', 'کیلا').score).toBe(100);
+  });
+  test('diacritics and shadd ignored: بلّی vs بلی', () => {
+    expect(scoreClarity('بلّی', 'بلی').score).toBe(100);
+    expect(scoreClarity('بِلی', 'بلی').score).toBe(100);
+  });
+  test('full stop and trailing ہے are ignored', () => {
+    expect(scoreClarity('سیب۔', 'سیب').score).toBe(100);
+    expect(scoreClarity('کیلہ ہے۔', 'کیلا').score).toBe(100);
+  });
+  test('ي ى ك variants match ی ک', () => {
+    expect(scoreClarity('سيب', 'سیب').score).toBe(100);
+    expect(scoreClarity('كتا', 'کتا').score).toBe(100);
+  });
+  test('a different word still scores 0', () => {
+    expect(scoreClarity('کیلہ', 'سیب').score).toBe(0);
+  });
+});
+
+describe('Urdu folding: ۀ and alef variants', () => {
+  test('ۀ folds to ہ (so a word ending in ۀ matches its ہ spelling)', () => {
+    expect(scoreClarity('کیلۀ', 'کیلہ').score).toBe(100);
+    expect(scoreClarity('کیلۀ', 'کیلا').score).toBe(100);
+  });
+
+  test.each([
+    ['أ', 'أسد'],
+    ['إ', 'إسد'],
+    ['ٱ', 'ٱسد'],
+  ])('alef variant %s folds to ا', (_name, heard) => {
+    expect(scoreClarity(heard, 'اسد').score).toBe(100);
+  });
+});

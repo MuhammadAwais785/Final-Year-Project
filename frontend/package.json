@@ -11,6 +11,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@fugood/react-native-audio-pcm-stream": "^1.1.4",
     "@mhpdev/react-native-speech": "1.4.4",
     "@noble/hashes": "1.8.0",
     "@react-native-async-storage/async-storage": "^3.1.1",
@@ -23,7 +24,8 @@
     "react-native-audio-api": "^1.0.2",
     "react-native-blob-util": "^1.2.0",
     "react-native-safe-area-context": "^5.5.2",
-    "react-native-screens": "^4.30.1"
+    "react-native-screens": "^4.30.1",
+    "whisper.rn": "^0.7.4"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

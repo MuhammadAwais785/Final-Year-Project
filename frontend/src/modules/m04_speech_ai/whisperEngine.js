@@ -11,14 +11,21 @@
  *     logged, or uploaded (FR-10, BR-20, SEC-1).
  *   - Forces `language` ('en' or 'ur') instead of auto-detect, and passes
  *     `acceptedAnswers` as the Whisper `prompt` to bias short words & Urdu.
+ *   - whisper.rn 0.7.4 has no realtime API, so we record PCM in memory and transcribe the
+ *     whole clip once with `transcribeData` (proven on device, ~3.4 s for the tiny-q5_1 model
+ *     with a 6 s clip). The recording ends at end-of-speech: about 800 ms of quiet after the
+ *     child has spoken (SPEECH_AUDIO.END_SILENCE_MS), so a short answer does not wait out the
+ *     whole window. `listenMs` is the hard cap: the recording always ends by then.
  *   - Supports optional `level` (1/2/3) from Sound Imitation (BR-16) using
  *     `scoreImitation()` and `imitationPassThreshold()`, or `scoreClarity()`
  *     for word games (BR-23).
  */
 
-import { GAME, LEVELS, SPEECH } from '../../utils/constants';
+import { GAME, LEVELS, SPEECH, SPEECH_AUDIO } from '../../utils/constants';
 import { requestMicrophone } from '../../utils/permissions';
+import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech } from './audioPcm';
 import { imitationPassThreshold, scoreClarity, scoreImitation } from './ClarityScorer';
+import { cleanTranscript, isNoiseOnly } from './transcript';
 
 /** Whisper GGML multilingual model options for Android APK bundling. */
 export const WHISPER_MODELS = {
@@ -52,9 +59,9 @@ function bestWordScore(transcript, acceptedAnswers) {
  */
 export function scoreVoiceEnergy({ durationMs = 0, avgRms = 0, level } = {}) {
   if (level !== 1) return 0;
-  if (durationMs < 220 || avgRms < 0.08) return 0;
+  if (durationMs < 220 || avgRms < SPEECH_AUDIO.ENERGY_MIN_RMS) return 0;
   // Clear sustained vowel sound passes Level 1 threshold (PHONEME_PASS = 40)
-  return durationMs >= 450 && avgRms >= 0.15 ? 55 : 45;
+  return durationMs >= 450 && avgRms >= SPEECH_AUDIO.ENERGY_GOOD_RMS ? 55 : 45;
 }
 
 /**
@@ -117,148 +124,155 @@ export function createLazyWhisperContext({ initWhisper, modelAsset } = {}) {
   };
 }
 
+// Four threads is the sweet spot on mid-range phones; more only adds contention.
+const MAX_THREADS = 4;
+
 /**
- * Create a Whisper-backed speech recogniser.
- * Inject `whisperContext` (from `initWhisper({ filePath })`) for production or tests.
- *
- * @param {object}   [deps]
- * @param {Function} [deps.getContext]        - async () => whisperContext (with `transcribeRealtime`)
- * @param {Function} [deps.checkMicrophone]   - async () => 'granted'|'denied'|'blocked'
+ * Confidence rule. whisper.rn gives no per-word probability, so we derive it from the audio:
+ *  - 0.85 for a normal non-empty transcript;
+ *  - 0.5 (below SPEECH.CONFIDENCE_MIN, so "inconclusive") when the text is suspiciously out of
+ *    proportion with the audio: under 200 ms of voice (Whisper tends to invent words from a click),
+ *    or 1.5 s+ of voice that produced a single character (not for Level 1, where one long "aa" is normal).
  */
-export function createWhisperRecognizer({ getContext, checkMicrophone = requestMicrophone } = {}) {
-  let activeStop = null;
-  let pendingResolve = null;
-  let micGranted = null;
+export function transcriptConfidence(text, { durationMs = 0 } = {}, level) {
+  if (durationMs < 200) return 0.5;
+  if (level !== 1 && durationMs >= 1500 && text.replace(/\s/g, '').length < 2) return 0.5;
+  return 0.85;
+}
 
-  function resolvePending(result) {
-    const stop = activeStop;
-    const resolve = pendingResolve;
-    activeStop = null;
-    pendingResolve = null;
-    if (stop) {
-      try {
-        stop();
-      } catch (_) {
-        // Ignore cleanup errors from native audio capture
-      }
+/** Turn a finished recording + raw Whisper text into a contract result. */
+export function resultFromRecording({ raw, stats, acceptedAnswers, level }) {
+  const text = cleanTranscript(raw);
+  if (!text) {
+    // Level 1 sounds: Whisper often drops a pure vowel, so judge by loudness and length (BR-16).
+    const fallback = evaluateTranscript({ heard: '', acceptedAnswers, level, audioStats: stats });
+    if (fallback.status === 'recognized') return fallback;
+    // Noise-only transcript with enough voiced audio = child spoke but Whisper could not tell.
+    if (isNoiseOnly(raw) && stats.durationMs >= SPEECH_AUDIO.NOISE_VOICED_MS) {
+      return { heard: null, confidence: 0.3, score: 0, status: 'inconclusive' };
     }
-    if (resolve) resolve(result);
+    return { ...NO_RESPONSE };
   }
+  return evaluateTranscript({
+    heard: text,
+    confidence: transcriptConfidence(text, stats, level),
+    acceptedAnswers,
+    level,
+    audioStats: stats,
+  });
+}
 
-  /** Stop listening immediately and resolve any pending recognize() as no_response. */
+/**
+ * Create a Whisper-backed speech recogniser (FR-11, FR-12).
+ *
+ * @param {object}   deps
+ * @param {Function} deps.getContext   - async () => whisper context (with `transcribeData`)
+ * @param {object}   deps.audioStream  - { start(onChunk(base64)), stop() } 16 kHz mono 16-bit PCM
+ * @param {Function} [deps.checkMicrophone] - async () => 'granted'|'denied'|'blocked'
+ * @param {Function} [deps.setTimeout] / [deps.clearTimeout]
+ */
+export function createWhisperRecognizer({
+  getContext,
+  audioStream,
+  checkMicrophone = requestMicrophone,
+  setTimeout: setTimer = setTimeout,
+  clearTimeout: clearTimer = clearTimeout,
+} = {}) {
+  let current = null; // the one running recognize() call
+
+  /** Stop listening and transcribing now; the pending recognize() resolves as no_response. */
   function cancel() {
-    resolvePending({ ...NO_RESPONSE });
+    if (current) current.abort();
   }
 
-  /**
-   * Listen on-device via Whisper for up to `listenMs` and score against `acceptedAnswers`.
-   */
   function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level } = {}) {
-    cancel();
-
-    if (micGranted === false || typeof getContext !== 'function') {
-      return Promise.resolve({ ...NO_RESPONSE });
-    }
-
-    const forcedLang = language === 'ur' ? 'ur' : 'en';
-    const promptHint = acceptedAnswers.filter(Boolean).join(', ');
+    cancel(); // one listen at a time
 
     return new Promise((resolve) => {
-      let settled = false;
-      let timer = null;
+      const run = { done: false, chunks: [], timer: null, wake: null, streaming: false, job: null };
+      current = run;
 
-      const finish = (result) => {
-        if (settled) return;
-        settled = true;
-        if (timer) clearTimeout(timer);
-        if (pendingResolve === finish) {
-          pendingResolve = null;
-          activeStop = null;
+      const stopStream = () => {
+        if (!run.streaming) return Promise.resolve();
+        run.streaming = false;
+        try {
+          return Promise.resolve(audioStream.stop()).catch(() => {});
+        } catch (_) {
+          return Promise.resolve(); // native capture already stopped
         }
-        resolve(result);
       };
 
-      pendingResolve = finish;
+      // Single exit: guards against double resolve and always releases the mic and the model job.
+      const finish = (result) => {
+        if (run.done) return;
+        run.done = true;
+        if (run.timer) clearTimer(run.timer);
+        stopStream();
+        if (run.job && !run.jobSettled) {
+          try {
+            Promise.resolve(run.job.stop()).catch(() => {});
+          } catch (_) {
+            // job already finished
+          }
+        }
+        run.chunks.length = 0; // BR-20: drop audio as soon as we are done
+        if (run.wake) run.wake();
+        if (current === run) current = null;
+        resolve(result);
+      };
+      run.abort = () => finish({ ...NO_RESPONSE });
 
       (async () => {
-        if (micGranted === null) {
-          try {
-            micGranted = (await checkMicrophone()) === 'granted';
-          } catch (_) {
-            micGranted = false;
-          }
+        if ((await checkMicrophone()) !== 'granted' || run.done) return finish({ ...NO_RESPONSE });
+        const ctx = typeof getContext === 'function' ? await getContext() : null;
+        if (!ctx || run.done) return finish({ ...NO_RESPONSE });
+
+        // Record into memory only (BR-20, SEC-1): nothing is written to disk.
+        // The recording ends at end-of-speech, or at listenMs (the hard cap), whichever comes first.
+        const ended = new Promise((wake) => { run.wake = wake; });
+        run.timer = setTimer(() => run.wake(), listenMs);
+        const endOfSpeech = createEndOfSpeech({
+          voicedRms: SPEECH_AUDIO.VOICED_RMS,
+          startFrames: SPEECH_AUDIO.START_FRAMES,
+          minSpeechMs: SPEECH_AUDIO.MIN_SPEECH_MS,
+          endSilenceMs: SPEECH_AUDIO.END_SILENCE_MS,
+        });
+        run.streaming = true;
+        await audioStream.start((b64) => {
+          if (run.done) return;
+          const bytes = base64ToBytes(b64);
+          run.chunks.push(bytes);
+          if (endOfSpeech(bytes)) run.wake();
+        });
+        if (run.done) {
+          // Cancelled while the recorder was starting: stop it now that it is up.
+          try { audioStream.stop(); } catch (_) { /* already stopped */ }
+          return undefined;
         }
-        if (!micGranted || settled) {
-          finish({ ...NO_RESPONSE });
-          return;
+        await ended;
+        if (run.done) return undefined;
+        await stopStream();
+
+        let pcm = concatChunks(run.chunks);
+        run.chunks.length = 0;
+        const stats = computeAudioStats(pcm);
+        // Silence or a click (BR-22: do not guess): skip the model entirely (saves ~3 s and avoids invented words).
+        if (stats.durationMs < SPEECH_AUDIO.MIN_VOICED_MS || stats.peakRms < SPEECH_AUDIO.MIN_PEAK_RMS) {
+          return finish({ ...NO_RESPONSE });
         }
 
-        try {
-          const ctx = await getContext();
-          if (!ctx || settled) {
-            finish({ ...NO_RESPONSE });
-            return;
-          }
-
-          let latestHeard = '';
-          let latestConfidence = 0.85;
-          let latestAudioStats = null;
-
-          const { stop, subscribe } = await ctx.transcribeRealtime({
-            language: forcedLang,
-            prompt: promptHint,
-            maxLen: 1,
-            realtimeAudioSec: Math.ceil(listenMs / 1000),
-            audioOutputPath: undefined, // BR-20: RAM only, never write audio to disk
-          });
-
-          activeStop = stop;
-          if (settled) {
-            try { stop(); } catch (_) { /* ignore */ }
-            return;
-          }
-
-          timer = setTimeout(() => {
-            try { stop(); } catch (_) { /* ignore */ }
-            finish(
-              evaluateTranscript({
-                heard: latestHeard,
-                confidence: latestConfidence,
-                acceptedAnswers,
-                level,
-                audioStats: latestAudioStats,
-              }),
-            );
-          }, listenMs);
-
-          subscribe((evt) => {
-            if (settled) return;
-            const text = evt?.data?.result?.trim() ?? '';
-            if (text) {
-              latestHeard = text;
-              if (typeof evt?.data?.confidence === 'number') {
-                latestConfidence = evt.data.confidence;
-              }
-            }
-            if (evt?.data?.audioStats) {
-              latestAudioStats = evt.data.audioStats;
-            }
-            if (!evt?.isCapturing && (latestHeard || latestAudioStats)) {
-              finish(
-                evaluateTranscript({
-                  heard: latestHeard,
-                  confidence: latestConfidence,
-                  acceptedAnswers,
-                  level,
-                  audioStats: latestAudioStats,
-                }),
-              );
-            }
-          });
-        } catch (_) {
-          finish({ ...NO_RESPONSE });
-        }
-      })();
+        run.job = ctx.transcribeData(pcm.buffer, {
+          language: language === 'ur' ? 'ur' : 'en',
+          prompt: acceptedAnswers.filter(Boolean).join(', '),
+          maxLen: 0,
+          maxThreads: MAX_THREADS,
+        });
+        run.job.promise.then(() => { run.jobSettled = true; }, () => { run.jobSettled = true; });
+        pcm = null;
+        const res = await run.job.promise;
+        if (run.done) return undefined;
+        return finish(resultFromRecording({ raw: res?.result, stats, acceptedAnswers, level }));
+      })().catch(() => finish({ ...NO_RESPONSE }));
     });
   }
 

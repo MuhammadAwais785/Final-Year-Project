@@ -18,6 +18,10 @@ export const SESSIONS = { MAX_PER_CHILD: 200 };
 // Speech recogniser thresholds (M04, TBD-03). Values are starting points; supervisor to confirm.
 // CONFIDENCE_MIN: below this → inconclusive (BR-22). SCORE_PASS: below this → incorrect (BR-23).
 export const SPEECH = { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 };
+// Microphone levels for the on-device recogniser (M04). DEVICE TUNING: measured on one phone
+// (speech whole-clip RMS 0.015-0.025, silence 0.001); re-check on the demo phone.
+export const SPEECH_AUDIO = { VOICED_RMS: 0.015, MIN_PEAK_RMS: 0.03, MIN_VOICED_MS: 120, NOISE_VOICED_MS: 300,
+  ENERGY_MIN_RMS: 0.03, ENERGY_GOOD_RMS: 0.05, START_FRAMES: 3, MIN_SPEECH_MS: 300, END_SILENCE_MS: 800 };
 // Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: consecutive passed rounds before promoting.
 // ROUND_PASS_RATIO: minimum correct/practiced ratio for a completed round to count as passed (to confirm with supervisor).
 export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7 };
