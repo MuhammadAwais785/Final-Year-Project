@@ -11,6 +11,12 @@
   - Does not start unless `consent.cameraAllowed === true` (BR-24).
   - Emits `{ stress, frustration, boredom, confidence, at }` (each `0–1`).
   - Never saves, logs, or uploads camera frames (BR-25).
+- `computeStressFromFace(face, prevFace)` & `DEFAULT_SAMPLE_INTERVAL_MS` (`250 ms` = 4 fps)
+  - Uses ML Kit Face Detection fields (`facePresent`, `smilingProbability`, `leftEyeOpenProbability`, `rightEyeOpenProbability`, `headEulerAngleX/Y/Z` — ML Kit does not expose frown).
+- `createCameraStressHandler({ detectFaces })` → `{ onFrame, dispose }`
+  - Front camera adapter for `react-native-vision-camera` (attached with Fasih on game screens).
+  - Throttles at 4 fps before invoking ML Kit and drops frame objects immediately (BR-25).
+  - Feeds `visionMonitor.pushFaceFrame()`, which streams snapshots to `AppNavigator.js`'s `subscribeIndicators` → `shouldStartBreak` → `saveStressSummary` loop.
 - `buildStressSummary({ childId, activity, indicators })` → `Promise<summary | null>`
   - Returns `null` unless **both** `cameraAllowed` and `derivedSyncAllowed` are `true`.
 

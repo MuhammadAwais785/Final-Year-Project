@@ -72,7 +72,7 @@ describe('accepted answers', () => {
     const rec = { recognize: jest.fn().mockResolvedValue({ status: 'recognized', score: 90 }), cancel: jest.fn() };
     await listenForPrompt(rec, cat, lang, 6000);
     expect(rec.recognize).toHaveBeenCalledWith({
-      acceptedAnswers: cat[lang].accepted,
+      acceptedAnswers: lang === 'ur' ? [...cat.ur.accepted, ...cat.ur.roman] : cat.en.accepted,
       language: lang,
       listenMs: 6000,
     });

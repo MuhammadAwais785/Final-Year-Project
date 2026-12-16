@@ -118,13 +118,13 @@ describe('scoreImitation (Sound Imitation BR-16)', () => {
     expect(scoreImitation('aa', ['aa', 'ah'], 1)).toEqual({ score: 100, label: 'perfect' });
     const stretched = scoreImitation('aaa', ['aa', 'ah'], 1);
     expect(stretched.score).toBeGreaterThanOrEqual(IMITATION.PHONEME_PASS);
-    expect(stretched.label).toBe('good');
+    expect(['good', 'perfect']).toContain(stretched.label); // same sound key = 100
     expect(scoreImitation('آ', ['آ', 'آہ'], 1).score).toBe(100);
   });
 
   test('level 1 rejects unrelated consonants so ma, ba, and pa stay distinct', () => {
     expect(scoreImitation('ba', ['ma'], 1)).toEqual({ score: 0, label: 'no_match' });
-    expect(scoreImitation('pa', ['ba'], 1)).toEqual({ score: 0, label: 'no_match' });
+    expect(scoreImitation('na', ['ma'], 1)).toEqual({ score: 0, label: 'no_match' }); // p and b share a sound key (BR-16)
   });
 
   test('level 2 handles hyphenated syllables and Urdu syllables', () => {
@@ -139,3 +139,57 @@ describe('scoreImitation (Sound Imitation BR-16)', () => {
   });
 });
 
+
+describe('Urdu normalisation (BR-3)', () => {
+  test('final ہ equals final ا: کیلہ vs کیلا', () => {
+    expect(scoreClarity('کیلہ', 'کیلا').score).toBe(100);
+  });
+  test('diacritics and shadd ignored: بلّی vs بلی', () => {
+    expect(scoreClarity('بلّی', 'بلی').score).toBe(100);
+    expect(scoreClarity('بِلی', 'بلی').score).toBe(100);
+  });
+  test('full stop and trailing ہے are ignored', () => {
+    expect(scoreClarity('سیب۔', 'سیب').score).toBe(100);
+    expect(scoreClarity('کیلہ ہے۔', 'کیلا').score).toBe(100);
+  });
+  test('ي ى ك variants match ی ک', () => {
+    expect(scoreClarity('سيب', 'سیب').score).toBe(100);
+    expect(scoreClarity('كتا', 'کتا').score).toBe(100);
+  });
+  test('a different word still scores 0', () => {
+    expect(scoreClarity('کیلہ', 'سیب').score).toBe(0);
+  });
+});
+
+describe('Urdu folding: ۀ and alef variants', () => {
+  test('ۀ folds to ہ (so a word ending in ۀ matches its ہ spelling)', () => {
+    expect(scoreClarity('کیلۀ', 'کیلہ').score).toBe(100);
+    expect(scoreClarity('کیلۀ', 'کیلا').score).toBe(100);
+  });
+
+  test.each([
+    ['أ', 'أسد'],
+    ['إ', 'إسد'],
+    ['ٱ', 'ٱسد'],
+  ])('alef variant %s folds to ا', (_name, heard) => {
+    expect(scoreClarity(heard, 'اسد').score).toBe(100);
+  });
+});
+
+describe('Urdu phonetic matching (device transcripts)', () => {
+  test.each(['حرہا', 'حرہ', 'ہرہا', 'ہرہا ہے'])('ہرا heard as %s passes', (heard) => {
+    expect(scoreClarity(heard, 'ہرا').score).toBeGreaterThanOrEqual(60);
+  });
+  test('لالل passes for لال', () => {
+    expect(scoreClarity('لالل', 'لال').score).toBeGreaterThanOrEqual(60);
+  });
+  test('a different word still fails', () => {
+    expect(scoreClarity('نیلا', 'ہرا').score).toBe(0);
+  });
+  test('English targets ignore the Urdu key', () => {
+    expect(scoreClarity('hhat', 'hat').score).toBe(0);
+  });
+  test('imitation uses the same key', () => {
+    expect(scoreImitation('ہرہا', ['ہرا'], 3).score).toBeGreaterThanOrEqual(60);
+  });
+});

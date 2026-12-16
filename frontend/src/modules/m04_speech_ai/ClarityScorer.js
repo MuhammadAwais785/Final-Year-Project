@@ -23,6 +23,23 @@ function squeezeRepeats(word) {
   return word.replace(/(.)\1+/g, '$1');
 }
 
+const URDU_SCRIPT = /[\u0600-\u06FF]/;
+
+/**
+ * Sound-alike key for a NORMALISED Urdu word (BR-3). Whisper spells one spoken word many ways:
+ * ح ھ → ہ, ث ص → س, ذ ض ظ → ز, ط → ت, ة → ہ; then every ہ that is not the first letter is dropped
+ * (it inserts aspiration: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
+ */
+export function phoneticKey(word) {
+  return word
+    .replace(/[\u062D\u06BE\u0629]/g, '\u06C1')
+    .replace(/[\u062B\u0635]/g, '\u0633')
+    .replace(/[\u0630\u0636\u0638]/g, '\u0632')
+    .replace(/\u0637/g, '\u062A')
+    .replace(/(?!^)\u06C1/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
 /** Levenshtein edit distance between two strings (small words only). */
 function editDistance(a, b) {
   const m = a.length;
@@ -46,19 +63,71 @@ function editDistance(a, b) {
 }
 
 /**
- * Normalise a word: lowercase, strip diacritics (for Urdu transliteration),
- * trim punctuation and extra spaces.
+ * Normalise a word for comparison (BR-3). English: lowercase, punctuation removed.
+ * Urdu: Whisper spells the same sound several ways, so we fold the variants together:
+ * diacritics (zer/zabar/pesh/shadd) dropped, ي/ى → ی, ك → ک, ه/ۀ/ۂ/ە → ہ, أ/إ/ٱ → ا, a word-final ہ → ا
+ * ("کیلہ" = "کیلا"), the Urdu full stop ۔ and a trailing filler "ہے" ("کیلہ ہے" = "کیلا") removed.
  */
 function normalise(word) {
   if (!word) return '';
-  return word
+  const words = word
     .toLowerCase()
-    .replace(/[\u064B-\u065F]/g, '') // Arabic/Urdu diacritics
+    .replace(/[\u064B-\u065F\u0670]/g, '') // Arabic/Urdu diacritics
     .replace(/[\u064A\u0649]/g, '\u06CC') // ي ى → ی
     .replace(/\u0643/g, '\u06A9') // ك → ک
-    .replace(/\u0647/g, '\u06C1') // ه → ہ
+    .replace(/[\u0647\u06C0\u06C2\u06D5]/g, '\u06C1') // ه ۂ ە → ہ
+    .replace(/[\u0623\u0625\u0671]/g, '\u0627') // أ إ ٱ → ا
+    .replace(/[\u060C\u061B\u061F\u06D4]/g, ' ') // ، ؛ ؟ ۔
     .replace(/[^a-z0-9\u0600-\u06FF\s]/g, '')
-    .trim();
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/\u06C1$/, '\u0627')); // final ہ → ا
+  // "ہے" ("is") after the word is filler; a lone "ہے" is kept.
+  if (words.length > 1 && words[words.length - 1] === '\u06C1\u06D2') words.pop();
+  return words.join(' ');
+}
+
+const URDU_PHONEMES = {
+  '\u0622': 'a', '\u0627': 'a', '\u0639': 'a', '\u06CC': 'i', '\u06D2': 'i', '\u0648': 'u',
+  '\u0628': 'b', '\u067E': 'b', '\u0645': 'm', '\u062A': 't', '\u0679': 't', '\u0637': 't',
+  '\u062F': 'd', '\u0688': 'd', '\u0646': 'n', '\u06BA': 'n', '\u06A9': 'k', '\u0642': 'k',
+  '\u06AF': 'g', '\u06C1': '', '\u062D': '', '\u06BE': '', '\u0629': '',
+};
+const LATIN_PHONEMES = { a: 'a', e: 'i', i: 'i', y: 'i', o: 'u', u: 'u', w: 'u', p: 'b', h: '' };
+
+/**
+ * Rough "what it sounds like" key for Sound Imitation levels 1-2 (BR-16): the goal is a similar
+ * SOUND, not the exact spelling. Urdu and English letters map to a few phonemes (p=b, h ignored,
+ * vowels folded), spaces/hyphens removed and repeats collapsed ("aa" = "a", "bbaa" = "ba").
+ */
+export function soundKey(text) {
+  const norm = normalise(text)
+    .replace(/\u0627\u06CC/g, '\u06CC') // ای → ی
+    .replace(/\u0627\u0648/g, '\u0648') // او → و
+    .replace(/ea/g, 'e');
+  let out = '';
+  for (const ch of norm) {
+    if (/\s/.test(ch)) continue;
+    const ph = ch in URDU_PHONEMES ? URDU_PHONEMES[ch] : ch in LATIN_PHONEMES ? LATIN_PHONEMES[ch] : ch;
+    out += ph;
+  }
+  return out.replace(/(.)\1+/g, '$1');
+}
+
+/** Sound-level score (0/55/70/100) of one heard key against one target key. */
+function soundScore(h, t) {
+  if (!h || !t) return 0;
+  if (h === t) return 100;
+  const [long, short] = h.length >= t.length ? [h, t] : [t, h];
+  // One extra phoneme around the target ("au" for "u", "ba" for "b"); a single-phoneme target
+  // only tolerates an extra "a" so that "ai" does not pass for "a".
+  if (long.length === short.length + 1 && long.includes(short)) {
+    const extra = long.startsWith(short) ? long.slice(-1) : long[0];
+    if (short.length >= 2 || extra === 'a') return 70;
+  }
+  // Same first sound, one slip after it ("m" vs "n" stays different).
+  if (t.length >= 3 && h[0] === t[0] && editDistance(h, t) <= 1) return 55;
+  return 0;
 }
 
 /**
@@ -92,6 +161,8 @@ export function scoreClarity(transcript, expectedWord) {
       if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
     } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
     else if (editDistance(w, target) <= 1) score = 60;
+    // Urdu targets only: same sound, different spelling (device: ہرا heard as حرہا, ہرہا).
+    if (score < 85 && URDU_SCRIPT.test(target) && phoneticKey(w) === phoneticKey(target)) score = 85;
     if (score > bestScore) {
       bestScore = score;
       bestLabel = score === 100 ? 'perfect' : 'good';
@@ -156,6 +227,12 @@ export function scoreImitation(transcript, expectedOrAccepted, level = LEVELS?.[
           score = Math.max(score, 55);
         }
       }
+    }
+
+    // 3. Levels 1-2: a similar sound counts even when spelled differently (BR-16).
+    if (level === 1 || level === 2) {
+      const tKey = soundKey(rawTarget);
+      for (const w of [...words, heard]) score = Math.max(score, soundScore(soundKey(w), tKey));
     }
 
     if (score > bestScore) bestScore = score;
