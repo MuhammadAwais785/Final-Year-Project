@@ -33,6 +33,12 @@ const { SPEECH_AUDIO } = require('../src/utils/constants');
 const { runWhisperSmokeCheck } = require('../src/modules/m04_speech_ai/whisperSmokeTest');
 
 describe('evaluateTranscript', () => {
+  test('a level-1 pass from voice energy alone reports no transcript (the "I heard" card stays hidden)', () => {
+    const res = evaluateTranscript({ heard: '', acceptedAnswers: ['aa'], level: 1, audioStats: { durationMs: 900, avgRms: 0.2 } });
+    expect(res.status).toBe('recognized');
+    expect(res.heard).toBeNull();
+  });
+
   test('empty transcript returns no_response', () => {
     expect(evaluateTranscript({ heard: '  ', acceptedAnswers: ['apple'] }).status).toBe('no_response');
   });

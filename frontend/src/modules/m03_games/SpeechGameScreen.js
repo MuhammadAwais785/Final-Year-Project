@@ -11,6 +11,8 @@ import { colors, radius, spacing, textStyle } from '../../theme';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
+import { heardView, wordClarity } from './clarity';
+import HeardCard from './HeardCard';
 import ListenControl from './ListenControl';
 import { hintText } from './itemShape';
 import { cancelListening, listenForPrompt } from './playPrompt';
@@ -73,7 +75,7 @@ export default function SpeechGameScreen({
   const [round, setRound] = useState(() => newRound(ids, roundSize));
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
-  const [view, setView] = useState({ feedback: null, earned: 0 });
+  const [view, setView] = useState({ feedback: null, earned: 0, heard: null });
   const [milestone, setMilestone] = useState(false);
   const roundRef = useRef(round);
   const mountedRef = useRef(true); // no setState after unmount
@@ -108,7 +110,8 @@ export default function SpeechGameScreen({
       roundRef.current = state;
       setRound(state);
       const ended = feedback === 'correct' || feedback === 'moving_on';
-      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0 });
+      // `heard` lives only in this view state for the current prompt: it is not in the round, so it is never saved (BR-20).
+      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0, heard: heardView(result) });
       setPhase(ended ? feedback : 'retry');
     })();
     return () => { active = false; };
@@ -155,6 +158,7 @@ export default function SpeechGameScreen({
     const id = currentPromptId(state);
     pendingLineRef.current = askLine(content.itemById(id));
     setShownId(id);
+    setView((v) => ({ ...v, heard: null }));
     setPhase('listening');
   };
 
@@ -167,7 +171,7 @@ export default function SpeechGameScreen({
     stop();
     pendingLineRef.current = id ? askLine(content.itemById(id)) : null;
     setShownId(id);
-    setView({ feedback: null, earned: 0 });
+    setView({ feedback: null, earned: 0, heard: null });
     setMilestone(false);
     setPhase(fresh.finished ? 'done' : 'listening');
   };
@@ -183,6 +187,7 @@ export default function SpeechGameScreen({
   const summary = summarize(round);
   const stars = startStars + summary.stars;
   const total = round.promptIds.length;
+  const words = phase === 'done' ? wordClarity(round).map((w) => ({ word: content.itemById(w.promptId)[language].word, level: w.level })) : [];
   const rtl = language === 'ur';
 
   let message = text.ask;
@@ -216,12 +221,13 @@ export default function SpeechGameScreen({
       </View>
 
       {phase === 'done'
-        ? <RoundSummary text={text} summary={summary} language={language} milestone={milestone} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
+        ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
         : <>
           {phase === 'correct' && <View style={styles.earned}>
             <Text style={[textStyle('label', language), styles.earnedText]}>{text.earned(view.earned)}</Text>
           </View>}
           <PromptCard item={item} language={language} correct={phase === 'correct'} />
+          {view.heard && (phase === 'correct' || phase === 'retry') && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
           <View style={[styles.doctorRow, rtl && styles.rowRtl]}>
             <ChildDoctor size={110} speaking={speaking} language={language} />
             <View style={styles.bubble}><SpeechBubble text={message} language={language} tail="side" variant="childTitle" onReplay={replay}

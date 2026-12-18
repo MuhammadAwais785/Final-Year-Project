@@ -84,7 +84,7 @@ export function evaluateTranscript({ heard, confidence, acceptedAnswers = [], le
     const energyScore = scoreVoiceEnergy({ ...audioStats, level });
     if (energyScore >= passThreshold) {
       return {
-        heard: acceptedAnswers[0] ?? null,
+        heard: null, // no transcript: matched by voice energy only, so the "I heard" card stays hidden
         confidence: 0.72,
         score: energyScore,
         status: 'recognized',

@@ -17,7 +17,7 @@ function bump(recognizer) {
  */
 export async function listenForPrompt(recognizer, item, language, listenMs, { level } = {}) {
   const gen = bump(recognizer);
-  const { status, score } = await recognizer.recognize({
+  const { status, score, heard } = await recognizer.recognize({
     // Urdu also accepts Roman spellings, since Whisper may write Urdu words in Latin letters.
     acceptedAnswers: language === 'ur' ? [...item.ur.accepted, ...(item.ur.roman ?? [])] : item[language].accepted,
     language,
@@ -25,7 +25,8 @@ export async function listenForPrompt(recognizer, item, language, listenMs, { le
     ...(LEVELS.includes(level) ? { level } : {}),
   });
   if (generations.get(recognizer) !== gen) return null;
-  return { status, score };
+  // `heard` is for the on-screen card only; callers must not store it (BR-20).
+  return { status, score, heard };
 }
 
 // Use this instead of recognizer.cancel() so a late result is ignored.
