@@ -56,8 +56,9 @@ async function mount(element, child = { _id: 'kid', name: 'Ali', age: 5, languag
   return tree;
 }
 
-const noUrdu = (root) => screenTexts(root).forEach((s) => expect(s).not.toMatch(URDU));
-const noLatin = (root) => screenTexts(root).forEach((s) => expect(s).not.toMatch(LATIN_WORD));
+// A screen with no checked text would pass vacuously, so each check needs at least one text node.
+const noUrdu = (root) => { expect(screenTexts(root).length).toBeGreaterThan(0); screenTexts(root).forEach((s) => expect(s).not.toMatch(URDU)); };
+const noLatin = (root) => { expect(screenTexts(root).length).toBeGreaterThan(0); screenTexts(root).forEach((s) => expect(s).not.toMatch(LATIN_WORD)); };
 
 const store = (hasPin = true) => ({
   hasPin: async () => hasPin,
