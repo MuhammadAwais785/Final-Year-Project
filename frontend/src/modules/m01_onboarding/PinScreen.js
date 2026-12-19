@@ -26,6 +26,9 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
   const [checking, setChecking] = useState(false);
   const firstPin = useRef('');
   const busy = useRef(false);
+  const mounted = useRef(true);
+
+  useEffect(() => () => { mounted.current = false; }, []);
 
   useEffect(() => {
     let active = true;
@@ -33,6 +36,10 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
       if (!active) return;
       setLock(saved || initialLockState);
       setMode(exists ? 'verify' : 'create');
+      setClock(now());
+    }).catch(() => {
+      if (!active) return;
+      setMode('verify'); // storage unreadable: show the gate rather than a blank screen
       setClock(now());
     });
     return () => { active = false; };
@@ -72,16 +79,22 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
         onUnlocked?.();
       } else {
         const at = now();
-        const next = registerFailure(lock, at);
+        // A server lock (429) is saved by the store; reload it so it is not overwritten by the in-memory state.
+        const current = (await store.loadLockState().catch(() => null)) || lock;
+        const next = registerFailure(current, at);
         await store.saveLockState(next);
         setLock(next);
         setClock(at);
         setMessage(isLocked(next, at) ? null : { key: 'wrong', n: remainingAttempts(next) });
       }
+    } catch {
+      // Offline or server error while checking (UC-23); a failed save says so in confirm mode.
+      if (mounted.current) setMessage({ key: mode === 'verify' ? 'network' : 'saveFailed' });
     } finally {
+      busy.current = false;
+      if (!mounted.current) return;
       setChecking(false);
       setEntry('');
-      busy.current = false;
     }
   };
 

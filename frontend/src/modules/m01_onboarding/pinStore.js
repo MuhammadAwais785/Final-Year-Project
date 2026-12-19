@@ -21,7 +21,12 @@ export const hashPin = (pin, salt, c = PIN.HASH_ITERATIONS) => bytesToHex(pbkdf2
 
 async function readJson(key) {
   const raw = await AsyncStorage.getItem(key);
-  return raw ? JSON.parse(raw) : null;
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null; // damaged record: treated as not saved
+  }
 }
 
 export async function hasPin() {

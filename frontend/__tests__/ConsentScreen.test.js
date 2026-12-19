@@ -127,6 +127,46 @@ describe('ConsentScreen (FR-10, FR-16, BR-24)', () => {
   });
 });
 
+describe('ConsentScreen progress summaries toggle (BR-24, BR-25)', () => {
+  test('is off by default and cannot be turned on while the camera is off', async () => {
+    const { isOn, toggle, root } = await render();
+    expect(isOn('consent-summaries')).toBe(false);
+    expect(root.findByProps({ testID: 'consent-summaries' }).props.disabled).toBe(true);
+    await toggle('consent-summaries');
+    expect(isOn('consent-summaries')).toBe(false);
+  });
+
+  test('with the camera on it can be turned on and is saved as derivedSyncAllowed', async () => {
+    const onSaved = jest.fn();
+    const { toggle, save, isOn } = await render({ onSaved });
+    await toggle('consent-camera');
+    await toggle('consent-summaries');
+    expect(isOn('consent-summaries')).toBe(true);
+    await save();
+    expect(onSaved.mock.calls[0][0]).toMatchObject({ cameraAllowed: true, derivedSyncAllowed: true });
+  });
+
+  test('turning the camera off turns sharing off', async () => {
+    const { toggle, isOn } = await render();
+    await toggle('consent-camera');
+    await toggle('consent-summaries');
+    await toggle('consent-camera');
+    expect(isOn('consent-summaries')).toBe(false);
+  });
+});
+
+describe('ConsentScreen privacy wording (BR-24)', () => {
+  test('the summaries and privacy text say only camera mood numbers leave, never audio or video', async () => {
+    const { texts, toggle } = await render();
+    await toggle('consent-camera');
+    expect(texts()).toEqual(expect.arrayContaining([
+      'Share mood summaries',
+      'Only mood numbers worked out from the camera are shared, never pictures or video.',
+      'Voice and camera are processed only on this phone. Audio and video are never uploaded.',
+    ]));
+  });
+});
+
 describe('ToggleSwitch', () => {
   test('reports the opposite value and exposes its state to screen readers', () => {
     const onValueChange = jest.fn();
