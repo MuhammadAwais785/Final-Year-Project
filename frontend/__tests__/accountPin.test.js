@@ -83,4 +83,18 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     expect(resetWithPassword).toHaveBeenLastCalledWith({ password: 'Password123!', newPin: '9999' });
     expect(onResetSuccess).toHaveBeenCalledTimes(1);
   });
+
+  test('a server 429 saves the lock locally and the check fails (audit F50)', async () => {
+    const until = new Date(Date.now() + 600000).toISOString();
+    const verifyRemotePin = jest.fn().mockRejectedValue({ response: { status: 429, data: { lockedUntil: until } } });
+    const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
+    expect(await store.checkPin('1111')).toBe(false);
+    expect(await store.loadLockState()).toEqual({ failedAttempts: 0, lockedUntil: Date.parse(until) });
+  });
+
+  test('a network error is thrown to the screen, not turned into a wrong PIN', async () => {
+    const verifyRemotePin = jest.fn().mockRejectedValue(new Error('Network Error'));
+    const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
+    await expect(store.checkPin('1111')).rejects.toThrow('Network Error');
+  });
 });

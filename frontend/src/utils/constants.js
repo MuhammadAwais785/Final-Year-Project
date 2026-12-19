@@ -21,9 +21,14 @@ export const SPEECH = { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 };
 // Microphone levels for the on-device recogniser (M04). DEVICE TUNING: measured on one phone
 // (speech whole-clip RMS 0.015-0.025, silence 0.001); re-check on the demo phone.
 export const SPEECH_AUDIO = { VOICED_RMS: 0.015, MIN_PEAK_RMS: 0.03, MIN_VOICED_MS: 120, NOISE_VOICED_MS: 300,
-  ENERGY_MIN_RMS: 0.03, ENERGY_GOOD_RMS: 0.05, START_FRAMES: 3, MIN_SPEECH_MS: 300, END_SILENCE_MS: 800,
-  // Whisper encoder context (~50 per second, 1500 = 30 s). DEVICE TUNING: smaller = faster transcription.
-  MIN_AUDIO_CTX: 256, AUDIO_CTX_MARGIN: 64, TRIM_PAD_MS: 250, MIN_TRIM_MS: 1000 };
+  // ENERGY_MIN_MS: voiced length needed before loudness alone can pass a Level 1 sound (BR-16).
+  // JOB_WAIT_MS: longest wait for a cancelled model job to finish before the next one starts.
+  ENERGY_MIN_RMS: 0.03, ENERGY_GOOD_RMS: 0.05, ENERGY_MIN_MS: 450, JOB_WAIT_MS: 4000,
+  START_FRAMES: 3, MIN_SPEECH_MS: 300, END_SILENCE_MS: 800, TRIM_PAD_MS: 250, MIN_TRIM_MS: 1000 };
+// Blow-the-balloon game (breath control, microphone loudness only). DEVICE TUNING: THRESHOLD_RMS is the chunk RMS (0-1)
+// that counts as a blow; check on the demo phone. FILL_MS of steady blowing fills a balloon; it shrinks SHRINK_RATE times as
+// fast when the child pauses. POP_MS is how long the pop shows. STARS per balloon, ROUND_BALLOONS per round.
+export const BLOW = { THRESHOLD_RMS: 0.06, FILL_MS: 2500, SHRINK_RATE: 0.3, POP_MS: 1200, STARS: 2, ROUND_BALLOONS: 3 };
 // Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: consecutive passed rounds before promoting.
 // ROUND_PASS_RATIO: minimum correct/practiced ratio for a completed round to count as passed (to confirm with supervisor).
 export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7 };

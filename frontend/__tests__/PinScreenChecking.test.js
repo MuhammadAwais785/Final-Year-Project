@@ -73,7 +73,11 @@ describe('PinScreen checking state', () => {
     for (const d of '1234') await press(d);
     await ReactTestRenderer.act(async () => { tree.unmount(); });
     mounted.splice(0);
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
     await ReactTestRenderer.act(async () => { store.release(false); });
+    await ReactTestRenderer.act(async () => new Promise((r) => setTimeout(r, 0)));
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
     expect(onUnlocked).not.toHaveBeenCalled();
   });
 });

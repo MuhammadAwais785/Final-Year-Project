@@ -47,6 +47,11 @@ describe('shouldStartBreak', () => {
     expect(stressedActivity).toBeNull();
   });
 
+  test('two high readings 9 seconds apart are not enough samples (audit F41)', () => {
+    const indicators = [{ stress: 0.9, at: 0 }, { stress: 0.9, at: 9000 }];
+    expect(shouldStartBreak(indicators, ACTIVITIES.OBJECT_NAMING).startBreak).toBe(false);
+  });
+
   test('returns true when high stress is sustained across the window', () => {
     const indicators = makeIndicators([0.7, 0.8, 0.75, 0.9]);
     const { startBreak, stressedActivity } = shouldStartBreak(indicators, ACTIVITIES.COLOUR_MATCHING);

@@ -43,7 +43,7 @@ Compare words after normalising: lower case, trimmed, punctuation removed. For U
 ## Rules
 
 - **Privacy (BR-20, SEC-1):** audio is processed on the phone only. Never save, log or upload audio or transcripts of it. Return only the fields above.
-- **Permission:** call `requestMicrophone()` from `src/utils/permissions.js` before the first listen. If it is not `'granted'`, return `no_response` and let the game show the message.
+- **Permission:** call `requestMicrophone()` from `src/utils/permissions.js` before the first listen. If it is not `'granted'`, return `inconclusive` (an engine problem is never the child's miss, BR-22) and let the game show the message.
 - **Offline:** recognition must work without internet (OE-5).
 - Thresholds go in `src/utils/constants.js`, not hard-coded in the model code.
 

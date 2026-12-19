@@ -38,6 +38,15 @@ describe('M-08 syncService', () => {
     at: 1700000030000,
   };
 
+  test('toSyncPayload drops heard, audio, transcript and any extra keys (BR-20, audit F34)', () => {
+    const payload = toSyncPayload({
+      sessions: [{ ...sampleSession, transcript: 'x', audio: 'b64', round: { attemptLog: [] } }],
+      attempts: [{ ...sampleAttempt, heard: 'apel', audio: 'b64', transcript: 'x', extra: 1 }],
+    });
+    const text = JSON.stringify(payload);
+    ['heard', 'audio', 'transcript', 'extra', 'b64', 'apel', 'round'].forEach((k) => expect(text).not.toContain(k));
+  });
+
   test('toSyncPayload strips local synced flag and keeps BR-20 allowed keys only', () => {
     const payload = toSyncPayload({ sessions: [sampleSession], attempts: [sampleAttempt] });
     expect(payload.sessions[0]).not.toHaveProperty('synced');

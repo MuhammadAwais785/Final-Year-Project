@@ -172,4 +172,31 @@ describe('speech game saves sessions (UC-5 POST-1)', () => {
     expect(sessions.saveSession).toHaveBeenCalledTimes(1);
     expect(sessions.saveSession.mock.calls[0][1].partial).toBe(true);
   });
+  test('exit mid-round credits the stars already earned once (BR-28)', async () => {
+    const sessions = fake();
+    await render(['recognized'], { sessions, onExit: jest.fn() });
+    await wait();
+    await exitNow();
+    await exitNow();
+    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(rewards.addStars.mock.calls[0][1]).toBe(2);
+    expect(sessions.saveSession.mock.calls[0][1].partial).toBe(true);
+  });
+
+  test('a screen removed for a calming break credits earned stars', async () => {
+    const sessions = fake();
+    await render(['recognized'], { sessions });
+    await wait();
+    await act(async () => tree.unmount());
+    tree = null;
+    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(rewards.addStars.mock.calls[0][1]).toBe(2);
+  });
+
+  test('without an explicit level the session is saved without a level field (easy round, BR-14)', async () => {
+    const sessions = fake();
+    await render(['recognized', 'recognized'], { sessions });
+    await finishRound();
+    expect(sessions.saveSession.mock.calls[0][1]).not.toHaveProperty('level');
+  });
 });

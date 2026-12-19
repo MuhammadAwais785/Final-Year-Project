@@ -93,3 +93,8 @@ jest.mock('react-native-blob-util', () => ({
 jest.mock('./src/modules/m04_speech_ai/appRecognizer', () => ({
   appRecognizer: jest.requireActual('./src/modules/m04_speech_ai/mockRecognizer').speechRecognizer,
 }));
+
+// The shared microphone stream needs the native module: tests get a silent one or inject their own.
+jest.mock('./src/modules/m04_speech_ai/micStream', () => ({
+  micStream: { start: jest.fn(async () => {}), stop: jest.fn() },
+}));
