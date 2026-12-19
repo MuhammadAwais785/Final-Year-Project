@@ -320,3 +320,25 @@ describe('reviewer checks (BR-11, BR-12, BR-22)', () => {
     expect(summarize(state)).toEqual({ stars: 0, correct: 0, practiced: 1, inconclusive: 1 });
   });
 });
+
+describe('pickPrompts avoids the previous round last prompt (BR-15)', () => {
+  it('never opens with the avoided id when others exist', () => {
+    for (let seed = 1; seed < 60; seed++) {
+      expect(pickPrompts(['a', 'b', 'c'], 3, seeded(seed), 'a')[0]).not.toBe('a');
+    }
+  });
+  it('still works with a single id', () => {
+    expect(pickPrompts(['a'], 2, seeded(1), 'a')).toEqual(['a', 'a']);
+  });
+});
+
+describe('pickPrompts avoid: a shuffle that would open with the avoided id (BR-15)', () => {
+  // random() near 1 keeps the shuffle in order, so without `avoid` the round opens with 'a'.
+  const keepOrder = () => 0.999;
+  it('swaps the avoided id out of the first place', () => {
+    expect(pickPrompts(['a', 'b', 'c'], 3, keepOrder)[0]).toBe('a');
+    const p = pickPrompts(['a', 'b', 'c'], 3, keepOrder, 'a');
+    expect(p[0]).not.toBe('a');
+    expect([...p].sort()).toEqual(['a', 'b', 'c']);
+  });
+});

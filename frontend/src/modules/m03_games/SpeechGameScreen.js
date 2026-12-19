@@ -39,7 +39,8 @@ const persist = (sessions, childId, activity, level, startedAt, endedAt, state, 
     .catch(() => {});
 };
 
-const newRound = (ids, size) => createRound(pickPrompts(ids, size));
+// `avoid` = the prompt that ended the last round, so Play again never opens with it (BR-15).
+const newRound = (ids, size, avoid) => createRound(pickPrompts(ids, size, Math.random, avoid));
 
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
@@ -119,14 +120,15 @@ export default function SpeechGameScreen({
 
   useEffect(() => () => { mountedRef.current = false; }, []);
 
-  // Save a round once: the session (UC-5 POST-1) and, if it was finished, its stars (FR-6, FR-8).
+  // Save a round once: the session (UC-5 POST-1) and the stars it earned, finished or not (FR-6, FR-8).
   // Keyed by the round object, so re-renders, double taps and exit after Done cannot save twice.
   const childId = child?._id;
   const saveRound = (state) => {
     if (!childId || savedRoundRef.current === state || state.attemptLog.length === 0) return;
     savedRoundRef.current = state;
     persist(sessions, childId, content.activity, level, startedAtRef.current, now(), state, !state.finished, onSessionSaved);
-    const earned = state.finished ? summarize(state).stars : 0;
+    // Stars the child already saw count even if the round ends early (calming break, hold-to-exit) (BR-28).
+    const earned = summarize(state).stars;
     if (earned <= 0) return;
     rewards.addStars(childId, earned, now()).then((result) => {
       // only for this round: a late result must not show the badge on the next one
@@ -163,7 +165,7 @@ export default function SpeechGameScreen({
   };
 
   const playAgain = () => {
-    const fresh = newRound(ids, roundSize);
+    const fresh = newRound(ids, roundSize, round.promptIds[round.promptIds.length - 1]);
     roundRef.current = fresh;
     startedAtRef.current = now();
     setRound(fresh);
