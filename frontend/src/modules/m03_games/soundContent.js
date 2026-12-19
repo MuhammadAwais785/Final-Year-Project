@@ -11,20 +11,21 @@ const EAR = '👂';
 const MOUTH = '👄';
 const makeSound = (id, level, icon, en, ur) => ({ ...makeWordItem(id, en, ur, level), icon });
 
-// Level 3 reuses the object words through the shared helper, accepting only the word itself.
+// Level 3 reuses the object words through the shared helper; English accepts only the word itself,
+// Urdu keeps the object's own spellings (e.g. بال for ball). Level 1 has no bare "i"/"o" Roman spelling: they are fillers.
 const makeWord = (id) => {
   const o = objectItem(id);
   return makeSound(`word_${id}`, 3, o.icon,
     { accepted: [o.en.word], clue: `Say the word: ${o.en.word}` },
-    { accepted: [o.ur.word], roman: o.ur.roman, clue: `یہ لفظ بولیں: ${o.ur.word}` });
+    { accepted: o.ur.accepted, roman: o.ur.roman, clue: `یہ لفظ بولیں: ${o.ur.word}` });
 };
 
 export const SOUND_IMITATION = {
   version: 'v1',
   items: [
     makeSound('aa', 1, MOUTH, { accepted: ['aa', 'ah'], clue: 'Open your mouth wide: aa' }, { accepted: ['آ', 'آہ'], roman: ['aa', 'ah'], clue: 'منہ کھول کر بولیں: آ' }),
-    makeSound('ee', 1, MOUTH, { accepted: ['ee'], clue: 'Smile big and say: ee' }, { accepted: ['ای'], roman: ['ee', 'i'], clue: 'مسکرا کر بولیں: ای' }),
-    makeSound('oo', 1, MOUTH, { accepted: ['oo', 'ooh'], clue: 'Make your lips round: oo' }, { accepted: ['او'], roman: ['oo', 'o'], clue: 'ہونٹ گول کر کے بولیں: او' }),
+    makeSound('ee', 1, MOUTH, { accepted: ['ee'], clue: 'Smile big and say: ee' }, { accepted: ['ای'], roman: ['ee'], clue: 'مسکرا کر بولیں: ای' }),
+    makeSound('oo', 1, MOUTH, { accepted: ['oo', 'ooh'], clue: 'Make your lips round: oo' }, { accepted: ['او'], roman: ['oo'], clue: 'ہونٹ گول کر کے بولیں: او' }),
     makeSound('ma', 1, EAR, { accepted: ['ma', 'maa'], clue: 'Press your lips together: ma' }, { accepted: ['ما'], roman: ['ma', 'maa'], clue: 'ہونٹ ملا کر بولیں: ما' }),
     makeSound('ba', 1, EAR, { accepted: ['ba', 'baa'], clue: 'Pop your lips open: ba' }, { accepted: ['با'], roman: ['ba', 'baa'], clue: 'ہونٹ کھول کر بولیں: با' }),
     makeSound('pa', 1, EAR, { accepted: ['pa', 'paa'], clue: 'Blow a little puff: pa' }, { accepted: ['پا'], roman: ['pa', 'paa'], clue: 'ہلکی سی پھونک کے ساتھ بولیں: پا' }),

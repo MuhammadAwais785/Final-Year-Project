@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import ClarityMeter from './ClarityMeter';
 import { GAME_TEXT } from './gameText';
+import { isHallucination } from '../m04_speech_ai/transcript';
 
 const ARABIC = /[\u0600-\u06FF]/;
 
@@ -12,6 +13,7 @@ const ARABIC = /[\u0600-\u06FF]/;
  * `heard` stays in the screen's own state for the current prompt only (BR-20).
  */
 export default function HeardCard({ heard, level, language }) {
+  if (isHallucination(heard)) return null; // never show noise or a made-up phrase (BR-22)
   const t = GAME_TEXT[language];
   const rtl = language === 'ur';
   const wordLang = ARABIC.test(heard) ? 'ur' : 'en'; // the recogniser may write Urdu in Latin letters

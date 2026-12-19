@@ -1,3 +1,5 @@
+import { cleanTranscript, isHallucination } from '../m04_speech_ai/transcript';
+
 // Pure helpers for showing the AI's work (task 19). No React, no storage.
 // BR-20: the heard text is shown for the current prompt only; nothing here saves or logs it.
 
@@ -11,12 +13,15 @@ export function clarityLevel(score) {
 
 /**
  * What the "I heard" card shows, or null. Only recognised / incorrect answers with some text qualify;
- * silence and unclear audio (BR-22) show nothing, so the child never sees a guess from noise.
+ * silence, unclear audio (BR-22), noise tokens and known Whisper hallucinations ("Thank you.") show nothing,
+ * so the child never sees a guess from noise. A passed answer shows at least 2 dots (positive feedback only).
  */
 export function heardView(result) {
   if (!result || (result.status !== 'recognized' && result.status !== 'incorrect')) return null;
-  const heard = typeof result.heard === 'string' ? result.heard.trim().split(/\s+/).slice(0, 3).join(' ') : '';
-  return heard ? { heard, level: clarityLevel(result.score) } : null;
+  if (typeof result.heard !== 'string' || isHallucination(result.heard)) return null;
+  const heard = cleanTranscript(result.heard).split(' ').slice(0, 3).join(' ');
+  const level = clarityLevel(result.score);
+  return heard ? { heard, level: result.status === 'recognized' ? Math.max(2, level) : level } : null;
 }
 
 /** One entry per prompt of the round, in order, with the best score across its attempts (UI-4 summary). */
