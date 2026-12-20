@@ -13,6 +13,9 @@ export const GAME_TEXT = {
     playAgain: 'Play again',
     done: 'Done',
     exit: 'Grown-ups: hold to exit',
+    heardLabel: 'I heard:',
+    clarityLabel: (n) => `Clarity ${n} of 3`,
+    wordsTitle: 'Your words',
   },
   ur: {
     listening: 'سن رہے ہیں…',
@@ -25,5 +28,8 @@ export const GAME_TEXT = {
     playAgain: 'دوبارہ کھیلیں',
     done: 'ختم',
     exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں',
+    heardLabel: 'میں نے سنا:',
+    clarityLabel: (n) => `وضاحت: 3 میں سے ${n}`,
+    wordsTitle: 'آپ کے الفاظ',
   },
 };

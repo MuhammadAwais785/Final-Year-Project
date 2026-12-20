@@ -16,6 +16,8 @@
  *     with a 6 s clip). The recording ends at end-of-speech: about 800 ms of quiet after the
  *     child has spoken (SPEECH_AUDIO.END_SILENCE_MS), so a short answer does not wait out the
  *     whole window. `listenMs` is the hard cap: the recording always ends by then.
+ *   - Engine failures (mic denied, model load or transcribe error) resolve as 'inconclusive', never
+ *     'no_response': the child did not miss, so nothing counts against them (BR-22).
  *   - Supports optional `level` (1/2/3) from Sound Imitation (BR-16) using
  *     `scoreImitation()` and `imitationPassThreshold()`, or `scoreClarity()`
  *     for word games (BR-23).
@@ -23,7 +25,7 @@
 
 import { GAME, LEVELS, SPEECH, SPEECH_AUDIO } from '../../utils/constants';
 import { requestMicrophone } from '../../utils/permissions';
-import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech, trimToVoiced, SAMPLE_RATE } from './audioPcm';
+import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech, trimToVoiced } from './audioPcm';
 import { imitationPassThreshold, scoreClarity, scoreImitation } from './ClarityScorer';
 import { cleanTranscript, isNoiseOnly } from './transcript';
 
@@ -34,6 +36,8 @@ export const WHISPER_MODELS = {
 };
 
 const NO_RESPONSE = { heard: null, confidence: 0, score: 0, status: 'no_response' };
+// The engine failed (not the child): try again, never a miss (BR-22).
+const INCONCLUSIVE = { heard: null, confidence: 0, score: 0, status: 'inconclusive' };
 
 const ARABIC = /[\u0600-\u06FF]/;
 /** Whisper prompt in the target script only: a Latin word in an Urdu prompt invites Latin output. */
@@ -66,9 +70,10 @@ function bestWordScore(transcript, acceptedAnswers) {
  */
 export function scoreVoiceEnergy({ durationMs = 0, avgRms = 0, level } = {}) {
   if (level !== 1) return 0;
-  if (durationMs < 220 || avgRms < SPEECH_AUDIO.ENERGY_MIN_RMS) return 0;
+  // Only a SUSTAINED voiced sound counts: a short click or cough must not pass (BR-22).
+  if (durationMs < SPEECH_AUDIO.ENERGY_MIN_MS || avgRms < SPEECH_AUDIO.ENERGY_MIN_RMS) return 0;
   // Clear sustained vowel sound passes Level 1 threshold (PHONEME_PASS = 40)
-  return durationMs >= 450 && avgRms >= SPEECH_AUDIO.ENERGY_GOOD_RMS ? 55 : 45;
+  return avgRms >= SPEECH_AUDIO.ENERGY_GOOD_RMS ? 55 : 45;
 }
 
 /**
@@ -84,7 +89,7 @@ export function evaluateTranscript({ heard, confidence, acceptedAnswers = [], le
     const energyScore = scoreVoiceEnergy({ ...audioStats, level });
     if (energyScore >= passThreshold) {
       return {
-        heard: acceptedAnswers[0] ?? null,
+        heard: null, // no transcript: matched by voice energy only, so the "I heard" card stays hidden
         confidence: 0.72,
         score: energyScore,
         status: 'recognized',
@@ -134,22 +139,17 @@ export function createLazyWhisperContext({ initWhisper, modelAsset } = {}) {
 // Four threads is the sweet spot on mid-range phones; more only adds contention.
 const MAX_THREADS = 4;
 
-/** Encoder context for a clip: ~50 per second, capped at 1500 (30 s); short clips transcribe much faster. */
-export function audioCtxFor(seconds) {
-  return Math.min(1500, Math.max(SPEECH_AUDIO.MIN_AUDIO_CTX, Math.ceil(seconds * 50) + SPEECH_AUDIO.AUDIO_CTX_MARGIN));
-}
-
 /**
  * Confidence rule. whisper.rn gives no per-word probability, so we derive it from the audio:
  *  - 0.85 for a normal non-empty transcript;
  *  - 0.5 (below SPEECH.CONFIDENCE_MIN, so "inconclusive") when the text is suspiciously out of
  *    proportion with the audio: under 200 ms of voice (Whisper tends to invent words from a click),
  *    or 1.5 s+ of voice that produced a single character (not for Level 1, where one long "aa" is normal).
+ *  - Level 1 sounds are short by nature, so under 200 ms they stay confident only when the voice is clearly
+ *    loud (avgRms >= ENERGY_GOOD_RMS, like "آہ"); a quiet blip is more likely a click Whisper made a word of.
  */
-export function transcriptConfidence(text, { durationMs = 0 } = {}, level) {
-  // Level 1 sounds are short by nature ("آہ" in under 200 ms): never low-confidence (BR-16).
-  if (level === 1) return 0.85;
-  if (durationMs < 200) return 0.5;
+export function transcriptConfidence(text, { durationMs = 0, avgRms = 0 } = {}, level) {
+  if (durationMs < 200) return level === 1 && avgRms >= SPEECH_AUDIO.ENERGY_GOOD_RMS ? 0.85 : 0.5;
   if (level !== 1 && durationMs >= 1500 && text.replace(/\s/g, '').length < 2) return 0.5;
   return 0.85;
 }
@@ -158,14 +158,16 @@ export function transcriptConfidence(text, { durationMs = 0 } = {}, level) {
 export function resultFromRecording({ raw, stats, acceptedAnswers, level }) {
   const text = cleanTranscript(raw);
   if (!text) {
-    // Level 1 sounds: Whisper often drops a pure vowel, so judge by loudness and length (BR-16).
-    const fallback = evaluateTranscript({ heard: '', acceptedAnswers, level, audioStats: stats });
-    if (fallback.status === 'recognized') return fallback;
-    // Noise-only transcript with enough voiced audio = child spoke but Whisper could not tell.
-    if (isNoiseOnly(raw) && stats.durationMs >= SPEECH_AUDIO.NOISE_VOICED_MS) {
-      return { heard: null, confidence: 0.3, score: 0, status: 'inconclusive' };
+    // "*cough*", "[BLANK_AUDIO]", "(music)": Whisper heard a non-speech sound, so the voice-energy
+    // fallback must NOT turn it into a pass. Voiced audio = child spoke but Whisper could not tell.
+    if (isNoiseOnly(raw)) {
+      return stats.durationMs >= SPEECH_AUDIO.NOISE_VOICED_MS
+        ? { heard: null, confidence: 0.3, score: 0, status: 'inconclusive' }
+        : { ...NO_RESPONSE };
     }
-    return { ...NO_RESPONSE };
+    // Truly empty transcript at Level 1: Whisper often drops a pure vowel, so judge by loudness and length (BR-16).
+    const fallback = evaluateTranscript({ heard: '', acceptedAnswers, level, audioStats: stats });
+    return fallback.status === 'recognized' ? fallback : { ...NO_RESPONSE };
   }
   return evaluateTranscript({
     heard: text,
@@ -193,6 +195,10 @@ export function createWhisperRecognizer({
   clearTimeout: clearTimer = clearTimeout,
 } = {}) {
   let current = null; // the one running recognize() call
+  let lastChunks = null; // the newest run's chunk list, kept only so tests can see it is emptied (BR-20)
+  // Settles when the newest model job has ended: a new transcribeData must wait for it, or whisper.rn
+  // throws "Context is already transcribing" after a cancel.
+  let jobTail = Promise.resolve();
 
   /** Stop listening and transcribing now; the pending recognize() resolves as no_response. */
   function cancel() {
@@ -205,6 +211,7 @@ export function createWhisperRecognizer({
     return new Promise((resolve) => {
       const run = { done: false, chunks: [], timer: null, wake: null, streaming: false, job: null };
       current = run;
+      lastChunks = run.chunks;
 
       const stopStream = () => {
         if (!run.streaming) return Promise.resolve();
@@ -237,14 +244,16 @@ export function createWhisperRecognizer({
       run.abort = () => finish({ ...NO_RESPONSE });
 
       (async () => {
-        if ((await checkMicrophone()) !== 'granted' || run.done) return finish({ ...NO_RESPONSE });
+        const mic = await checkMicrophone();
+        if (run.done) return undefined;
+        if (mic !== 'granted') return finish({ ...INCONCLUSIVE }); // engine problem, not the child's miss
         const ctx = typeof getContext === 'function' ? await getContext() : null;
-        if (!ctx || run.done) return finish({ ...NO_RESPONSE });
+        if (run.done) return undefined;
+        if (!ctx) return finish({ ...INCONCLUSIVE });
 
         // Record into memory only (BR-20, SEC-1): nothing is written to disk.
         // The recording ends at end-of-speech, or at listenMs (the hard cap), whichever comes first.
         const ended = new Promise((wake) => { run.wake = wake; });
-        run.timer = setTimer(() => run.wake(), listenMs);
         const endOfSpeech = createEndOfSpeech({
           voicedRms: SPEECH_AUDIO.VOICED_RMS,
           startFrames: SPEECH_AUDIO.START_FRAMES,
@@ -253,7 +262,7 @@ export function createWhisperRecognizer({
         });
         run.streaming = true;
         await audioStream.start((b64) => {
-          if (run.done) return;
+          if (run.done || !run.streaming) return; // late chunk after stop: drop it (BR-20)
           const bytes = base64ToBytes(b64);
           run.chunks.push(bytes);
           if (endOfSpeech(bytes)) run.wake();
@@ -263,6 +272,8 @@ export function createWhisperRecognizer({
           try { audioStream.stop(); } catch (_) { /* already stopped */ }
           return undefined;
         }
+        // The cap counts from when the recorder is really running, not from before it started.
+        run.timer = setTimer(() => run.wake(), listenMs);
         await ended;
         if (run.done) return undefined;
         await stopStream();
@@ -277,22 +288,34 @@ export function createWhisperRecognizer({
 
         // Transcribe only the voiced span (+ padding): the model cost grows with clip length.
         pcm = trimToVoiced(pcm);
+        await waitForPreviousJob();
+        if (run.done) return undefined;
         run.job = ctx.transcribeData(pcm.buffer, {
           language: language === 'ur' ? 'ur' : 'en',
           prompt: promptFor(acceptedAnswers, language),
           maxLen: 0,
           maxThreads: MAX_THREADS,
-          audioCtx: audioCtxFor(pcm.length / 2 / SAMPLE_RATE),
           temperatureInc: 0, // no fallback re-decoding
         });
-        run.job.promise.then(() => { run.jobSettled = true; }, () => { run.jobSettled = true; });
+        const settled = run.job.promise.then(() => { run.jobSettled = true; }, () => { run.jobSettled = true; });
+        jobTail = settled;
         pcm = null;
         const res = await run.job.promise;
         if (run.done) return undefined;
         return finish(resultFromRecording({ raw: res?.result, stats, acceptedAnswers, level }));
-      })().catch(() => finish({ ...NO_RESPONSE }));
+      })().catch(() => finish({ ...INCONCLUSIVE })); // a thrown engine error is not the child's miss
     });
   }
 
-  return { recognize, cancel };
+  /** Wait for the previous model job to end, but never longer than JOB_WAIT_MS (a stuck job must not block play). */
+  function waitForPreviousJob() {
+    let timer = null;
+    const cap = new Promise((resolve) => { timer = setTimer(resolve, SPEECH_AUDIO.JOB_WAIT_MS); });
+    return Promise.race([jobTail, cap]).then(() => { if (timer) clearTimer(timer); });
+  }
+
+  /** Number of PCM chunks still held in memory by the newest run (0 once it has ended, BR-20). */
+  const bufferedChunks = () => (lastChunks ? lastChunks.length : 0);
+
+  return { recognize, cancel, bufferedChunks };
 }

@@ -73,14 +73,21 @@ export function computeAudioStats(pcm) {
   };
 }
 
-/** RMS (0-1) of one 20 ms frame of 16-bit samples starting at `byteOffset` in `view`. */
-function frameRms(view, byteOffset) {
+/** RMS (0-1) of `count` 16-bit samples starting at `byteOffset` in `view` (default: one 20 ms frame). */
+function frameRms(view, byteOffset, count = FRAME_SAMPLES) {
+  if (count <= 0) return 0;
   let sum = 0;
-  for (let i = 0; i < FRAME_SAMPLES; i++) {
+  for (let i = 0; i < count; i++) {
     const v = view.getInt16(byteOffset + i * 2, true) / 32768;
     sum += v * v;
   }
-  return Math.sqrt(sum / FRAME_SAMPLES);
+  return Math.sqrt(sum / count);
+}
+
+/** RMS (0-1) of a whole chunk of PCM bytes: one loudness reading per chunk (blow-the-balloon game). */
+export function chunkRms(bytes) {
+  const samples = Math.floor(bytes.length / 2);
+  return frameRms(new DataView(bytes.buffer, bytes.byteOffset, samples * 2), 0, samples);
 }
 
 /**

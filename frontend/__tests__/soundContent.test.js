@@ -40,7 +40,8 @@ describe('Sound imitation content (UC-13, BR-10, BR-16)', () => {
       const item = soundItem(id);
       expect(o).toBeTruthy();
       expect(item.icon).toBe(o.icon);
-      ['en', 'ur'].forEach((lang) => expect(item[lang].accepted).toEqual([o[lang].word]));
+      expect(item.en.accepted).toEqual([o.en.word]);
+      expect(item.ur.accepted).toEqual(o.ur.accepted); // e.g. بال for ball
     });
   });
 

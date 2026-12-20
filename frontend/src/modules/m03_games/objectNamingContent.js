@@ -10,7 +10,7 @@ export const OBJECT_NAMING = {
   version: 'v1',
   items: [
     makeItem('apple', '🍎', { accepted: ['apple'], clue: 'It is a red fruit that is crunchy.' }, { accepted: ['سیب'], roman: ['seb', 'saib'], clue: 'یہ لال اور مزیدار پھل ہے۔' }),
-    makeItem('banana', '🍌', { accepted: ['banana'], clue: 'It is a yellow fruit with a peel.' }, { accepted: ['کیلا'], roman: ['kela'], clue: 'یہ پیلا پھل ہے جس پر چھلکا ہوتا ہے۔' }),
+    makeItem('banana', '🍌', { accepted: ['banana'], clue: 'It is a yellow fruit with a peel.' }, { accepted: ['کیلا'], roman: ['kela', 'kaila', 'kayla'], clue: 'یہ پیلا پھل ہے جس پر چھلکا ہوتا ہے۔' }),
     makeItem('mango', '🥭', { accepted: ['mango'], clue: 'It is a sweet fruit that grows in summer.' }, { accepted: ['آم'], roman: ['aam'], clue: 'یہ گرمیوں کا میٹھا پھل ہے۔' }),
     makeItem('ball', '⚽', { accepted: ['ball'], clue: 'It is round and we kick or throw it.' }, { accepted: ['گیند', 'بال'], roman: ['gaind', 'gend', 'ball'], clue: 'یہ گول ہوتی ہے اور ہم اس سے کھیلتے ہیں۔' }),
     makeItem('cat', '🐱', { accepted: ['cat', 'kitty', 'kitten'], clue: 'It says meow.' }, { accepted: ['بلی', 'بلّی'], roman: ['billi'], clue: 'یہ میاؤں میاؤں کرتی ہے۔' }),
@@ -24,7 +24,7 @@ export const OBJECT_NAMING = {
     makeItem('egg', '🥚', { accepted: ['egg'], clue: 'It comes from a hen.' }, { accepted: ['انڈا'], roman: ['anda'], clue: 'یہ مرغی دیتی ہے۔' }),
     makeItem('sun', '☀️', { accepted: ['sun'], clue: 'It shines bright in the sky.' }, { accepted: ['سورج'], roman: ['suraj', 'sooraj'], clue: 'یہ آسمان میں چمکتا ہے۔' }),
     makeItem('tree', '🌳', { accepted: ['tree'], clue: 'It has a trunk and green leaves.' }, { accepted: ['درخت', 'پیڑ'], roman: ['darakht', 'pair', 'ped'], clue: 'اس کے سبز پتے ہوتے ہیں۔' }),
-    makeItem('house', '🏠', { accepted: ['house', 'home'], clue: 'It is where we live.' }, { accepted: ['گھر', 'مکان'], roman: ['ghar', 'makan'], clue: 'یہ وہ جگہ ہے جہاں ہم رہتے ہیں۔' }),
+    makeItem('house', '🏠', { accepted: ['house', 'home'], clue: 'It is where we live.' }, { accepted: ['گھر', 'مکان'], roman: ['ghar', 'gher', 'makan'], clue: 'یہ وہ جگہ ہے جہاں ہم رہتے ہیں۔' }),
   ],
 };
 

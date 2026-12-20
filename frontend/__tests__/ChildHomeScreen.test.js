@@ -45,14 +45,14 @@ describe('ChildHomeScreen (UI-06)', () => {
     const root = await render({ name: 'Ali', language: 'en' }, { stars: 12 });
     expect(root.findByType(SpeechBubble).props.text).toBe("Hello Ali! Let's play!");
     expect(root.findByType(StarCounter).props.count).toBe(12);
-    expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['What is this?', 'Colours', 'Copy the sound']);
+    expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['What is this?', 'Colours', 'Copy the sound', 'Blow the balloon']);
     expect(root.findByType(HoldToExitButton).props.label).toBe('Grown-ups: hold to exit');
   });
 
   test("uses the child's language: Urdu text, right to left (BR-3)", async () => {
     const root = await render({ name: 'علی', language: 'ur' });
     expect(root.findByType(SpeechBubble).props.text).toBe('ہیلو علی! آئیں کھیلیں!');
-    expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['یہ کیا ہے؟', 'رنگ', 'آواز دہرائیں']);
+    expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['یہ کیا ہے؟', 'رنگ', 'آواز دہرائیں', 'غبارہ پھلائیں']);
     expect(root.findAllByType(GameTile).every((t) => t.props.language === 'ur')).toBe(true);
     expect(root.findByType(HoldToExitButton).props.label).toBe('والدین: باہر نکلنے کے لیے دبا کر رکھیں');
   });
@@ -106,7 +106,7 @@ describe('ChildHomeScreen (UI-06)', () => {
     const root = await render({ name: 'Ali', language: 'en' });
     const buttons = root.findAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string');
     const labels = buttons.map((b) => b.props.accessibilityLabel);
-    expect(labels.sort()).toEqual(['Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'What is this?']);
+    expect(labels.sort()).toEqual(['Blow the balloon', 'Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'What is this?']);
   });
 });
 

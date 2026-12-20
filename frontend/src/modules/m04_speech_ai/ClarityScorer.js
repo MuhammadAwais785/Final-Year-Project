@@ -9,7 +9,8 @@
  *  - Targets of 4 letters or fewer: only the word plus one ending letter
  *    ("cat" → "cats")                              → 85; anything else → 0
  *  - Targets of 5+ letters: one letter more or less at the end ("appl", "apples") → 85,
- *    otherwise edit distance ≤ 1 ("aple" vs "apple") → 60
+ *    otherwise one letter missing or added after the same first letter ("aple" vs "apple") → 60;
+ *    a swapped letter ("while" for "white", "mouse" for "house", "bonana") never passes
  *  - No match                                      → 0
  */
 
@@ -18,21 +19,18 @@ import { IMITATION, LEVELS } from '../../utils/constants';
 // Targets shorter than this need an exact match; longer ones allow one slip.
 const MIN_LENGTH_FOR_TYPO = 5;
 
-/** Collapse consecutive identical characters ("aaa" → "a", "maaa" → "ma") for phoneme checks. */
-function squeezeRepeats(word) {
-  return word.replace(/(.)\1+/g, '$1');
-}
-
 const URDU_SCRIPT = /[\u0600-\u06FF]/;
+const URDU_SHORT_ENDINGS = ['\u06D2', '\u06CC', '\u0648\u06BA']; // ے ی وں
 
 /**
  * Sound-alike key for a NORMALISED Urdu word (BR-3). Whisper spells one spoken word many ways:
- * ح ھ → ہ, ث ص → س, ذ ض ظ → ز, ط → ت, ة → ہ; then every ہ that is not the first letter is dropped
- * (it inserts aspiration: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
+ * ح ة → ہ, ث ص → س, ذ ض ظ → ز, ط → ت; then every ہ that is not the first letter is dropped
+ * (Whisper inserts it: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
+ * ھ is real aspiration and stays, so پل ≠ پھل, گر ≠ گھر, بورا ≠ بھورا.
  */
 export function phoneticKey(word) {
   return word
-    .replace(/[\u062D\u06BE\u0629]/g, '\u06C1')
+    .replace(/[\u062D\u0629]/g, '\u06C1')
     .replace(/[\u062B\u0635]/g, '\u0633')
     .replace(/[\u0630\u0636\u0638]/g, '\u0632')
     .replace(/\u0637/g, '\u062A')
@@ -63,6 +61,16 @@ function editDistance(a, b) {
 }
 
 /**
+ * True when `w` is a one-letter slip of `target` (60 points): same first letter and exactly one letter
+ * missing or added ("aple" for "apple"). A swapped letter is a different word ("while"/"white",
+ * "mouse"/"house", "neela"/"peela", "bonana"), and a missing aspiration ھ ("بورا"/"بھورا") is too (BR-3).
+ */
+function isSmallSlip(w, target) {
+  if (w[0] !== target[0] || Math.abs(w.length - target.length) !== 1 || editDistance(w, target) !== 1) return false;
+  return w.replace(/\u06BE/g, '') !== target.replace(/\u06BE/g, '');
+}
+
+/**
  * Normalise a word for comparison (BR-3). English: lowercase, punctuation removed.
  * Urdu: Whisper spells the same sound several ways, so we fold the variants together:
  * diacritics (zer/zabar/pesh/shadd) dropped, ي/ى → ی, ك → ک, ه/ۀ/ۂ/ە → ہ, أ/إ/ٱ → ا, a word-final ہ → ا
@@ -89,15 +97,15 @@ function normalise(word) {
 
 const URDU_PHONEMES = {
   '\u0622': 'a', '\u0627': 'a', '\u0639': 'a', '\u06CC': 'i', '\u06D2': 'i', '\u0648': 'u',
-  '\u0628': 'b', '\u067E': 'b', '\u0645': 'm', '\u062A': 't', '\u0679': 't', '\u0637': 't',
-  '\u062F': 'd', '\u0688': 'd', '\u0646': 'n', '\u06BA': 'n', '\u06A9': 'k', '\u0642': 'k',
+  '\u0628': 'b', '\u067E': 'p', '\u0645': 'm', '\u062A': 't', '\u0679': 't', '\u0637': 't',
+  '\u062F': 'd', '\u0688': 'd', '\u0646': 'n', '\u06BA': '', '\u06A9': 'k', '\u0642': 'k',
   '\u06AF': 'g', '\u06C1': '', '\u062D': '', '\u06BE': '', '\u0629': '',
 };
-const LATIN_PHONEMES = { a: 'a', e: 'i', i: 'i', y: 'i', o: 'u', u: 'u', w: 'u', p: 'b', h: '' };
+const LATIN_PHONEMES = { a: 'a', e: 'i', i: 'i', y: 'i', o: 'u', u: 'u', w: 'u', h: '' };
 
 /**
  * Rough "what it sounds like" key for Sound Imitation levels 1-2 (BR-16): the goal is a similar
- * SOUND, not the exact spelling. Urdu and English letters map to a few phonemes (p=b, h ignored,
+ * SOUND, not the exact spelling. Urdu and English letters map to a few phonemes (h ignored,
  * vowels folded), spaces/hyphens removed and repeats collapsed ("aa" = "a", "bbaa" = "ba").
  */
 export function soundKey(text) {
@@ -114,20 +122,56 @@ export function soundKey(text) {
   return out.replace(/(.)\1+/g, '$1');
 }
 
-/** Sound-level score (0/55/70/100) of one heard key against one target key. */
-function soundScore(h, t) {
-  if (!h || !t) return 0;
-  if (h === t) return 100;
-  const [long, short] = h.length >= t.length ? [h, t] : [t, h];
-  // One extra phoneme around the target ("au" for "u", "ba" for "b"); a single-phoneme target
-  // only tolerates an extra "a" so that "ai" does not pass for "a".
-  if (long.length === short.length + 1 && long.includes(short)) {
-    const extra = long.startsWith(short) ? long.slice(-1) : long[0];
-    if (short.length >= 2 || extra === 'a') return 70;
+// Pure-vowel spellings per vowel sound (Level 1 single vowels). A bare "A", "I" or "Uh", and "Ha", "Hey",
+// "Wow", "Huh", "Yeah", "آپ", are fillers or hallucinations, not the child's sound (BR-16, BR-22).
+const VOWEL_FORMS = {
+  a: [/^(?:a{2,}h*|ah+)$/, /^[\u0622\u0627\u0639]+\u06BA?$/],
+  i: [/^(?:e+|[ei]{2,})$/, /^\u0627?[\u06CC\u06D2]+$/],
+  u: [/^(?:o{2,}h*|oh+)$/, /^(?:[\u0622\u0627]?\u0648+|\u06C1\u0648+)$/], // Urdu "ہو"/"آو" are device spellings of او
+};
+
+/** 'a' | 'i' | 'u' when a NORMALISED word is a pure vowel sound of that kind, else null. */
+function vowelClass(word) {
+  return Object.keys(VOWEL_FORMS).find((k) => VOWEL_FORMS[k].some((re) => re.test(word))) ?? null;
+}
+
+const CONSONANT_VOWEL = /^[bpmtdnkg][aiu]$/;
+
+/**
+ * Level 1 score of one heard word for one target (BR-16). A single vowel target needs a pure vowel word of
+ * the same vowel. A consonant+vowel target ("ma") needs that consonant FIRST and a vowel after it, so
+ * "Hmm"/"Mm"/"ہم" never pass for ma; "مہ" does because a final ہ is read as ا.
+ */
+function level1Score(word, tKey) {
+  const h = soundKey(word);
+  if (!h || !tKey) return 0;
+  if (tKey.length === 1) {
+    if (vowelClass(normalise(word)) !== tKey) return 0;
+    return h === tKey ? 100 : 70;
   }
-  // Same first sound, one slip after it ("m" vs "n" stays different).
-  if (t.length >= 3 && h[0] === t[0] && editDistance(h, t) <= 1) return 55;
-  return 0;
+  if (CONSONANT_VOWEL.test(tKey)) {
+    if (h === tKey) return 100;
+    // A repeated syllable ("Mama", "ماما" for ma) is still the right sound.
+    if (h.length % tKey.length === 0 && h === tKey.repeat(h.length / tKey.length)) return 85;
+    return h[0] === tKey[0] && /^.[aiu]{1,2}$/.test(h) && h.includes(tKey[1]) ? 70 : 0;
+  }
+  return h === tKey ? 100 : 0;
+}
+
+/**
+ * Level 2 score (BR-16). The targets are doubled syllables ("ba-ba"): the syllable must be heard TWICE,
+ * so "maa", "Dad" or "Daddy" never pass for ma-ma / da-da. No edit-distance leniency.
+ */
+function level2Score(hKey, tKey) {
+  if (!hKey || !tKey) return 0;
+  if (hKey === tKey) return 100;
+  const half = tKey.length / 2;
+  const syllable = tKey.slice(0, half);
+  if (!Number.isInteger(half) || syllable + syllable !== tKey) return 0;
+  // "ba ba ba": more repeats of the same syllable still count.
+  if (hKey.length > tKey.length && hKey.length % syllable.length === 0 && hKey === syllable.repeat(hKey.length / syllable.length)) return 85;
+  // One extra phoneme after the second syllable ("mamas").
+  return hKey.startsWith(tKey) && hKey.length === tKey.length + 1 ? 70 : 0;
 }
 
 /**
@@ -157,10 +201,13 @@ export function scoreClarity(transcript, expectedWord) {
     const gap = Math.abs(w.length - target.length);
     if (w === target) score = 100;
     else if (target.length < MIN_LENGTH_FOR_TYPO) {
-      // Short words: exact, or the word plus one ending letter (cat → cats)
-      if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
+      // Short words: exact, or the word plus one ending letter (cat → cats). Urdu has no such rule,
+      // only a plural/feminine ending: کتا → کتے, کتی, کتوں (but "کتاب" is a different word).
+      if (URDU_SCRIPT.test(target)) {
+        if (URDU_SHORT_ENDINGS.some((end) => w === target + end)) score = 85;
+      } else if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
     } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
-    else if (editDistance(w, target) <= 1) score = 60;
+    else if (isSmallSlip(w, target)) score = 60;
     // Urdu targets only: same sound, different spelling (device: ہرا heard as حرہا, ہرہا).
     if (score < 85 && URDU_SCRIPT.test(target) && phoneticKey(w) === phoneticKey(target)) score = 85;
     if (score > bestScore) {
@@ -208,31 +255,18 @@ export function scoreImitation(transcript, expectedOrAccepted, level = LEVELS?.[
     const target = normalise(rawTarget);
     if (!target) continue;
 
-    // 1. Standard clarity rules first (exact = 100, plural/prefix = 85, 5+ typo = 60).
-    let score = scoreClarity(transcript, rawTarget).score;
-
-    // 2. Level-specific leniency for short sounds (Level 1) and syllables (Level 2).
-    if (score === 0 && level === 1) {
-      const targetSqueezed = squeezeRepeats(target);
-      for (const w of words) {
-        // Vowel stretches / truncated single sounds ("a" or "aaa" for "aa", "maaa" for "ma").
-        if (squeezeRepeats(w) === targetSqueezed) {
-          score = Math.max(score, 50);
-        }
-      }
-    } else if (score === 0 && level === 2) {
-      const targetSqueezed = squeezeRepeats(target);
-      for (const w of words) {
-        if (squeezeRepeats(w) === targetSqueezed || (target.length >= 4 && editDistance(w, target) <= 1)) {
-          score = Math.max(score, 55);
-        }
-      }
-    }
-
-    // 3. Levels 1-2: a similar sound counts even when spelled differently (BR-16).
+    let score = 0;
     if (level === 1 || level === 2) {
+      // Levels 1-2 score by SOUND (BR-16); the word rules below would pass "Mat" for ma or "Dad" for da-da.
+      if (words.includes(target)) score = 100;
       const tKey = soundKey(rawTarget);
-      for (const w of [...words, heard]) score = Math.max(score, soundScore(soundKey(w), tKey));
+      if (level === 1) {
+        for (const w of words) score = Math.max(score, level1Score(w, tKey));
+      } else {
+        for (const k of [...words.map(soundKey), soundKey(heard)]) score = Math.max(score, level2Score(k, tKey));
+      }
+    } else {
+      score = scoreClarity(transcript, rawTarget).score;
     }
 
     if (score > bestScore) bestScore = score;

@@ -8,7 +8,8 @@ describe('soundKey (BR-16)', () => {
   test('folds spellings to one sound', () => {
     expect(soundKey('ma-ma')).toBe(soundKey('mama'));
     expect(soundKey('Oh.')).toBe(soundKey('oo'));
-    expect(soundKey('پا')).toBe(soundKey('باہ'));
+    expect(soundKey('پا')).not.toBe(soundKey('باہ')); // p and b are different sounds (BR-16)
+    expect(soundKey('papa')).not.toBe(soundKey('baba'));
     expect(soundKey('bbaa')).toBe('ba');
     expect(soundKey('baba')).toBe('baba');
   });
@@ -16,8 +17,8 @@ describe('soundKey (BR-16)', () => {
 
 describe('scoreImitation by sound, levels 1-2', () => {
   test.each([
-    ['او', 'آو', 1], ['او', 'ہو', 1], ['پا', 'باہ', 1], ['آ', 'آہ', 1], ['ما', 'مہ', 1],
-    ['oo', 'Oh.', 1], ['ee', 'E.', 1], ['aa', 'Ah.', 1], ['pa', 'Ba', 1],
+    ['او', 'آو', 1], ['او', 'ہو', 1], ['آ', 'آہ', 1], ['ما', 'مہ', 1],
+    ['oo', 'Oh.', 1], ['ee', 'E.', 1], ['aa', 'Ah.', 1], ['pa', 'Pa', 1],
     ['ma-ma', 'mama', 2], ['ba-ba', 'Baba', 2],
   ])('%s heard as %s passes', (target, heard, level) => {
     expect(passes(heard, [target], level)).toBe(true);
@@ -29,8 +30,7 @@ describe('scoreImitation by sound, levels 1-2', () => {
     expect(passes(heard, [target], 1)).toBe(false);
   });
 
-  // Known: p and b are one phoneme by design, so ba/pa and ba-ba/pa-pa share a key.
-  test('only the known ba/pa sound keys collide at the same level', () => {
+  test('no two items of one level share a sound key', () => {
     const collisions = [];
     [1, 2].forEach((level) => ['en', 'ur'].forEach((lang) => {
       const seen = {};
@@ -40,13 +40,14 @@ describe('scoreImitation by sound, levels 1-2', () => {
         seen[k] = i.id;
       });
     }));
-    expect(collisions).toEqual(['1/en: ba = pa', '1/ur: ba = pa', '2/en: ba-ba = pa-pa', '2/ur: ba-ba = pa-pa']);
+    expect(collisions).toEqual([]);
   });
 });
 
 describe('level 1 confidence (BR-16, BR-22)', () => {
-  test('short voiced sound is never low-confidence at level 1', () => {
-    expect(transcriptConfidence('آہ', { durationMs: 150 }, 1)).toBeGreaterThanOrEqual(0.6);
+  test('a short level-1 sound is confident only when the voice is clearly loud', () => {
+    expect(transcriptConfidence('آہ', { durationMs: 150, avgRms: 0.06 }, 1)).toBeGreaterThanOrEqual(0.6);
+    expect(transcriptConfidence('آہ', { durationMs: 150, avgRms: 0.02 }, 1)).toBeLessThan(0.6);
     expect(transcriptConfidence('آہ', { durationMs: 2000 }, 1)).toBeGreaterThanOrEqual(0.6);
     expect(transcriptConfidence('x', { durationMs: 150 }, 3)).toBeLessThan(0.6);
   });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import GameTile from '../../components/GameTile';
@@ -11,6 +11,7 @@ import { ACTIVITIES, LEVELS } from '../../utils/constants';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { GREETING } from './homeText';
+import BlowBalloonScreen from './BlowBalloonScreen';
 import LevelBadges from './LevelBadges';
 import { levelSummary } from './levelBadgesText';
 
@@ -21,6 +22,9 @@ export const GAMES = [
   { id: ACTIVITIES.SOUND_IMITATION, icon: '\u{1F442}', tone: 'mint', title: { en: 'Copy the sound', ur: 'آواز دہرائیں' } },
 ];
 
+// Breath-control game: opened inside this screen, so it needs no route (not a speech activity, no levels).
+export const BALLOON_GAME = { id: 'blow_balloon', icon: '\u{1F388}', tone: 'peach', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
+
 const TEXT = {
   en: { greeting: GREETING.en, kid: 'Kid', exit: 'Grown-ups: hold to exit' },
   ur: { greeting: GREETING.ur, kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں' },
@@ -28,17 +32,25 @@ const TEXT = {
 
 /**
  * Child Mode home (UI-06, design: child_mode_voice_games_english / _urdu).
- * Shows the active child's name, stars, the Doctor's greeting and the three games,
+ * Shows the active child's name, stars, the Doctor's greeting and the three speech games and the balloon game,
  * in the child's own language (BR-3). Optional `levels` ({ [gameId]: { level, unlocked } }) adds level pills (FR-9). There is no other way out than holding the exit button.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels }) {
+export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, balloonProps }) {
+  const [balloonOpen, setBalloonOpen] = useState(false);
+  const [bonus, setBonus] = useState(0); // stars from the balloon game, until the parent's count catches up
+  useEffect(() => setBonus(0), [stars]);
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = TEXT[language];
   const rtl = language === 'ur';
   const name = child?.name ?? '';
   const greeting = text.greeting(name);
-  const { speaking, replay } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
+  const { speaking, replay, stop: stopGreeting } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
+
+  if (balloonOpen) {
+    const close = (earned = 0) => { setBonus((b) => b + earned); setBalloonOpen(false); };
+    return <BlowBalloonScreen startStars={stars + bonus} voice={voice} {...balloonProps} onDone={close} onExit={close} />;
+  }
 
   return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content}>
@@ -50,7 +62,7 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
             <Text style={[textStyle('headlineSm', language), styles.kidName]}>{name}</Text>
           </View>
         </View>
-        <StarCounter count={stars} language={language} />
+        <StarCounter count={stars + bonus} language={language} />
       </View>
 
       <View style={styles.doctorArea}>
@@ -74,6 +86,14 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
             onPress={() => onSelectGame?.(game.id)}
           />;
         })}
+        <GameTile
+          testID={`game-${BALLOON_GAME.id}`}
+          title={BALLOON_GAME.title[language]}
+          icon={BALLOON_GAME.icon}
+          tone={BALLOON_GAME.tone}
+          language={language}
+          onPress={() => { stopGreeting(); setBalloonOpen(true); }}
+        />
       </View>
 
       <HoldToExitButton label={text.exit} onExit={onExit} language={language} />

@@ -15,7 +15,7 @@ import { DEFAULT_CONSENT, loadConsent, saveConsent } from './consentStore';
 // English messages stay exported for tests and callers.
 export const MESSAGES = CONSENT_TEXT.en.messages;
 
-function ConsentRow({ language, testID, icon, iconStyle, title, badge, badgeStyle, badgeTextStyle, description, value, onChange }) {
+function ConsentRow({ language, testID, icon, iconStyle, title, badge, badgeStyle, badgeTextStyle, description, value, onChange, disabled }) {
   const flip = language === 'ur' && styles.flip;
   return <View style={[styles.row, flip]}>
     <View style={[styles.rowIcon, iconStyle]}><Text style={styles.rowIconText}>{icon}</Text></View>
@@ -26,7 +26,7 @@ function ConsentRow({ language, testID, icon, iconStyle, title, badge, badgeStyl
       </View>
       <Text style={[textStyle('label', language), styles.muted]}>{description}</Text>
     </View>
-    <ToggleSwitch testID={testID} label={title} value={value} onValueChange={onChange} />
+    <ToggleSwitch testID={testID} label={title} value={value} onValueChange={onChange} disabled={disabled} />
   </View>;
 }
 
@@ -40,7 +40,7 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
   const t = CONSENT_TEXT[lang];
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
-  const [choices, setChoices] = useState({ audioLocalAllowed: DEFAULT_CONSENT.audioLocalAllowed, cameraAllowed: DEFAULT_CONSENT.cameraAllowed });
+  const [choices, setChoices] = useState({ audioLocalAllowed: DEFAULT_CONSENT.audioLocalAllowed, cameraAllowed: DEFAULT_CONSENT.cameraAllowed, derivedSyncAllowed: DEFAULT_CONSENT.derivedSyncAllowed });
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -49,14 +49,15 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
     let active = true;
     if (id) {
       loadConsent(id).then((saved) => {
-        if (active && saved) setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed: saved.cameraAllowed });
+        if (active && saved) setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed: saved.cameraAllowed, derivedSyncAllowed: Boolean(saved.cameraAllowed && saved.derivedSyncAllowed) });
       });
     }
     return () => { active = false; };
   }, [id]);
 
   const set = (field) => (value) => {
-    setChoices((c) => ({ ...c, [field]: value }));
+    // Summaries come from the camera, so turning the camera off turns sharing off too (BR-24, BR-25).
+    setChoices((c) => ({ ...c, [field]: value, ...(field === 'cameraAllowed' && !value ? { derivedSyncAllowed: false } : {}) }));
     setMessage(null);
   };
 
@@ -76,11 +77,11 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         return;
       }
       if (choices.cameraAllowed && (await requestCamera()) !== 'granted') {
-        setChoices((c) => ({ ...c, cameraAllowed: false }));
+        setChoices((c) => ({ ...c, cameraAllowed: false, derivedSyncAllowed: false }));
         setMessage({ key: 'cameraDenied' });
         return;
       }
-      onSaved?.(await saveConsent(id, choices));
+      onSaved?.(await saveConsent(id, { ...choices, derivedSyncAllowed: choices.cameraAllowed && choices.derivedSyncAllowed }));
     } catch {
       setMessage({ key: 'saveFailed' });
     } finally {
@@ -124,6 +125,20 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         description={t.cameraInfo}
         value={choices.cameraAllowed}
         onChange={set('cameraAllowed')}
+      />
+      <ConsentRow
+        language={lang}
+        testID="consent-summaries"
+        icon={'\u{1F4CA}'}
+        iconStyle={styles.cameraIcon}
+        title={t.summaries}
+        badge={t.optional}
+        badgeStyle={styles.optionalBadge}
+        badgeTextStyle={styles.muted}
+        description={choices.cameraAllowed ? t.summariesInfo : `${t.summariesInfo} ${t.summariesNeedCamera}`}
+        value={choices.cameraAllowed && choices.derivedSyncAllowed}
+        onChange={set('derivedSyncAllowed')}
+        disabled={!choices.cameraAllowed}
       />
 
       <View style={[styles.privacy, flip]}>

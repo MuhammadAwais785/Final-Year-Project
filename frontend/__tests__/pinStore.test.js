@@ -91,4 +91,12 @@ describe('pinStore (BR-34)', () => {
     await pinStore.saveLockState({ failedAttempts: 0, lockedUntil: 123456 });
     expect(await pinStore.loadLockState()).toEqual({ failedAttempts: 0, lockedUntil: 123456 });
   });
+
+  test('a damaged record is treated as no PIN and a default lock state', async () => {
+    await AsyncStorage.setItem('@silent_screen/parent_pin', '{not json');
+    await AsyncStorage.setItem('@silent_screen/pin_lock', '{oops');
+    expect(await pinStore.hasPin()).toBe(false);
+    expect(await pinStore.checkPin('1234')).toBe(false);
+    expect(await pinStore.loadLockState()).toEqual({ failedAttempts: 0, lockedUntil: null });
+  });
 });

@@ -62,6 +62,21 @@ describe('PinScreen first visit: create a PIN (UC-22 alt. flow 1.1)', () => {
     expect(store.savePin).not.toHaveBeenCalled();
   });
 
+  test('a failed save in confirm mode says the PIN was not saved and keeps the keypad working', async () => {
+    const store = fakeStore();
+    store.savePin = jest.fn().mockRejectedValueOnce(new Error('disk full'));
+    const onUnlocked = jest.fn();
+    const { type, texts } = await render(store, { onUnlocked });
+    await type('1234');
+    await type('1234');
+    expect(texts()).toContain('⚠ Could not save the PIN. Please try again.');
+    expect(texts()).not.toContain('⚠ Could not check the PIN. Check the internet and try again.');
+    expect(onUnlocked).not.toHaveBeenCalled();
+    await type('1234');
+    expect(store.savePin).toHaveBeenCalledTimes(2);
+    expect(onUnlocked).toHaveBeenCalledTimes(1);
+  });
+
   test('does not offer "Forgot PIN" before a PIN exists', async () => {
     const { texts } = await render(fakeStore(), { onForgotPin: jest.fn() });
     expect(texts()).not.toContain('Forgot PIN? Reset with email & password');
@@ -130,5 +145,37 @@ describe('PinScreen verify (UC-23, BR-34)', () => {
     ReactTestRenderer.act(() => root.findByProps({ accessibilityLabel: 'Back' }).props.onPress());
     expect(onForgotPin).toHaveBeenCalled();
     expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe('PinScreen server lock and network errors (UC-23, BR-34)', () => {
+  test('a lock saved by the store during the check shows the lock message, not "tries left"', async () => {
+    const store = fakeStore({ pin: '1234' });
+    store.checkPin = jest.fn(async () => {
+      store.data.lock = { failedAttempts: 0, lockedUntil: START + 5 * 60000 };
+      return false;
+    });
+    const { type, texts } = await render(store);
+    await type('9999');
+    expect(texts().some((t) => t.includes('Too many tries'))).toBe(true);
+    expect(texts().some((t) => t.includes('attempts left'))).toBe(false);
+    expect(store.data.lock.lockedUntil).toBe(START + 5 * 60000);
+  });
+
+  test('an offline error shows a friendly message and the keypad works again', async () => {
+    const store = fakeStore({ pin: '1234' });
+    store.checkPin = jest.fn().mockRejectedValueOnce(new Error('Network Error'));
+    const { type, texts } = await render(store);
+    await type('9999');
+    expect(texts()).toContain('⚠ Could not check the PIN. Check the internet and try again.');
+    await type('1234');
+    expect(store.checkPin).toHaveBeenCalledTimes(2);
+  });
+
+  test('a storage failure on open still shows the PIN gate', async () => {
+    const store = fakeStore({ pin: '1234' });
+    store.loadLockState = jest.fn(async () => { throw new Error('storage'); });
+    const { texts } = await render(store);
+    expect(texts()).toContain('Enter Parent PIN');
   });
 });
