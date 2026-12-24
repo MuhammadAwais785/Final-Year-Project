@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GAME } from '../../utils/constants';
+import { dayOf } from '../../utils/helpers';
 
 /**
  * Star totals on the phone, per child (FR-6, FR-8). Every key holds the child id, and nothing
@@ -7,12 +8,6 @@ import { GAME } from '../../utils/constants';
  * so there is deliberately no subtract function.
  */
 const rewardsKey = (childId) => `@silent_screen/rewards/${childId}`;
-
-// Local calendar day, so the daily count resets at the child's midnight.
-const dayOf = (now) => {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-};
 
 const EMPTY = { totalStars: 0, todayStars: 0, day: null };
 const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);

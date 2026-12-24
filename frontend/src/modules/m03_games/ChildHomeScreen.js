@@ -7,13 +7,15 @@ import SpeechBubble from '../../components/SpeechBubble';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, fonts, radius, spacing, textStyle } from '../../theme';
-import { ACTIVITIES, LEVELS } from '../../utils/constants';
+import { ACTIVITIES, LEVELS, PLAY_LIMIT } from '../../utils/constants';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
-import { GREETING } from './homeText';
+import { GREETING, REST } from './homeText';
 import BlowBalloonScreen from './BlowBalloonScreen';
 import LevelBadges from './LevelBadges';
 import { levelSummary } from './levelBadgesText';
+import { minutesPlayedToday, needsRest } from './playLimit';
+import { getSessions } from './sessionStore';
 
 // The three speech games (UC-11, UC-12, UC-13).
 export const GAMES = [
@@ -26,16 +28,20 @@ export const GAMES = [
 export const BALLOON_GAME = { id: 'blow_balloon', icon: '\u{1F388}', tone: 'peach', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
 
 const TEXT = {
-  en: { greeting: GREETING.en, kid: 'Kid', exit: 'Grown-ups: hold to exit' },
-  ur: { greeting: GREETING.ur, kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں' },
+  en: { greeting: GREETING.en, kid: 'Kid', exit: 'Grown-ups: hold to exit',
+    more: `Grown-ups: hold for ${PLAY_LIMIT.EXTRA_MINUTES} more minutes`, moreHint: 'Press and hold to add play time' },
+  ur: { greeting: GREETING.ur, kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں',
+    more: `والدین: مزید ${PLAY_LIMIT.EXTRA_MINUTES} منٹ کے لیے دبا کر رکھیں`, moreHint: 'وقت بڑھانے کے لیے دبا کر رکھیں' },
 };
 
 /**
  * Child Mode home (UI-06, design: child_mode_voice_games_english / _urdu).
  * Shows the active child's name, stars, the Doctor's greeting and the three speech games and the balloon game,
  * in the child's own language (BR-3). Optional `levels` ({ [gameId]: { level, unlocked } }) adds level pills (FR-9). There is no other way out than holding the exit button.
+ * After the day's play time (PLAY_LIMIT) the games give way to a rest message; a grown-up can hold a button for more time.
+ * Checked only here, so a round is never cut short. The balloon game is not timed: it saves no session.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, balloonProps }) {
+export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, balloonProps, loadSessions = getSessions, now = Date.now }) {
   const [balloonOpen, setBalloonOpen] = useState(false);
   const [bonus, setBonus] = useState(0); // stars from the balloon game, until the parent's count catches up
   useEffect(() => setBonus(0), [stars]);
@@ -44,7 +50,21 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
   const text = TEXT[language];
   const rtl = language === 'ur';
   const name = child?.name ?? '';
-  const greeting = text.greeting(name);
+  const childId = child?._id;
+  const [played, setPlayed] = useState({ childId: null, minutes: 0 });
+  const [extra, setExtra] = useState({ childId: null, allowed: 0 }); // time a grown-up added for this child
+  // `stars` and `levels` are reloaded each time the screen is shown again, so this runs after every game.
+  useEffect(() => {
+    if (!childId) return undefined;
+    let active = true;
+    loadSessions(childId)
+      .then((sessions) => { if (active) setPlayed({ childId, minutes: minutesPlayedToday(sessions, now()) }); })
+      .catch(() => {}); // unreadable storage must not block the games
+    return () => { active = false; };
+  }, [childId, stars, levels, loadSessions, now]);
+  const resting = !!childId && played.childId === childId
+    && needsRest(played.minutes, extra.childId === childId ? Math.max(PLAY_LIMIT.DAILY_MINUTES, extra.allowed) : undefined);
+  const greeting = resting ? REST[language] : text.greeting(name);
   const { speaking, replay, stop: stopGreeting } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
 
   if (balloonOpen) {
@@ -70,7 +90,8 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
         <ChildDoctor size={190} speaking={speaking} language={language} showName />
       </View>
 
-      <View style={styles.tiles}>
+      {resting ? <HoldToExitButton label={text.more} hint={text.moreHint} language={language}
+        onExit={() => setExtra({ childId, allowed: played.minutes + PLAY_LIMIT.EXTRA_MINUTES })} /> : <View style={styles.tiles}>
         {GAMES.map((game) => {
           const entry = levels?.[game.id];
           const hasLevel = LEVELS.includes(entry?.level);
@@ -94,7 +115,7 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
           language={language}
           onPress={() => { stopGreeting(); setBalloonOpen(true); }}
         />
-      </View>
+      </View>}
 
       <HoldToExitButton label={text.exit} onExit={onExit} language={language} />
     </ScrollView>

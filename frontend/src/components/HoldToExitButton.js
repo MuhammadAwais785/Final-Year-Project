@@ -7,8 +7,9 @@ export const HOLD_MS = 1500;
 /**
  * Leaves Child Mode only after a deliberate press-and-hold (UC-22 exception 1.0.E1),
  * so a young child cannot exit by tapping. A fill shows how long is left to hold.
+ * `hint` replaces the screen-reader hint when the hold does something else.
  */
-export default function HoldToExitButton({ label, onExit, language = 'en', holdMs = HOLD_MS }) {
+export default function HoldToExitButton({ label, onExit, language = 'en', holdMs = HOLD_MS, hint }) {
   const progress = useRef(new Animated.Value(0)).current;
   const timer = useRef(null);
   const rtl = language === 'ur';
@@ -39,7 +40,7 @@ export default function HoldToExitButton({ label, onExit, language = 'en', holdM
     onPressOut={() => timer.current && cancel()}
     accessibilityRole="button"
     accessibilityLabel={label}
-    accessibilityHint={rtl ? 'باہر جانے کے لیے دبا کر رکھیں' : 'Press and hold to leave Child Mode'}
+    accessibilityHint={hint ?? (rtl ? 'باہر جانے کے لیے دبا کر رکھیں' : 'Press and hold to leave Child Mode')}
     style={styles.button}>
     <Animated.View style={[styles.fill, rtl ? styles.fillRtl : styles.fillLtr, { width: fillWidth }]} />
     <View style={[styles.row, rtl && styles.rowRtl]}>
