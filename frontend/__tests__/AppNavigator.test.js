@@ -1,10 +1,11 @@
 import React from 'react';
-import { BackHandler, Text } from 'react-native';
+import { AppState, BackHandler, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { api } from '../src/api/client';
 import * as sessionStore from '../src/modules/m03_games/sessionStore';
+import { createAccountPinStore } from '../src/modules/m01_onboarding/pinStore';
 
 const act = ReactTestRenderer.act;
 const tileLabel = (root, id) =>
@@ -19,6 +20,41 @@ describe('AppNavigator integration flow', () => {
   afterEach(() => {
     jest.clearAllTimers();
     jest.useRealTimers();
+  });
+
+  test('a pending parent PIN retries while active even without a child profile', async () => {
+    const guardian = { id: 'parent-1', email: 'parent@example.com', language: 'en', hasPin: false };
+    const state = { '@silent_screen/auth_session': JSON.stringify({ token: 'test', guardian }) };
+    const priorState = AppState.currentState;
+    const storageMethods = ['getItem', 'setItem', 'removeItem'].map((k) => [k, AsyncStorage[k].getMockImplementation()]);
+    AsyncStorage.getItem.mockImplementation(async (k) => state[k] ?? null);
+    AsyncStorage.setItem.mockImplementation(async (k, v) => { state[k] = v; });
+    AsyncStorage.removeItem.mockImplementation(async (k) => { delete state[k]; });
+    const store = createAccountPinStore({ guardianId: guardian.id, saveRemotePin: jest.fn().mockRejectedValue(new Error('Network Error')) });
+    const get = jest.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/auth/me' ? { guardian } : [] }));
+    const put = jest.spyOn(api, 'put')
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValue({ data: { guardian: { ...guardian, hasPin: true, pinVersion: 'new' } } });
+    let tree;
+    try {
+      AppState.currentState = 'active';
+      await store.savePin('2468');
+      await act(async () => { tree = ReactTestRenderer.create(<App />); });
+      expect(put).toHaveBeenCalledTimes(1);
+      await act(async () => { jest.advanceTimersByTime(30000); });
+      expect(put).toHaveBeenCalledTimes(2);
+      expect(put).toHaveBeenCalledWith('/auth/pin/sync', expect.objectContaining({ guardianId: guardian.id }));
+      expect(JSON.parse(state['@silent_screen/parent_pin/parent-1']).pending).toBe(false);
+      expect(JSON.parse(state['@silent_screen/auth_session']).guardian.hasPin).toBe(true);
+      await act(async () => { jest.advanceTimersByTime(30000); });
+      expect(put).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => tree?.unmount());
+      AppState.currentState = priorState;
+      for (const [key, impl] of storageMethods) AsyncStorage[key].mockImplementation(impl);
+      get.mockRestore();
+      put.mockRestore();
+    }
   });
 
   test('renders LoginScreen when unauthenticated and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {

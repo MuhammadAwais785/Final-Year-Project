@@ -12,4 +12,5 @@ export const updateMe = (data) => api.patch('/auth/me', data);
 export const changePassword = (data) => api.post('/auth/change-password', data);
 export const deleteMe = (password) => api.delete('/auth/me', { data: { password } });
 export const saveAccountPin = (data) => api.put('/auth/pin', data);
+export const syncAccountPin = (data) => api.put('/auth/pin/sync', data);
 export const verifyAccountPin = (pin) => api.post('/auth/pin/verify', { pin });

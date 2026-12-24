@@ -12,6 +12,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import { syncAllChildren } from '../m08_sync/syncService';
+import { PIN_TEXT } from './pinText';
 
 const PORTAL_TEXT = {
   en: {
@@ -67,7 +68,7 @@ const PORTAL_TEXT = {
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinPending, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -146,6 +147,11 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, lang
     />
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[textStyle('headlineMd', language), styles.greeting]}>{t.greeting(guardian?.name)}</Text>
+      {pinPending && (
+        <View style={styles.card} testID="pin-sync-pending">
+          <Text style={[textStyle('body', language), styles.muted]}>{PIN_TEXT[language].pending}</Text>
+        </View>
+      )}
 
       {alerts.map((alert) => (
         <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>

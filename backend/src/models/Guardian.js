@@ -1,5 +1,6 @@
 const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
 const { httpError } = require('../utils/httpError');
+const { pinVersion } = require('../services/parentPin');
 
 const MAX_CAS_RETRIES = 4;
 
@@ -11,7 +12,8 @@ function toPublicGuardian(row) {
     name: row.name,
     email: row.email,
     language: row.language,
-    hasPin: Boolean(row.pin_hash)
+    hasPin: Boolean(row.pin_hash),
+    ...(row.pin_hash ? { pinVersion: pinVersion(row.pin_hash) } : {})
   };
 }
 
@@ -320,8 +322,8 @@ async function recordPinFailure(id, { maxAttempts, lockMs }) {
 /**
  * Updates a guardian's hashed parent PIN and clears any prior PIN lockout state.
  */
-async function setPinHash(id, pinHash) {
-  const { data, error } = await getSupabase()
+async function setPinHash(guardian, pinHash) {
+  const query = getSupabase()
     .from('guardians')
     .update({
       pin_hash: pinHash,
@@ -329,9 +331,12 @@ async function setPinHash(id, pinHash) {
       pin_locked_until: null,
       updated_at: new Date().toISOString()
     })
-    .eq('id', id)
-    .select(PUBLIC_SELECT)
-    .maybeSingle();
+    .eq('id', guardian.id);
+
+  // Two phones can finish setup concurrently. Only the first may fill an empty PIN.
+  if (!guardian.pin_hash) query.is('pin_hash', null);
+  else query.eq('updated_at', guardian.updated_at);
+  const { data, error } = await query.select(PUBLIC_SELECT).maybeSingle();
 
   throwIfSupabaseError(error);
   return data ? toPublicGuardian(data) : null;

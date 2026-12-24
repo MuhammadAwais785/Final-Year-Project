@@ -106,10 +106,38 @@ It writes the guardian to Supabase only after the email code is confirmed.
 The app then signs in using the original password. A successful resend replaces
 the previous code. Five incorrect codes block further attempts for five minutes.
 
+[Signup](docs/design/emails/verification.png) and
+[password-reset](docs/design/emails/password-reset.png) messages include HTML
+and plain text in English or Urdu. The linked previews use sample codes.
+
+Use a verified Brevo sender. A personal Gmail sender cannot authenticate
+`gmail.com` with Brevo, and Brevo may replace its sender address. For a domain
+you control, [authenticate it in Brevo](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC)
+and use a verified address on that domain for `BREVO_SENDER_EMAIL`. Gmail
+[does not guarantee inbox placement](https://support.google.com/a/answer/81126?hl=en).
+
 Run a single backend process while signup requests and attempt counters are in
 memory. After a restart or deploy, request a new signup code. Users with pending
 signups from older releases can register again with the same email to finish
 verification. Existing verified accounts need no changes.
+
+### Parent PIN
+
+The first visit to Parent Portal asks the parent to enter a four-digit PIN twice.
+Each guardian has a separate local PIN cache and lockout counter. Online unlocks
+check the account PIN with the server. A network outage allows a previously cached
+PIN to work offline. A server refusal or lockout never triggers offline fallback.
+
+If the first setup happens offline, the phone queues a salted PIN hash for that
+guardian. It survives logout and retries on the next sign-in, on app resume and
+every 30 seconds while the app is active. A PIN already on the account takes
+precedence. A disconnected phone can only learn of a PIN change when it next
+contacts the server. Resetting a PIN with the account password requires a connection.
+
+Deploy the backend before updating the app. The existing `guardians.pin_hash`
+text column supports both existing PINs and new offline enrollments.
+
+### Supabase schema
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`
@@ -202,6 +230,7 @@ The backend provides:
 - `POST /api/auth/change-password` - Change guardian password
 - `DELETE /api/auth/me` - Delete guardian account and cascade child data
 - `PUT /api/auth/pin` - Set or reset the 4-digit parent PIN
+- `PUT /api/auth/pin/sync` - Complete offline first-time PIN setup for the signed-in guardian only
 - `POST /api/auth/pin/verify` - Verify the 4-digit parent PIN (5-attempt / 5-minute lockout)
 - `GET /api/profiles` - Get the logged-in guardian's child profiles
 - `POST /api/profiles` - Create a child profile (ages 3–7)

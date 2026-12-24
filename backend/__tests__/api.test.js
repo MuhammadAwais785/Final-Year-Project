@@ -60,6 +60,10 @@ jest.mock('../src/config/db', () => {
         query._filters.push([col, val]);
         return query;
       },
+      is(col, val) {
+        query._filters.push([col, val]);
+        return query;
+      },
       in(col, vals) {
         query._inFilters.push([col, new Set(vals)]);
         return query;
@@ -91,7 +95,7 @@ jest.mock('../src/config/db', () => {
       async execute() {
         const table = state[tableName];
         const matches = (row) =>
-          query._filters.every(([c, v]) => row[c] === v) &&
+          query._filters.every(([c, v]) => (row[c] ?? null) === v) &&
           query._inFilters.every(([c, set]) => set.has(row[c]));
 
         if (query._op === 'insert') {
@@ -461,6 +465,42 @@ describe('Silent Screen Syndrome Backend API', () => {
 
       const unauth = await request(app).get('/api/auth/me');
       expect(unauth.status).toBe(401);
+    });
+
+    test('syncs an offline PIN only once, checks the PIN on another phone and allows a verified change', async () => {
+      const auth = { Authorization: `Bearer ${token}` };
+      const salt = 'mobile123-test';
+      const hash = require('crypto').pbkdf2Sync('0369', salt, 500, 32, 'sha256').toString('hex');
+      const record = { guardianId, salt, hash, c: 500 };
+      const sync = (body) => request(app).put('/api/auth/pin/sync').set(auth).send(body);
+      const verify = (pin) => request(app).post('/api/auth/pin/verify').set(auth).send({ pin });
+      await request(app).put('/api/auth/pin/sync').send(record).expect(401);
+      await sync({ ...record, guardianId: 'other' }).expect(400);
+      await sync({ ...record, hash: '0369' }).expect(400);
+      await sync({ ...record, c: 99999999 }).expect(400);
+      const synced = await sync(record).expect(200);
+      const { pinVersion } = synced.body.guardian;
+      expect(pinVersion).toEqual(expect.any(String));
+      expect(synced.body.guardian).not.toHaveProperty('pin_hash');
+      expect(db.__state.guardians[0].pin_hash).not.toContain(hash);
+      await sync(record).expect(409);
+      await verify('9999').expect(401);
+      const verified = await verify('0369').expect(200);
+      expect(verified.body).toMatchObject({ valid: true, pinVersion });
+      const reset = await request(app).put('/api/auth/pin').set(auth)
+        .send({ pin: '9876', currentPin: '0369' }).expect(200);
+      expect(reset.body.guardian.pinVersion).not.toBe(pinVersion);
+      await sync(record).expect(409);
+      await verify('0369').expect(401);
+      await verify('9876').expect(200);
+    }, 25000);
+
+    test('two concurrent first PIN setups cannot overwrite each other', async () => {
+      const save = (pin) => request(app).put('/api/auth/pin')
+        .set('Authorization', `Bearer ${token}`).send({ pin });
+      const responses = await Promise.all([save('1111'), save('2222')]);
+      expect(responses.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(responses.some((r) => r.status === 409 || r.status === 401)).toBe(true);
     });
 
     test('sets, verifies, and resets parent PIN requiring password/currentPin once set (BR-34)', async () => {

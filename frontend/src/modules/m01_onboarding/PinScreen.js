@@ -15,7 +15,7 @@ import { initialLockState, isLocked, lockRemainingMs, registerFailure, registerS
  */
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now = Date.now, language }) {
+export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language }) {
   const lang = useScreenLanguage(language);
   const urdu = lang === 'ur';
   const [mode, setMode] = useState(null); // 'create' | 'confirm' | 'verify', null while loading
@@ -71,12 +71,12 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
         }
         await store.savePin(pin);
         await store.saveLockState(registerSuccess());
-        onUnlocked?.();
+        if (mounted.current) onUnlocked?.();
       } else if (await store.checkPin(pin)) {
         const next = registerSuccess();
         await store.saveLockState(next);
         setLock(next);
-        onUnlocked?.();
+        if (mounted.current) onUnlocked?.();
       } else {
         const at = now();
         // A server lock (429) is saved by the store; reload it so it is not overwritten by the in-memory state.
@@ -125,7 +125,7 @@ export default function PinScreen({ store, onUnlocked, onBack, onForgotPin, now 
 
       <View style={styles.header}>
         <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.title]}>{t[mode]}</Text>
-        <Text style={[textStyle('body', lang), styles.subtitle]}>{t.subtitle}</Text>
+        <Text style={[textStyle('body', lang), styles.subtitle]}>{pinStatus === 'changed' ? t.changed : t.subtitle}</Text>
       </View>
 
       <View style={styles.card}>
