@@ -31,6 +31,24 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     expect(verifyRemotePin).toHaveBeenCalledTimes(1);
   });
 
+  test('a rejected PIN change never installs the refused PIN locally', async () => {
+    const denied = { response: { status: 401, data: { code: 'INVALID_CREDENTIALS' } } };
+    const saveRemotePin = jest.fn().mockRejectedValue(denied);
+    const store = createAccountPinStore({ saveRemotePin });
+    await expect(store.savePin('1357')).rejects.toBe(denied);
+    expect(await store.hasPin()).toBe(false);
+  });
+
+  test('only an incorrect PIN counts as a failed attempt when checking online', async () => {
+    const expired = { response: { status: 401, data: { message: 'Invalid or expired token' } } };
+    const verifyRemotePin = jest.fn()
+      .mockRejectedValueOnce({ response: { status: 401, data: { code: 'INVALID_CREDENTIALS' } } })
+      .mockRejectedValueOnce(expired);
+    const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
+    expect(await store.checkPin('1111')).toBe(false);
+    await expect(store.checkPin('1111')).rejects.toBe(expired);
+  });
+
   test('savePin keeps working offline if server sync fails', async () => {
     const saveRemotePin = jest.fn().mockRejectedValue(new Error('Network Error'));
     const store = createAccountPinStore({ saveRemotePin });

@@ -27,7 +27,9 @@ export function AuthProvider({ children }) {
   const tokenRef = useRef(null);
 
   const refreshProfiles = useCallback(async () => {
+    const requestToken = tokenRef.current;
     const response = await listProfiles();
+    if (requestToken !== tokenRef.current) return [];
     const list = Array.isArray(response?.data) ? response.data : [];
     setProfiles(list);
     await saveCachedProfiles(list).catch(() => {});
@@ -75,7 +77,7 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  // Restore saved session on app launch; keeps cached session if offline, logs out only on 401.
+  // Restore the saved session on launch. Offline errors keep the cached session.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -87,20 +89,21 @@ export function AuthProvider({ children }) {
         setAuthToken(saved.token);
         setGuardian(saved.guardian);
         const cached = await loadCachedProfiles();
-        if (active && cached.length > 0) setProfiles(cached);
+        if (!active || tokenRef.current !== saved.token) return;
+        if (cached.length > 0) setProfiles(cached);
 
         if (active) setInitializing(false);
 
         try {
           const meRes = await getMe();
-          if (!active) return;
+          if (!active || tokenRef.current !== saved.token) return;
           if (meRes?.data?.guardian) {
             setGuardian(meRes.data.guardian);
             await saveAuthSession({ token: saved.token, guardian: meRes.data.guardian }).catch(() => {});
           }
           await refreshProfiles();
         } catch {
-          // 401 is handled by the axios unauthorized interceptor; offline errors preserve cached session.
+          // The API client handles an invalid session for the active token.
         }
       } finally {
         if (active) setInitializing(false);
@@ -127,15 +130,11 @@ export function AuthProvider({ children }) {
   const login = useCallback((data) => authenticate(loginRequest, data), [authenticate]);
   const register = useCallback(async (data) => {
     const response = await registerRequest(data);
-    if (response?.data?.verificationRequired) return response.data;
-    const { token, guardian: nextGuardian } = response.data;
-    tokenRef.current = token;
-    setAuthToken(token);
-    setGuardian(nextGuardian);
-    await saveAuthSession({ token, guardian: nextGuardian }).catch(() => {});
-    try { await refreshProfiles(); } catch { /* Account creation succeeded. */ }
+    if (!response?.data?.verificationRequired || !response.data.registrationId) {
+      throw new Error('Expected an email verification request');
+    }
     return response.data;
-  }, [refreshProfiles]);
+  }, []);
 
   const updateProfile = useCallback(async (updates) => {
     const response = await updateMe(updates);

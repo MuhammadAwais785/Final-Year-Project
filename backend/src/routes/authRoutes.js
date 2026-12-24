@@ -23,6 +23,14 @@ const authLimiter = createRateLimiter({
   message: 'Too many authentication attempts, please try again later'
 });
 
+const registrationLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => typeof req.body?.email === 'string'
+    ? req.body.email.trim().toLowerCase().slice(0, 254) : 'unknown',
+  message: 'Too many signup requests for this email, please try again later'
+});
+
 const forgotLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 5,
@@ -40,11 +48,12 @@ const resetVerifyLimiter = createRateLimiter({
 const origReset = authLimiter.reset;
 authLimiter.reset = () => {
   origReset();
+  registrationLimiter.reset();
   forgotLimiter.reset();
   resetVerifyLimiter.reset();
 };
 
-router.post('/register', authLimiter, register);
+router.post('/register', authLimiter, registrationLimiter, register);
 router.post('/login', authLimiter, login);
 router.post('/verify-email', resetVerifyLimiter, verifyEmail);
 router.post('/logout', requireAuth, logout);

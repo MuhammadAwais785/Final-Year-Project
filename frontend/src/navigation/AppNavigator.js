@@ -124,7 +124,7 @@ function ChildHomeRoute({ navigation }) {
       stars={stars}
       levels={levels}
       onSelectGame={selectGame}
-      onExit={() => navigation.navigate('Home')}
+      onExit={() => navigation.popTo('Home')}
     />
   );
 }
@@ -191,8 +191,8 @@ function ChildGameRoute({ navigation, route, activity, Screen, onSessionSaved })
       startStars={startStars}
       level={level}
       onSessionSaved={onSessionSaved}
-      onDone={() => navigation.navigate('ChildHome')}
-      onExit={() => navigation.navigate('Home')}
+      onDone={() => navigation.popTo('ChildHome')}
+      onExit={() => navigation.popTo('Home')}
     />
   );
 }
@@ -232,7 +232,7 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
     const easy = nextActivity ? easyRoundFor(nextActivity) : null;
 
     if (!nextScreen || !easy) {
-      navigation.navigate('ChildHome');
+      navigation.popTo('ChildHome');
       return;
     }
 
@@ -248,14 +248,14 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
       onDone={handleDone}
       onExit={() => {
         persistBreak(false);
-        navigation.navigate('Home');
+        navigation.popTo('Home');
       }}
     />
   );
 }
 
 export default function AppNavigator() {
-  const { guardian, profiles, initializing, refreshProfiles, markPinConfigured, logout } = useAuth();
+  const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
   const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
 
   const pinStore = useMemo(
@@ -275,21 +275,20 @@ export default function AppNavigator() {
 
   // Keep an active child selected whenever the guardian's profile list loads.
   useEffect(() => {
-    if (!guardian) return;
+    if (!guardian) {
+      clearChildren();
+      return;
+    }
     if (!child && profiles?.length > 0) {
       setChild(profiles[0]);
     }
-  }, [guardian, profiles, child, setChild]);
+  }, [guardian, profiles, child, setChild, clearChildren]);
 
   const runSync = useCallback(() => {
     if (!guardian || childIds.length === 0) return;
-    syncWithRetry(childIds, {
-      onUnauthorized: () => {
-        clearChildren();
-        logout();
-      },
-    });
-  }, [guardian, childIds, clearChildren, logout]);
+    // The API client already handles invalid sessions, including during sync.
+    syncWithRetry(childIds);
+  }, [guardian, childIds]);
 
   // Sync on app launch / login and whenever the app returns to foreground (M-08).
   useEffect(() => {
@@ -327,7 +326,7 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <HomeScreen
                   childModeAvailable={Boolean(child)}
-                  onChildMode={() => navigation.navigate('ChildHome')}
+                  onChildMode={() => navigation.popTo('ChildHome')}
                   onParentPortal={() => navigation.navigate('Pin')}
                 />
               )}
@@ -357,7 +356,7 @@ export default function AppNavigator() {
             <Stack.Screen name="ParentPortal">
               {({ navigation }) => (
                 <ParentPortalScreen
-                  onBack={() => navigation.navigate('Home')}
+                  onBack={() => navigation.popTo('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
                   onSyncNow={runSync}
                 />
