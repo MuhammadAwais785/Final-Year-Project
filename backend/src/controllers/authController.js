@@ -3,6 +3,8 @@ const dns = require('dns').promises;
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Guardian = require('../models/Guardian');
+const { buildAuthEmail } = require('../services/authEmail');
+const { matchesPin, pinVersion } = require('../services/parentPin');
 const pendingRegistrations = require('../services/pendingRegistrations');
 const { badRequest } = require('../utils/httpError');
 
@@ -46,15 +48,15 @@ async function deliverEmailCode({ email, code, purpose, language }) {
   const notifier = purpose === 'verification' ? emailVerificationNotifier : resetCodeNotifier;
   if (notifier) return notifier({ email, code, purpose, language });
   if (process.env.BREVO_API_KEY) {
-    const subject = purpose === 'verification' ? 'Verify your Silent Screen account' : 'Reset your Silent Screen password';
+    const content = buildAuthEmail({ code, purpose, language });
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       signal: AbortSignal.timeout(8000),
       headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
       body: JSON.stringify({
         sender: { name: process.env.BREVO_SENDER_NAME || 'Silent Screen', email: process.env.BREVO_SENDER_EMAIL },
-        to: [{ email }], subject,
-        textContent: `Your ${purpose === 'verification' ? 'verification' : 'password reset'} code is ${code}. It expires in 15 minutes.`
+        to: [{ email }],
+        ...content
       })
     });
     if (!response.ok) throw new Error(`Brevo email delivery failed (${response.status})`);
@@ -494,9 +496,11 @@ async function deleteMe(req, res) {
   return res.json({ deleted: true });
 }
 
-/**
- * Sets or changes the guardian's 4-digit parent PIN (BR-34).
- */
+function pinConflict(res) {
+  return res.status(409).json({ code: 'PIN_CHANGED', message: 'Check the current account PIN and try again.' });
+}
+
+/** Sets or changes the guardian's 4-digit parent PIN (BR-34). */
 async function setPin(req, res) {
   const { pin, currentPin, password } = req.body || {};
   const validPin = validatePin(pin);
@@ -522,7 +526,7 @@ async function setPin(req, res) {
       }
 
       const verifiedWithPin = typeof currentPin === 'string' && PIN_RE.test(currentPin)
-        ? await bcrypt.compare(currentPin, guardian.pin_hash)
+        ? await matchesPin(currentPin, guardian.pin_hash)
         : false;
 
       if (!verifiedWithPin) {
@@ -536,7 +540,8 @@ async function setPin(req, res) {
   }
 
   const pinHash = await bcrypt.hash(validPin, 12);
-  const updated = await Guardian.setPinHash(guardian.id, pinHash);
+  const updated = await Guardian.setPinHash(guardian, pinHash);
+  if (!updated) return pinConflict(res);
   return res.json({ guardian: updated });
 }
 
@@ -564,7 +569,7 @@ async function verifyPin(req, res) {
     });
   }
 
-  const matches = await bcrypt.compare(validPin, guardian.pin_hash);
+  const matches = await matchesPin(validPin, guardian.pin_hash);
   if (!matches) {
     const failure = await handleFailedPinAttempt(guardian);
     return res.status(failure.status).json(failure.body);
@@ -574,7 +579,7 @@ async function verifyPin(req, res) {
     await Guardian.setPinLockState(guardian.id, { failedAttempts: 0, lockedUntil: null });
   }
 
-  return res.json({ valid: true });
+  return res.json({ valid: true, pinVersion: pinVersion(guardian.pin_hash) });
 }
 
 module.exports = {

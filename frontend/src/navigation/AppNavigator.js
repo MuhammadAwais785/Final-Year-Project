@@ -257,15 +257,42 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
 export default function AppNavigator() {
   const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
   const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
+  const navigationRef = useRef(null);
+  const [pinState, setPinState] = useState(null);
+  const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
 
   const pinStore = useMemo(
     () =>
       createAccountPinStore({
+        guardianId: guardian?.id,
         hasAccountPin: Boolean(guardian?.hasPin),
+        pinVersion: guardian?.pinVersion,
         onPinSynced: markPinConfigured,
+        onStatus: (status) => setPinState({ id: guardian?.id, status }),
       }),
-    [guardian?.hasPin, markPinConfigured],
+    [guardian?.id, guardian?.hasPin, guardian?.pinVersion, markPinConfigured],
   );
+
+  // Invalidate a cached PIN when the account PIN changes on another phone.
+  useEffect(() => {
+    if (!guardian?.id) {
+      setPinState(null);
+      return undefined;
+    }
+    pinStore.refresh().catch(() => {});
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') pinStore.refresh(true).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [guardian?.id, pinStore]);
+
+  useEffect(() => {
+    if (pinStatus !== 'changed') return;
+    const nav = navigationRef.current;
+    if (nav?.getRootState()?.routes.some((route) => route.name === 'ParentPortal')) {
+      nav.resetRoot({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] });
+    }
+  }, [pinStatus]);
 
   const childIds = useMemo(() => {
     const ids = (profiles || []).map((p) => p._id);
@@ -311,7 +338,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -336,8 +363,9 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <PinScreen
                   store={pinStore}
+                  pinStatus={pinStatus}
                   onBack={() => navigation.goBack()}
-                  onUnlocked={() => navigation.replace('ParentPortal')}
+                  onUnlocked={(pinNotice) => navigation.replace('ParentPortal', { pinNotice })}
                   onForgotPin={() => navigation.navigate('ResetPin')}
                 />
               )}
@@ -348,14 +376,15 @@ export default function AppNavigator() {
                 <ResetPinScreen
                   store={pinStore}
                   onBack={() => navigation.goBack()}
-                  onResetSuccess={() => navigation.replace('ParentPortal')}
+                  onResetSuccess={() => navigation.replace('ParentPortal', { pinNotice: 'reset' })}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="ParentPortal">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <ParentPortalScreen
+                  pinNotice={route.params?.pinNotice}
                   onBack={() => navigation.popTo('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
                   onSyncNow={runSync}

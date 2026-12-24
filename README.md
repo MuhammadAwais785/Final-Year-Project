@@ -106,10 +106,36 @@ It writes the guardian to Supabase only after the email code is confirmed.
 The app then signs in using the original password. A successful resend replaces
 the previous code. Five incorrect codes block further attempts for five minutes.
 
+[Signup](docs/design/emails/verification.png) and
+[password-reset](docs/design/emails/password-reset.png) messages include HTML
+and plain text in English or Urdu. The linked previews use sample codes.
+
+Use a verified Brevo sender. A personal Gmail sender cannot authenticate
+`gmail.com` with Brevo, and Brevo may replace its sender address. For a domain
+you control, [authenticate it in Brevo](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC)
+and use a verified address on that domain for `BREVO_SENDER_EMAIL`. Gmail
+[does not guarantee inbox placement](https://support.google.com/a/answer/81126?hl=en).
+
 Run a single backend process while signup requests and attempt counters are in
 memory. After a restart or deploy, request a new signup code. Users with pending
 signups from older releases can register again with the same email to finish
 verification. Existing verified accounts need no changes.
+
+### Parent PIN
+
+The first visit to Parent Portal asks the parent to enter a four-digit PIN twice.
+Each guardian has a separate local PIN cache and lockout counter. Online unlocks
+check the account PIN with the server. A network outage allows a previously cached
+PIN to work offline. A server refusal or lockout never triggers offline fallback.
+
+Creating or resetting a PIN requires an internet connection. The app checks
+the account before offering setup and waits for the server to confirm the PIN
+before caching it or opening Parent Portal. If the connection drops, reconnect
+and tap **Try again**. The app discards unconfirmed PINs from older versions.
+PINs already saved on the server still work. A disconnected phone can only
+learn of a PIN change when it next contacts the server.
+
+### Supabase schema
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`

@@ -17,6 +17,10 @@ const PORTAL_TEXT = {
   en: {
     title: 'Parent Portal',
     greeting: (name) => (name ? `Welcome, ${name}` : 'Welcome'),
+    pinNotices: {
+      created: 'Parent PIN saved. You can now use it offline on this phone.',
+      reset: 'Parent PIN updated. Use your new PIN next time.',
+    },
     activeChild: 'Active Child Profile',
     noChild: 'No child profile yet. Add one to begin.',
     alertHeading: 'Gentle Update',
@@ -41,6 +45,10 @@ const PORTAL_TEXT = {
   ur: {
     title: 'والدین پورٹل',
     greeting: (name) => (name ? `خوش آمدید، ${name}` : 'خوش آمدید'),
+    pinNotices: {
+      created: 'پن محفوظ ہو گیا ہے۔ اب آپ اس فون پر انٹرنیٹ کے بغیر بھی یہ پن استعمال کر سکتے ہیں۔',
+      reset: 'پن تبدیل ہو گیا ہے۔ اگلی بار اپنا نیا پن درج کریں۔',
+    },
     activeChild: 'منتخب بچے کا پروفائل',
     noChild: 'ابھی کوئی بچے کا پروفائل نہیں ہے۔ شروع کرنے کے لیے شامل کریں۔',
     alertHeading: 'نرم اطلاع',
@@ -67,7 +75,7 @@ const PORTAL_TEXT = {
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinNotice, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -75,6 +83,12 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, lang
   const { child, setChild, clearChildren } = useChildProfile();
 
   const [alerts, setAlerts] = useState([]);
+  const [showPinNotice, setShowPinNotice] = useState(Boolean(pinNotice));
+  useEffect(() => {
+    if (!pinNotice) return undefined;
+    const timer = setTimeout(() => setShowPinNotice(false), 6000);
+    return () => clearTimeout(timer);
+  }, [pinNotice]);
   const [syncInfo, setSyncInfo] = useState(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -146,6 +160,14 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, lang
     />
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[textStyle('headlineMd', language), styles.greeting]}>{t.greeting(guardian?.name)}</Text>
+
+      {showPinNotice && t.pinNotices[pinNotice] && (
+        <View testID="parent-pin-success" style={styles.pinSuccess}>
+          <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.pinSuccessText]}>
+            {t.pinNotices[pinNotice]}
+          </Text>
+        </View>
+      )}
 
       {alerts.map((alert) => (
         <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
@@ -238,6 +260,8 @@ const styles = StyleSheet.create({
   content: { padding: spacing.screen, gap: spacing.lg },
   flip: { flexDirection: 'row-reverse' },
   greeting: { color: colors.text },
+  pinSuccess: { padding: spacing.md, borderRadius: radius.input, backgroundColor: colors.privacyBackground },
+  pinSuccessText: { color: colors.success },
   alertCard: {
     padding: spacing.lg,
     borderRadius: radius.card,
