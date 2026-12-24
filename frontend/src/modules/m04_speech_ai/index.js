@@ -24,6 +24,7 @@ export { scoreClarity, scoreImitation, imitationPassThreshold } from './ClarityS
 export {
   createWhisperRecognizer,
   createLazyWhisperContext,
+  createLanguageContexts,
   evaluateTranscript,
   resultFromRecording,
   transcriptConfidence,

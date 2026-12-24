@@ -2,12 +2,17 @@
  * M04 — Speech AI: Whisper recogniser unit tests (Phase 2 readiness)
  *
  * Verifies the Whisper wrapper contract with a mocked native whisper.rn context:
- *   - language: 'ur' / 'en' forced and acceptedAnswers passed as Whisper prompt
+ *   - language: 'ur' / 'en' forced and acceptedAnswers passed as Whisper prompt for single sounds only
  *   - status rules: no_response, inconclusive (< 0.6), recognized, incorrect
  *   - Sound Imitation level thresholds (40 / 50 / 60) via recognize({ ..., level })
  *   - cancel() stops capture immediately and resolves as no_response
  *   - mic permission denied resolves immediately as no_response
  */
+
+const fs = require('fs');
+const path = require('path');
+const { SOUND_IMITATION } = require('../src/modules/m03_games/soundContent');
+const { imitationPassThreshold, scoreImitation } = require('../src/modules/m04_speech_ai/ClarityScorer');
 
 jest.mock('../src/utils/permissions', () => ({
   requestMicrophone: jest.fn().mockResolvedValue('granted'),
@@ -23,6 +28,7 @@ jest.mock('../src/utils/constants', () => ({
 
 const {
   createWhisperRecognizer,
+  createLanguageContexts,
   createLazyWhisperContext,
   evaluateTranscript,
   scoreVoiceEnergy,
@@ -108,28 +114,29 @@ function deferred() {
 }
 
 describe('createWhisperRecognizer', () => {
-  test('forces language, passes accepted answers as prompt, never saves audio', async () => {
+  test('forces language, never tells the model the answer, never saves audio', async () => {
     const { recognizer, context } = build({ context: fakeContext({ text: 'بلی۔' }) });
     const res = await recognizer.recognize({ acceptedAnswers: ['بلی', 'بلّی'], language: 'ur', listenMs: 2000 });
     expect(context.transcribeData).toHaveBeenCalledTimes(1);
     const [data, opts] = context.transcribeData.mock.calls[0];
     expect(data).toBeInstanceOf(ArrayBuffer);
-    expect(opts).toEqual(expect.objectContaining({ language: 'ur', prompt: 'بلی, بلّی', maxThreads: 4, temperatureInc: 0 }));
+    expect(opts).toEqual(expect.objectContaining({ language: 'ur', maxThreads: 4, temperatureInc: 0 }));
+    expect(opts).not.toHaveProperty('prompt'); // a prompt makes a near miss pass
     expect(opts).not.toHaveProperty('audioCtx'); // whisper.rn 0.7.4 ignores it for Whisper
     expect(res).toEqual(expect.objectContaining({ status: 'recognized', heard: 'بلی', score: 100 }));
   });
 
-  test('Urdu prompt holds only Urdu-script answers; Roman spelling heard still scores', async () => {
+  test('Urdu words get no prompt; Roman spelling heard still scores', async () => {
     const { recognizer, context } = build({ context: fakeContext({ text: 'Nila.' }) });
     const res = await recognizer.recognize({ acceptedAnswers: ['نیلا', 'neela', 'nila'], language: 'ur' });
-    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('نیلا');
+    expect(context.transcribeData.mock.calls[0][1]).not.toHaveProperty('prompt');
     expect(res.status).toBe('recognized');
   });
 
-  test('English prompt keeps only Latin answers', async () => {
+  test('only single sounds and syllables get a prompt, in Latin letters for the English model', async () => {
     const { recognizer, context } = build({ context: fakeContext({ text: 'cat' }) });
-    await recognizer.recognize({ acceptedAnswers: ['cat', 'بلی'], language: 'en' });
-    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('cat');
+    await recognizer.recognize({ acceptedAnswers: ['ما', 'ma', 'maa'], language: 'ur', level: 1 });
+    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('ma, maa');
   });
 
   test('English word recognized; punctuation and case ignored', async () => {
@@ -321,9 +328,9 @@ describe('createWhisperRecognizer', () => {
     expect((await recognizer.recognize({ acceptedAnswers: ['cat'], language: 'en' })).status).toBe('inconclusive');
   });
 
-  test('documents quantized and tiny multilingual model sizes', () => {
-    expect(WHISPER_MODELS.TINY_QUANTIZED.approxMb).toBeLessThan(WHISPER_MODELS.TINY.approxMb);
-    expect(WHISPER_MODELS.TINY.multilingual).toBe(true);
+  test('the bundled files are exactly the two models, one per language', () => {
+    const bundled = fs.readdirSync(path.join(__dirname, '../assets/models')).sort();
+    expect(bundled).toEqual([WHISPER_MODELS.en.id, WHISPER_MODELS.ur.id]);
   });
 
   test('Level 1 single-sound voice-energy fallback passes sustained vocalisation when STT is empty', () => {
@@ -347,13 +354,46 @@ describe('createWhisperRecognizer', () => {
       .mockRejectedValueOnce(new Error('load failed'))
       .mockResolvedValueOnce({ transcribeData: jest.fn() });
 
-    const getContext = createLazyWhisperContext({ initWhisper, modelAsset: 'ggml-tiny-q5_1.bin' });
+    const getContext = createLazyWhisperContext({ initWhisper, modelAsset: 'model.bin' });
     await expect(getContext()).rejects.toThrow('load failed');
 
     const ctx1 = await getContext();
     const ctx2 = await getContext();
     expect(ctx1).toBe(ctx2);
     expect(initWhisper).toHaveBeenCalledTimes(2);
+  });
+
+  test('each language loads its own model once, and only when it is needed', async () => {
+    const initWhisper = jest.fn(async ({ filePath }) => ({ model: filePath }));
+    const getContext = createLanguageContexts({ initWhisper, modelAssets: { en: 'en.bin', ur: 'ur.bin' } });
+    expect(initWhisper).not.toHaveBeenCalled();
+    expect((await getContext('ur')).model).toBe('ur.bin');
+    expect(initWhisper).toHaveBeenCalledTimes(1);
+    expect((await getContext('en')).model).toBe('en.bin');
+    expect((await getContext('ur')).model).toBe('ur.bin');
+    expect(initWhisper).toHaveBeenCalledTimes(2);
+  });
+
+  test.each(['en', 'ur'])('recognize() asks for the %s model', async (language) => {
+    const getContext = jest.fn(async () => null);
+    const recognizer = createWhisperRecognizer({ getContext, audioStream: { start: jest.fn(), stop: jest.fn() }, checkMicrophone: async () => 'granted' });
+    await recognizer.recognize({ acceptedAnswers: ['x'], language });
+    expect(getContext).toHaveBeenCalledWith(language);
+  });
+
+  test.each([[1, 'en'], [2, 'en'], [3, 'ur'], [undefined, 'ur']])('Urdu at level %p listens with the %s model', async (level, expected) => {
+    const getContext = jest.fn(async () => null);
+    const recognizer = createWhisperRecognizer({ getContext, audioStream: { start: jest.fn(), stop: jest.fn() }, checkMicrophone: async () => 'granted' });
+    await recognizer.recognize({ acceptedAnswers: ['ما', 'ma'], language: 'ur', level });
+    expect(getContext).toHaveBeenCalledWith(expected);
+  });
+
+  test('every Urdu sound and syllable has a Roman spelling that passes, since the English model listens', () => {
+    SOUND_IMITATION.items.filter((i) => i.level < 3).forEach((i) => {
+      expect(i.ur.roman.length).toBeGreaterThan(0);
+      const accepted = [...i.ur.accepted, ...i.ur.roman];
+      expect(scoreImitation(i.ur.roman[0], accepted, i.level).score).toBeGreaterThanOrEqual(imitationPassThreshold(i.level));
+    });
   });
 
   test('runWhisperSmokeCheck verifies apple and سیب offline recognition under 3 seconds', async () => {

@@ -97,10 +97,14 @@ describe('different words never pass (BR-3)', () => {
 });
 
 describe('Urdu aspiration ھ is kept in the phonetic key (L1)', () => {
-  test.each([['پل', 'پھل'], ['گر', 'گھر'], ['بورا', 'بھورا']])('%s is not %s', (a, b) => {
-    expect(phoneticKey(a)).not.toBe(phoneticKey(b));
-    expect(scoreClarity(a, b).score).toBeLessThan(60);
-    expect(scoreClarity(b, a).score).toBeLessThan(60);
+  test.each([['پل', 'پھل'], ['گر', 'گھر'], ['بورا', 'بھورا']])('a lost ھ is forgiven one way only: %s for %s', (plain, aspirated) => {
+    expect(phoneticKey(plain)).not.toBe(phoneticKey(aspirated));
+    expect(scoreClarity(plain, aspirated).score).toBe(70); // Whisper drops ھ even for adults
+    expect(scoreClarity(aspirated, plain).score).toBeLessThan(60);
+  });
+  test('a lost ھ does not excuse another wrong sound', () => {
+    expect(scoreClarity('کر', 'گھر').score).toBeLessThan(60);
+    expect(scoreClarity('بل', 'پھل').score).toBeLessThan(60);
   });
   test.each(['حرہا', 'ہرہا', 'حرہ'])('ہرا heard as %s still passes', (heard) => {
     expect(scoreClarity(heard, 'ہرا').score).toBeGreaterThanOrEqual(60);
@@ -148,7 +152,6 @@ describe('heard card (L6, L7)', () => {
 });
 
 describe('final review fixes: Urdu nasal, repeated syllable, "I am" never means mango', () => {
-  const { scoreImitation, scoreClarity } = require('../src/modules/m04_speech_ai/ClarityScorer');
   test('ماں passes ما and آں passes آ at level 1 (ں is a nasal, not a consonant)', () => {
     expect(scoreImitation('ماں', ['ما', 'ma', 'maa'], 1).score).toBeGreaterThanOrEqual(40);
     expect(scoreImitation('آں', ['آ', 'آہ', 'aa', 'ah'], 1).score).toBeGreaterThanOrEqual(40);
@@ -162,4 +165,26 @@ describe('final review fixes: Urdu nasal, repeated syllable, "I am" never means 
     expect(scoreClarity('I am', 'aam').score).toBeLessThan(60);
     expect(scoreClarity('I am', 'آم').score).toBeLessThan(60);
   });
+});
+
+describe('one Urdu word that Whisper wrote in pieces', () => {
+  test('is matched with the spaces removed', () => {
+    expect(scoreClarity('کی تاب', 'کتاب').score).toBeGreaterThanOrEqual(60);
+  });
+  test('different words still fail when joined', () => {
+    expect(scoreClarity('کی بات', 'کتاب').score).toBeLessThan(60);
+  });
+  test('English words are never joined', () => {
+    expect(scoreClarity('wa ter', 'water').score).toBeLessThan(60);
+  });
+});
+
+describe('آم and words that sound exactly like it', () => {
+  test.each(['ام', 'عام'])('%s passes for آم', (w) => expect(scoreClarity(w, 'آم').score).toBeGreaterThanOrEqual(60));
+  test.each(['نام', 'کام', 'ہم', 'عمر'])('%s does not pass for آم', (w) => expect(scoreClarity(w, 'آم').score).toBeLessThan(60));
+});
+
+describe('level 2 allows one o/u slip when both consonants are right', () => {
+  test.each(['tota', 'تاتو'])('%s passes for ta-ta', (heard) => expect(scoreImitation(heard, ['ta-ta', 'tata', 'تاتا'], 2).score).toBe(70));
+  test.each(['toto', 'pata', 'dada', 'ta', 'tati'])('%s does not', (heard) => expect(scoreImitation(heard, ['ta-ta', 'tata', 'تاتا'], 2).score).toBeLessThan(50));
 });

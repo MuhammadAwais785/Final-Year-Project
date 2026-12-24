@@ -9,8 +9,8 @@
  * Design notes (per Phase 1–2 plan):
  *   - Uses `whisper.rn` (whisper.cpp) offline on-device — zero audio files saved,
  *     logged, or uploaded (FR-10, BR-20, SEC-1).
- *   - Forces `language` ('en' or 'ur') instead of auto-detect, and passes
- *     `acceptedAnswers` as the Whisper `prompt` to bias short words & Urdu.
+ *   - Forces `language` ('en' or 'ur') instead of auto-detect. Only single sounds and syllables
+ *     pass `acceptedAnswers` as the Whisper `prompt`; words never do, so a near miss is not corrected.
  *   - whisper.rn 0.7.4 has no realtime API, so we record PCM in memory and transcribe the
  *     whole clip once with `transcribeData` (proven on device, ~3.4 s for the tiny-q5_1 model
  *     with a 6 s clip). The recording ends at end-of-speech: about 800 ms of quiet after the
@@ -29,11 +29,18 @@ import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech, trim
 import { imitationPassThreshold, scoreClarity, scoreImitation } from './ClarityScorer';
 import { cleanTranscript, isNoiseOnly } from './transcript';
 
-/** Whisper GGML multilingual model options for Android APK bundling. */
+/** The bundled Whisper models, one per language. */
 export const WHISPER_MODELS = {
-  TINY_QUANTIZED: { id: 'ggml-tiny-q5_1.bin', approxMb: 31, multilingual: true },
-  TINY:           { id: 'ggml-tiny.bin',      approxMb: 75, multilingual: true },
+  en: { id: 'ggml-tiny-en-q5_1.bin', approxMb: 31 },
+  ur: { id: 'ggml-tiny-ur-q5_1.bin', approxMb: 31 },
 };
+
+/**
+ * Which model listens. Single sounds and syllables (Sound Imitation levels 1-2) always use the English one:
+ * the Urdu model knows whole words only, and "ma" or "ba-ba" sound the same in both languages. The Urdu items
+ * also accept Roman spellings ("ma"), so the English text can still be scored.
+ */
+export const modelLanguage = (language, level) => (language === 'ur' && !(level === 1 || level === 2) ? 'ur' : 'en');
 
 const NO_RESPONSE = { heard: null, confidence: 0, score: 0, status: 'no_response' };
 // The engine failed (not the child): try again, never a miss (BR-22).
@@ -179,10 +186,22 @@ export function resultFromRecording({ raw, stats, acceptedAnswers, level }) {
 }
 
 /**
+ * One model per language: each is trained for its own language only, so they must never be swapped.
+ * Each loads on first use; a child's session normally needs just one.
+ * @param {{ en: *, ur: * }} modelAssets
+ * @returns {(language: string) => Promise<object|null>}
+ */
+export function createLanguageContexts({ initWhisper, modelAssets }) {
+  const en = createLazyWhisperContext({ initWhisper, modelAsset: modelAssets.en });
+  const ur = createLazyWhisperContext({ initWhisper, modelAsset: modelAssets.ur });
+  return (language) => (language === 'ur' ? ur() : en());
+}
+
+/**
  * Create a Whisper-backed speech recogniser (FR-11, FR-12).
  *
  * @param {object}   deps
- * @param {Function} deps.getContext   - async () => whisper context (with `transcribeData`)
+ * @param {Function} deps.getContext   - async (language) => whisper context (with `transcribeData`)
  * @param {object}   deps.audioStream  - { start(onChunk(base64)), stop() } 16 kHz mono 16-bit PCM
  * @param {Function} [deps.checkMicrophone] - async () => 'granted'|'denied'|'blocked'
  * @param {Function} [deps.setTimeout] / [deps.clearTimeout]
@@ -207,6 +226,7 @@ export function createWhisperRecognizer({
 
   function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level } = {}) {
     cancel(); // one listen at a time
+    const listenIn = modelLanguage(language, level);
 
     return new Promise((resolve) => {
       const run = { done: false, chunks: [], timer: null, wake: null, streaming: false, job: null };
@@ -247,7 +267,7 @@ export function createWhisperRecognizer({
         const mic = await checkMicrophone();
         if (run.done) return undefined;
         if (mic !== 'granted') return finish({ ...INCONCLUSIVE }); // engine problem, not the child's miss
-        const ctx = typeof getContext === 'function' ? await getContext() : null;
+        const ctx = typeof getContext === 'function' ? await getContext(listenIn) : null;
         if (run.done) return undefined;
         if (!ctx) return finish({ ...INCONCLUSIVE });
 
@@ -291,8 +311,9 @@ export function createWhisperRecognizer({
         await waitForPreviousJob();
         if (run.done) return undefined;
         run.job = ctx.transcribeData(pcm.buffer, {
-          language: language === 'ur' ? 'ur' : 'en',
-          prompt: promptFor(acceptedAnswers, language),
+          language: listenIn,
+          // Words get no prompt: told the answer, the model writes it even for a near miss ("eelow" → "yellow").
+          ...(level === 1 || level === 2 ? { prompt: promptFor(acceptedAnswers, listenIn) } : {}),
           maxLen: 0,
           maxThreads: MAX_THREADS,
           temperatureInc: 0, // no fallback re-decoding

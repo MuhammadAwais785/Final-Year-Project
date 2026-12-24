@@ -71,8 +71,36 @@ Add unit tests for the status rule (SRS Appendix B.2: TD-07 to TD-11).
 
 `appRecognizer.js` is the real recogniser the app uses. `whisperEngine.js` holds its logic:
 
-- **Model:** `whisper.rn` with the bundled `ggml-tiny-q5_1.bin` (multilingual, ~31 MB).
+- **Models:** `whisper.rn` with two bundled tiny models (~31 MB each), one per language. Single sounds and syllables use the English one in both languages (`modelLanguage()`).
 - **Audio:** PCM is streamed into memory and never written to a file (`wavFile: ''`), logged or uploaded (BR-20).
 - **End of speech:** the recording stops after about 800 ms of quiet that follows the child's speech. `listenMs` is the hard cap: the recording always ends by then.
 - **Tuning:** the microphone levels and the timing live in `SPEECH_AUDIO` in `src/utils/constants.js`. They were measured on one phone, so re-check them on the demo phone.
 - **Tests:** Jest uses the mock recogniser (`mockRecognizer.js`) through `jest.setup.js`, so no test touches the microphone or the model. The `whisperEngine` tests build the engine from fakes.
+
+## Speech models and data
+
+Both models are Whisper tiny (OpenAI, MIT licence), fine-tuned by us on a laptop and quantised to q5_1. "Accepted" means the app's own scoring passed the word. No test speaker was used in training.
+
+Words are transcribed **without** a prompt. Told the answer, the model writes it even for a near miss ("eelow" → "yellow"). "Before" is the original multilingual tiny model with the prompt, as the app used it.
+
+| Right words accepted | Test | Before | Now |
+| --- | --- | --- | --- |
+| Urdu, the game's own words | cut from dramas and vlogs (75 clips, noisy) | 29.3% | 85.3% |
+| Urdu, the game's own words | one computer voice (34 words) | 73.5% | 88.2% |
+| Urdu, 246 general words | 4 adults (984 clips) | 55.4% | 86.7% |
+| English, 16 of the game's own words | mostly adults (447 clips) | 57.5% | 88.8% |
+| English, numbers 1-10 | 11 children, mean age 4.9 (202 clips) | 55.9% | 82.7% |
+
+| Wrong pronunciations accepted (lower is better) | Before | Now |
+| --- | --- | --- |
+| English near misses ("eelow", "wed", "fis"), computer voices | 15% | 19% |
+| Urdu near misses, one consonant changed, computer voice (58 clips) | 20.7% | 15.5% |
+| A completely different word | 0.2% to 2.7% | 0% to 1.3% |
+
+Limits: near misses are still the weak point, and they were tested with computer voices only. New words that were not in training do worse (Urdu 53.5%, English 48.4%), so retrain or test before adding a word to a game. No test with Urdu-speaking children playing the game has been done yet. All tests ran on a laptop.
+
+Training data:
+
+- Urdu: Mozilla Common Voice 17 Urdu (CC0); game words cut from UrduSpeech (ASLP-lab, paper CC BY 4.0); computer voices (Piper); Urdu Speech Dataset, 250 isolated words (CC BY-NC-SA, **non-commercial use only**).
+- English: JIBO Kids Corpus (Shankar et al., 2024, CC BY 4.0); speechocean762; Speech Commands v0.02 (Google, CC BY 4.0); Multilingual Spoken Words (MLCommons, CC BY 4.0); wrong pronunciations made with a computer voice (Piper libritts_r).
+- English test only: Children speech recording (Kennedy et al., Zenodo 200495, CC BY 4.0).

@@ -1,17 +1,21 @@
 /**
- * M04 — Speech AI: the real recogniser wired to the phone (bundled tiny model + microphone stream).
+ * M04 — Speech AI: the real recogniser wired to the phone (bundled tiny models + microphone stream).
  * Kept apart from whisperEngine.js so Jest can test the engine without native modules;
  * jest.setup.js swaps this module for the mock recogniser.
  */
 
 import { initWhisper } from 'whisper.rn';
 import { micStream as audioStream } from './micStream';
-import { createLazyWhisperContext, createWhisperRecognizer } from './whisperEngine';
+import { createLanguageContexts, createWhisperRecognizer } from './whisperEngine';
 
-// ~31 MB multilingual tiny model, quantised; loads in ~0.4 s. The base model was 2x slower.
-const MODEL = require('../../../assets/models/ggml-tiny-q5_1.bin');
+// Quantised tiny models, ~31 MB each, fine-tuned for short answers (see README: models and data).
+// The Urdu one understands no English, and the English one no Urdu.
+const MODELS = {
+  en: require('../../../assets/models/ggml-tiny-en-q5_1.bin'),
+  ur: require('../../../assets/models/ggml-tiny-ur-q5_1.bin'),
+};
 
 export const appRecognizer = createWhisperRecognizer({
-  getContext: createLazyWhisperContext({ initWhisper, modelAsset: MODEL }),
+  getContext: createLanguageContexts({ initWhisper, modelAssets: MODELS }),
   audioStream,
 });
