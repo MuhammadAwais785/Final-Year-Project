@@ -15,13 +15,14 @@ function bump(recognizer) {
  * `level` (1-3) is sent only when given: sound imitation scores sounds, syllables and words
  * with level thresholds (BR-16); the word games keep the normal pass score.
  */
-export async function listenForPrompt(recognizer, item, language, listenMs, { level } = {}) {
+export async function listenForPrompt(recognizer, item, language, listenMs, { level, childId } = {}) {
   const gen = bump(recognizer);
   const { status, score, heard } = await recognizer.recognize({
     // Urdu also accepts Roman spellings, since Whisper may write Urdu words in Latin letters.
     acceptedAnswers: language === 'ur' ? [...item.ur.accepted, ...(item.ur.roman ?? [])] : item[language].accepted,
     language,
     listenMs,
+    ...(childId ? { childId } : {}),
     ...(LEVELS.includes(level) ? { level } : {}),
   });
   if (generations.get(recognizer) !== gen) return null;

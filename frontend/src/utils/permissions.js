@@ -1,9 +1,10 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { AudioManager } from 'react-native-audio-api';
 
 /**
  * Asks the phone for microphone / camera permission (HI-1, HI-2).
  * Returns 'granted', 'denied' (can ask again) or 'blocked' (only phone Settings can change it).
- * On iOS the system asks the first time the mic or camera is used, so this returns 'granted'.
+ * Only the parent form requests permissions. Games check them silently.
  */
 const RATIONALE = {
   microphone: {
@@ -17,12 +18,33 @@ const RATIONALE = {
 };
 
 async function request(permission, rationale) {
-  if (Platform.OS !== 'android') return 'granted';
+  if (Platform.OS !== 'android') return 'denied';
   const result = await PermissionsAndroid.request(permission, { ...rationale, buttonPositive: 'OK' });
   if (result === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
   if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'blocked';
   return 'denied';
 }
 
-export const requestMicrophone = () => request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, RATIONALE.microphone);
-export const requestCamera = () => request(PermissionsAndroid.PERMISSIONS.CAMERA, RATIONALE.camera);
+export async function requestMicrophone() {
+  if (Platform.OS === 'ios') {
+    return (await AudioManager.requestRecordingPermissions()) === 'Granted' ? 'granted' : 'blocked';
+  }
+  return request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, RATIONALE.microphone);
+}
+
+export async function hasMicrophonePermission() {
+  if (Platform.OS === 'ios') return (await AudioManager.checkRecordingPermissions()) === 'Granted';
+  return Platform.OS === 'android' && PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+}
+
+export async function requestCamera() {
+  if (Platform.OS === 'ios') {
+    return (await NativeModules.CameraPermission?.requestAccess()) === true ? 'granted' : 'blocked';
+  }
+  return request(PermissionsAndroid.PERMISSIONS.CAMERA, RATIONALE.camera);
+}
+
+export async function hasCameraPermission() {
+  if (Platform.OS === 'ios') return (await NativeModules.CameraPermission?.hasAccess()) === true;
+  return Platform.OS === 'android' && PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CAMERA);
+}

@@ -22,7 +22,7 @@ function pinErrorKey(error, offline, fallback) {
   return isOffline(error) ? offline : fallback;
 }
 
-export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language }) {
+export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language, verifyOnly = false, verifyHint }) {
   const lang = useScreenLanguage(language);
   const urdu = lang === 'ur';
   const [mode, setMode] = useState('loading');
@@ -53,7 +53,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
     });
     Promise.all([checkAccount, store.loadLockState()]).then(([exists, saved]) => {
       if (!active) return;
-      if (exists === null) {
+      if (exists === null || (verifyOnly && !exists)) {
         setMode('unavailable');
         return;
       }
@@ -67,7 +67,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
       setClock(now());
     });
     return () => { active = false; };
-  }, [store, now, retry]);
+  }, [store, now, retry, verifyOnly]);
 
   const locked = mode === 'verify' && isLocked(lock, clock);
   useEffect(() => {
@@ -148,7 +148,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
   const shown = checking ? null : locked ? { key: 'locked', n: Math.ceil(lockRemainingMs(lock, clock) / 60000) } : message;
   const t = PIN_TEXT[lang];
   const hint = mode === 'create' ? t.createHint : mode === 'confirm' ? t.confirmHint :
-    pinStatus === 'changed' ? t.changed : t.subtitle;
+    pinStatus === 'changed' ? t.changed : verifyHint || t.subtitle;
   const connectionIssue = message?.key === 'onlineRequired' || message?.key === 'interrupted';
 
   return <SafeAreaView style={styles.screen}>

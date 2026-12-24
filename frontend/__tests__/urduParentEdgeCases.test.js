@@ -131,9 +131,15 @@ describe('Urdu messages on the edge paths', () => {
 
   test('consent: a blocked microphone shows the Urdu message and the Urdu Settings button', async () => {
     requestMicrophone.mockResolvedValue('blocked');
-    const { root, texts } = await mount(withChild(<ConsentScreen language="ur" />));
+    const store = {
+      hasPin: async () => true,
+      loadLockState: async () => null,
+    };
+    const { root, texts } = await mount(withChild(<ConsentScreen language="ur" pinStore={store} />));
     const save = root.findAll((n) => n.props.accessibilityLabel === CONSENT_TEXT.ur.save && n.props.onPress)[0];
     await ReactTestRenderer.act(async () => save.props.onPress());
+    expect(texts()).toContain(CONSENT_TEXT.ur.confirmPin);
+    await ReactTestRenderer.act(async () => root.findByType(PinScreen).props.onUnlocked());
     expect(texts()).toContain(CONSENT_TEXT.ur.messages.micBlocked);
     expect(texts()).toContain(CONSENT_TEXT.ur.openSettings);
     expect(root.findByProps({ testID: 'open-settings' })).toBeTruthy();

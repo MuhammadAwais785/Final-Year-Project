@@ -15,7 +15,7 @@ global.__DEV__ = true;
 
 // Mock permissions util — mic is always granted in tests (no native modules in Jest)
 jest.mock('../src/utils/permissions', () => ({
-  requestMicrophone: jest.fn().mockResolvedValue('granted'),
+  hasMicrophonePermission: jest.fn().mockResolvedValue(true),
 }));
 
 // Mock constants — provide GAME, SPEECH, IMITATION, and LEVELS values without React Native
@@ -126,8 +126,8 @@ describe('speechRecognizer — status rules', () => {
   });
 
   test('mic denied → no_response now and on the next call, without a wait', async () => {
-    const { requestMicrophone } = require('../src/utils/permissions');
-    requestMicrophone.mockResolvedValueOnce('denied');
+    const { hasMicrophonePermission } = require('../src/utils/permissions');
+    hasMicrophonePermission.mockResolvedValueOnce(false);
     const { speechRecognizer } = mod;
     speechRecognizer.simulate('correct');
     const first = await speechRecognizer.recognize({ acceptedAnswers: ['cat'], listenMs: 5000 });

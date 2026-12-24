@@ -16,6 +16,8 @@ import { syncAllChildren } from '../m08_sync/syncService';
 const PORTAL_TEXT = {
   en: {
     title: 'Parent Portal',
+    permissionsSaved: 'Permissions saved on this phone. Games are available for this child.',
+    permissionsOff: 'Permissions saved on this phone. Games are off for this child.',
     greeting: (name) => (name ? `Welcome, ${name}` : 'Welcome'),
     pinNotices: {
       created: 'Parent PIN saved. You can now use it offline on this phone.',
@@ -44,6 +46,8 @@ const PORTAL_TEXT = {
   },
   ur: {
     title: 'والدین پورٹل',
+    permissionsSaved: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل دستیاب ہیں۔',
+    permissionsOff: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل بند ہیں۔',
     greeting: (name) => (name ? `خوش آمدید، ${name}` : 'خوش آمدید'),
     pinNotices: {
       created: 'پن محفوظ ہو گیا ہے۔ اب آپ اس فون پر انٹرنیٹ کے بغیر بھی یہ پن استعمال کر سکتے ہیں۔',
@@ -75,7 +79,7 @@ const PORTAL_TEXT = {
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinNotice, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinNotice, consentNotice, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -83,12 +87,16 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinN
   const { child, setChild, clearChildren } = useChildProfile();
 
   const [alerts, setAlerts] = useState([]);
-  const [showPinNotice, setShowPinNotice] = useState(Boolean(pinNotice));
+  const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice));
   useEffect(() => {
-    if (!pinNotice) return undefined;
-    const timer = setTimeout(() => setShowPinNotice(false), 6000);
+    if (!pinNotice && !consentNotice) return undefined;
+    setShowNotice(true);
+    const timer = setTimeout(() => setShowNotice(false), 6000);
     return () => clearTimeout(timer);
-  }, [pinNotice]);
+  }, [pinNotice, consentNotice]);
+  const notice = consentNotice
+    ? consentNotice.childId === child?._id && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff)
+    : t.pinNotices[pinNotice];
   const [syncInfo, setSyncInfo] = useState(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -161,10 +169,10 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinN
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={[textStyle('headlineMd', language), styles.greeting]}>{t.greeting(guardian?.name)}</Text>
 
-      {showPinNotice && t.pinNotices[pinNotice] && (
-        <View testID="parent-pin-success" style={styles.pinSuccess}>
+      {showNotice && notice && (
+        <View testID={consentNotice ? 'consent-success' : 'parent-pin-success'} style={styles.pinSuccess}>
           <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.pinSuccessText]}>
-            {t.pinNotices[pinNotice]}
+            {notice}
           </Text>
         </View>
       )}

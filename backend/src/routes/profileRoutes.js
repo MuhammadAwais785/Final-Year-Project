@@ -77,7 +77,7 @@ router.delete('/:id/consent/derived-data', requireAuth, ownedChild, async (req, 
   let consent = await ConsentRecord.findLatestByChild(req.guardianId, req.params.id);
   if (withdrawConsent && (!consent || consent.derivedSyncAllowed || consent.cameraAllowed)) {
     consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, {
-      audioLocalAllowed: consent?.audioLocalAllowed ?? true,
+      audioLocalAllowed: consent?.audioLocalAllowed === true,
       cameraAllowed: false,
       derivedSyncAllowed: false
     });

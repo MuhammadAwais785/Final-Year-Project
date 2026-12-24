@@ -18,12 +18,13 @@ export const SMOKE_PROMPTS = [
  * Run both English ("apple") and Urdu ("سیب") recognition probes and measure latency.
  *
  * @param {object}   opts
- * @param {object}   opts.recognizer - speechRecognizer implementing recognize({ acceptedAnswers, language, listenMs })
+ * @param {object}   opts.recognizer - speechRecognizer implementing recognize({ childId, acceptedAnswers, language, listenMs })
+ * @param {string}   opts.childId - selected child with saved microphone consent
  * @param {number}   [opts.listenMs=4000]
  * @param {Function} [opts.now=Date.now]
  * @returns {Promise<{ passed: boolean, results: object[] }>}
  */
-export async function runWhisperSmokeCheck({ recognizer, listenMs = 4000, now = Date.now } = {}) {
+export async function runWhisperSmokeCheck({ recognizer, childId, listenMs = 4000, now = Date.now } = {}) {
   if (!recognizer || typeof recognizer.recognize !== 'function') {
     return { passed: false, results: [] };
   }
@@ -32,6 +33,7 @@ export async function runWhisperSmokeCheck({ recognizer, listenMs = 4000, now = 
   for (const probe of SMOKE_PROMPTS) {
     const startedAt = now();
     const res = await recognizer.recognize({
+      childId,
       acceptedAnswers: probe.acceptedAnswers,
       language: probe.language,
       listenMs,

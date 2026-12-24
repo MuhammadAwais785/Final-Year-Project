@@ -5,6 +5,7 @@ import PrimaryButton from '../src/components/PrimaryButton';
 import ToggleSwitch from '../src/components/ToggleSwitch';
 import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
 import ConsentScreen, { MESSAGES } from '../src/modules/m01_onboarding/ConsentScreen';
+import PinScreen from '../src/modules/m01_onboarding/PinScreen';
 import { loadConsent, saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import { requestCamera, requestMicrophone } from '../src/utils/permissions';
 
@@ -28,8 +29,14 @@ function SetChild() {
 
 async function render(props = {}) {
   let tree;
+  const pinStore = {
+    hasPin: async () => true,
+    checkPin: async (pin) => pin === '1234',
+    loadLockState: async () => null,
+    saveLockState: async () => {},
+  };
   await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(<ChildProfileProvider><SetChild /><ConsentScreen {...props} /></ChildProfileProvider>);
+    tree = ReactTestRenderer.create(<ChildProfileProvider><SetChild /><ConsentScreen pinStore={pinStore} {...props} /></ChildProfileProvider>);
   });
   const root = tree.root;
   const switchOf = (testID) => root.findAll((n) => n.type === ToggleSwitch && n.props.testID === testID)[0];
@@ -38,17 +45,25 @@ async function render(props = {}) {
     sw.props.onValueChange(!sw.props.value);
   });
   const isOn = (testID) => switchOf(testID).props.value;
-  const save = async () => ReactTestRenderer.act(async () => root.findByType(PrimaryButton).props.onPress());
+  const submit = async () => ReactTestRenderer.act(async () => root.findByType(PrimaryButton).props.onPress());
+  const enterPin = async (pin) => {
+    for (const digit of pin) {
+      await ReactTestRenderer.act(async () => root.findByProps({ testID: `pin-key-${digit}` }).props.onPress());
+    }
+    await ReactTestRenderer.act(async () => { jest.advanceTimersByTime(1); });
+  };
+  const save = async () => { await submit(); await enterPin('1234'); };
   const texts = () => root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
-  return { root, toggle, isOn, save, texts };
+  return { root, toggle, isOn, save, submit, enterPin, texts };
 }
 
 beforeEach(async () => {
+  jest.useFakeTimers();
   await AsyncStorage.clear();
   requestMicrophone.mockResolvedValue('granted');
   requestCamera.mockResolvedValue('granted');
 });
-afterEach(() => jest.clearAllMocks());
+afterEach(() => { jest.useRealTimers(); jest.clearAllMocks(); });
 
 describe('ConsentScreen (FR-10, FR-16, BR-24)', () => {
   test('microphone starts on and camera starts off', async () => {
@@ -77,14 +92,41 @@ describe('ConsentScreen (FR-10, FR-16, BR-24)', () => {
     expect(onSaved.mock.calls[0][0].cameraAllowed).toBe(true);
   });
 
-  test('will not save with the microphone off (it is required)', async () => {
+  test('a parent can withdraw permission offline without any OS prompt', async () => {
+    await saveConsent('child-1', { audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true });
     const onSaved = jest.fn();
     const { toggle, save, texts } = await render({ onSaved });
     await toggle('consent-microphone');
     await save();
     expect(texts()).toContain(MESSAGES.micOff);
     expect(requestMicrophone).not.toHaveBeenCalled();
-    expect(onSaved).not.toHaveBeenCalled();
+    expect(requestCamera).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({
+      audioLocalAllowed: false, cameraAllowed: false, derivedSyncAllowed: false, version: 2,
+    }));
+    expect((await loadConsent('child-1')).audioLocalAllowed).toBe(false);
+  });
+
+  test('wrong PIN and cancelled confirmation never prompt or persist choices', async () => {
+    const { root, submit, enterPin, toggle, isOn } = await render();
+    await toggle('consent-camera');
+    await submit();
+    expect(root.findByType(PinScreen).props.verifyOnly).toBe(true);
+    await enterPin('0000');
+    expect(root.findByProps({ testID: 'pin-message' })).toBeTruthy();
+    await ReactTestRenderer.act(async () => root.findByType(PinScreen).props.onBack());
+    expect(isOn('consent-camera')).toBe(true);
+    expect(requestMicrophone).not.toHaveBeenCalled();
+    expect(requestCamera).not.toHaveBeenCalled();
+    expect(await loadConsent('child-1')).toBeNull();
+  });
+
+  test('without a PIN store the form cannot request permissions or save', async () => {
+    const { submit, texts } = await render({ pinStore: null });
+    await submit();
+    expect(texts()).toContain(MESSAGES.unavailable);
+    expect(requestMicrophone).not.toHaveBeenCalled();
+    expect(await loadConsent('child-1')).toBeNull();
   });
 
   test('explains a denied microphone and does not save', async () => {

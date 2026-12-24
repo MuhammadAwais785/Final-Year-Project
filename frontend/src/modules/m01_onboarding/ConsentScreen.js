@@ -11,6 +11,7 @@ import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import { requestCamera, requestMicrophone } from '../../utils/permissions';
 import { CONSENT_TEXT } from './consentText';
 import { DEFAULT_CONSENT, loadConsent, saveConsent } from './consentStore';
+import PinScreen from './PinScreen';
 
 // English messages stay exported for tests and callers.
 export const MESSAGES = CONSENT_TEXT.en.messages;
@@ -35,60 +36,93 @@ function ConsentRow({ language, testID, icon, iconStyle, title, badge, badgeStyl
  * The microphone is required for the speech games; camera mood monitoring is optional and off by default.
  * Saves a versioned consent record for the child and asks the phone for the matching permissions.
  */
-export default function ConsentScreen({ childId, onSaved, onBack, language }) {
-  const lang = useScreenLanguage(language);
-  const t = CONSENT_TEXT[lang];
+export default function ConsentScreen({ childId, ...props }) {
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
-  const [choices, setChoices] = useState({ audioLocalAllowed: DEFAULT_CONSENT.audioLocalAllowed, cameraAllowed: DEFAULT_CONSENT.cameraAllowed, derivedSyncAllowed: DEFAULT_CONSENT.derivedSyncAllowed });
+  return <ConsentForm key={id} id={id} name={child?._id === id ? child?.name : null} {...props} />;
+}
+
+function ConsentForm({ id, name, onSaved, onBack, language, pinStore }) {
+  const lang = useScreenLanguage(language);
+  const t = CONSENT_TEXT[lang];
+  const [choices, setChoices] = useState(DEFAULT_CONSENT);
+  const [loading, setLoading] = useState(true);
+  const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const mounted = useRef(false);
 
   useEffect(() => {
     let active = true;
-    if (id) {
-      loadConsent(id).then((saved) => {
-        if (active && saved) setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed: saved.cameraAllowed, derivedSyncAllowed: Boolean(saved.cameraAllowed && saved.derivedSyncAllowed) });
-      });
-    }
-    return () => { active = false; };
+    mounted.current = true;
+    loadConsent(id).then((saved) => {
+      if (!active) return;
+      if (saved) {
+        const cameraAllowed = saved.audioLocalAllowed && saved.cameraAllowed;
+        setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed, derivedSyncAllowed: cameraAllowed && saved.derivedSyncAllowed });
+      }
+      setLoading(false);
+    }).catch(() => {
+      if (active) setMessage({ key: 'readFailed' });
+    });
+    return () => { active = false; mounted.current = false; };
   }, [id]);
 
   const set = (field) => (value) => {
+    if (busy.current || loading) return;
     // Summaries come from the camera, so turning the camera off turns sharing off too (BR-24, BR-25).
-    setChoices((c) => ({ ...c, [field]: value, ...(field === 'cameraAllowed' && !value ? { derivedSyncAllowed: false } : {}) }));
+    setChoices((previous) => {
+      const next = { ...previous, [field]: value };
+      if (!next.audioLocalAllowed) next.cameraAllowed = false;
+      if (!next.cameraAllowed) next.derivedSyncAllowed = false;
+      return next;
+    });
     setMessage(null);
   };
 
-  const save = async () => {
-    if (busy.current) return;
-    if (!choices.audioLocalAllowed) {
-      setMessage({ key: 'micOff' });
-      return;
-    }
-    busy.current = true;
-    setSaving(true);
+  const confirm = () => {
+    if (busy.current || loading) return;
+    if (!id || !pinStore) return setMessage({ key: 'unavailable' });
     setMessage(null);
+    setConfirming(true);
+  };
+
+  const saveVerified = async () => {
+    if (!mounted.current || busy.current || !confirming) return;
+    busy.current = true;
+    setConfirming(false);
+    setSaving(true);
     try {
-      const mic = await requestMicrophone();
-      if (mic !== 'granted') {
-        setMessage(mic === 'blocked' ? { key: 'micBlocked', settings: true } : { key: 'micDenied' });
-        return;
+      if (choices.audioLocalAllowed) {
+        const mic = await requestMicrophone();
+        if (!mounted.current) return;
+        if (mic !== 'granted') {
+          setMessage(mic === 'blocked' ? { key: 'micBlocked', settings: true } : { key: 'micDenied' });
+          return;
+        }
       }
       if (choices.cameraAllowed && (await requestCamera()) !== 'granted') {
+        if (!mounted.current) return;
         setChoices((c) => ({ ...c, cameraAllowed: false, derivedSyncAllowed: false }));
         setMessage({ key: 'cameraDenied' });
         return;
       }
-      onSaved?.(await saveConsent(id, { ...choices, derivedSyncAllowed: choices.cameraAllowed && choices.derivedSyncAllowed }));
+      if (!mounted.current) return;
+      const saved = await saveConsent(id, choices);
+      if (mounted.current) onSaved?.(saved);
     } catch {
-      setMessage({ key: 'saveFailed' });
+      if (mounted.current) setMessage({ key: 'saveFailed' });
     } finally {
       busy.current = false;
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
+
+  if (confirming) {
+    return <PinScreen store={pinStore} language={lang} verifyOnly verifyHint={t.confirmPin}
+      onBack={() => setConfirming(false)} onUnlocked={saveVerified} />;
+  }
 
   const flip = lang === 'ur' && styles.flip;
   return <SafeAreaView style={styles.screen}>
@@ -97,6 +131,7 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
       <View style={styles.intro}>
         <Text style={[textStyle('label', lang), styles.accent]}>{'\u{1F6E1}︎'} {t.verification}</Text>
         <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.text]}>{t.heading}</Text>
+        {name && <Text testID="consent-child" style={[textStyle('body', /[\u0600-\u06FF]/.test(name) ? 'ur' : 'en'), styles.accent]}>{name}</Text>}
         <Text style={[textStyle('body', lang), styles.muted]}>{t.intro}</Text>
       </View>
 
@@ -112,7 +147,9 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         description={t.microphoneInfo}
         value={choices.audioLocalAllowed}
         onChange={set('audioLocalAllowed')}
+        disabled={loading || saving}
       />
+      {!choices.audioLocalAllowed && <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.muted]}>{t.messages.micOff}</Text>}
       <ConsentRow
         language={lang}
         testID="consent-camera"
@@ -125,6 +162,7 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         description={t.cameraInfo}
         value={choices.cameraAllowed}
         onChange={set('cameraAllowed')}
+        disabled={loading || saving || !choices.audioLocalAllowed}
       />
       <ConsentRow
         language={lang}
@@ -138,7 +176,7 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         description={choices.cameraAllowed ? t.summariesInfo : `${t.summariesInfo} ${t.summariesNeedCamera}`}
         value={choices.cameraAllowed && choices.derivedSyncAllowed}
         onChange={set('derivedSyncAllowed')}
-        disabled={!choices.cameraAllowed}
+        disabled={loading || saving || !choices.cameraAllowed}
       />
 
       <View style={[styles.privacy, flip]}>
@@ -156,7 +194,9 @@ export default function ConsentScreen({ childId, onSaved, onBack, language }) {
         </Pressable>}
       </View>}
 
-      <SubmitButton language={lang} title={saving ? t.saving : t.save} onPress={save} />
+      {loading
+        ? !message && <Text style={[textStyle('body', lang), styles.muted]}>{t.checking}</Text>
+        : <SubmitButton language={lang} title={saving ? t.saving : t.save} onPress={confirm} />}
     </ScrollView>
   </SafeAreaView>;
 }

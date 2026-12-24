@@ -21,12 +21,12 @@
  *   recognized   — heard matches an accepted answer AND score >= SCORE_PASS (BR-23)
  *   incorrect    — anything else
  *
- * Mic permission (README rule): requestMicrophone() is called before first listen.
+ * A dev simulation can inspect device permission without showing a system prompt.
  * If not granted → no_response immediately (never tries to record).
  */
 
 import { GAME, SPEECH } from '../../utils/constants';
-import { requestMicrophone } from '../../utils/permissions';
+import { hasMicrophonePermission } from '../../utils/permissions';
 import { imitationPassThreshold } from './ClarityScorer';
 
 // ─── Mock outcomes ───────────────────────────────────────────────────────────
@@ -139,8 +139,8 @@ function createMock() {
       // If denied, cancel the pending listen immediately.
       // micGranted=null means first call — check now; micGranted=true means already cached.
       if (micGranted === null) {
-        requestMicrophone().then((result) => {
-          micGranted = result === 'granted';
+        hasMicrophonePermission().then((result) => {
+          micGranted = result === true;
           if (!micGranted) settle('no_response');
         }).catch(() => {
           micGranted = false;

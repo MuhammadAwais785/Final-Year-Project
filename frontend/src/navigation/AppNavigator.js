@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
+import ChildConsentGate from '../modules/m01_onboarding/ChildConsentGate';
 import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
 import { loadConsent } from '../modules/m01_onboarding/consentStore';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
@@ -83,6 +84,12 @@ function useLockHardwareBack() {
 
 function ChildHomeRoute({ navigation }) {
   useLockHardwareBack();
+  return <ChildConsentGate navigation={navigation}>
+    <ChildHomeContent navigation={navigation} />
+  </ChildConsentGate>;
+}
+
+function ChildHomeContent({ navigation }) {
   const { child } = useChildProfile();
   const [stars, setStars] = useState(0);
   const [levels, setLevels] = useState(defaultLevelsMap);
@@ -129,8 +136,14 @@ function ChildHomeRoute({ navigation }) {
   );
 }
 
-function ChildGameRoute({ navigation, route, activity, Screen, onSessionSaved }) {
+function ChildGameRoute(props) {
   useLockHardwareBack();
+  return <ChildConsentGate navigation={props.navigation}>
+    <ChildGameContent {...props} />
+  </ChildConsentGate>;
+}
+
+function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved }) {
   const { child } = useChildProfile();
   const childId = child?._id;
   const { itemIds, roundSize, startStars = 0, level = LEVELS[0] } = route.params || {};
@@ -385,6 +398,7 @@ export default function AppNavigator() {
               {({ navigation, route }) => (
                 <ParentPortalScreen
                   pinNotice={route.params?.pinNotice}
+                  consentNotice={route.params?.consentNotice}
                   onBack={() => navigation.popTo('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
                   onSyncNow={runSync}
@@ -428,10 +442,13 @@ export default function AppNavigator() {
             <Stack.Screen name="Consent">
               {({ navigation }) => (
                 <ConsentScreen
+                  pinStore={pinStore}
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
+                  onSaved={(saved) => {
+                    syncWithRetry([saved.childId], { afterActive: true });
+                    navigation.popTo('ParentPortal', {
+                      consentNotice: { enabled: saved.audioLocalAllowed, version: saved.version, childId: saved.childId },
+                    });
                   }}
                 />
               )}

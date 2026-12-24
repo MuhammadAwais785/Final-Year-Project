@@ -696,6 +696,16 @@ describe('Silent Screen Syndrome Backend API', () => {
   });
 
   describe('Priority 2: Consent, Goals, and Baselines (/api/profiles/:id/...)', () => {
+    test('withdrawing camera sharing for a new child never grants microphone consent', async () => {
+      const res = await request(app)
+        .delete(`/api/profiles/${childId}/consent/derived-data?withdrawConsent=true`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.consent).toMatchObject({
+        audioLocalAllowed: false, cameraAllowed: false, derivedSyncAllowed: false
+      });
+    });
+
     test('saves versioned consent records idempotently and enforces ownership', async () => {
       const v1 = await request(app)
         .post(`/api/profiles/${childId}/consent`)

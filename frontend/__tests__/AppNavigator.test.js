@@ -5,6 +5,19 @@ import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { api } from '../src/api/client';
 import * as sessionStore from '../src/modules/m03_games/sessionStore';
+import { hasMicrophonePermission, requestMicrophone } from '../src/utils/permissions';
+import { loadConsent } from '../src/modules/m01_onboarding/consentStore';
+import PrimaryButton from '../src/components/PrimaryButton';
+
+jest.mock('../src/utils/permissions', () => ({
+  hasMicrophonePermission: jest.fn(async () => true),
+  requestMicrophone: jest.fn(async () => 'granted'),
+}));
+
+const consentFor = (childId) => JSON.stringify({
+  childId, version: 1, updatedAt: '2026-01-01T00:00:00.000Z',
+  audioLocalAllowed: true, cameraAllowed: false, derivedSyncAllowed: false,
+});
 
 const act = ReactTestRenderer.act;
 const tileLabel = (root, id) =>
@@ -64,7 +77,63 @@ describe('AppNavigator integration flow', () => {
     }
   });
 
+  test('a sibling cannot reuse consent and only a PIN-confirmed save opens games for the selected child', async () => {
+    const guardian = { id: 'g1', hasPin: true, pinVersion: 'v1', language: 'en' };
+    const profiles = [
+      { _id: 'c1', name: 'Ali', age: 6, language: 'en' },
+      { _id: 'c2', name: 'Hamza', age: 5, language: 'ur' },
+    ];
+    const state = {
+      '@silent_screen/auth_session': JSON.stringify({ token: 'test', guardian }),
+      '@silent_screen/auth_profiles': JSON.stringify(profiles),
+      '@silent_screen/consent/c1': consentFor('c1'),
+    };
+    const previous = ['getItem', 'setItem', 'removeItem'].map((k) => [k, AsyncStorage[k].getMockImplementation()]);
+    AsyncStorage.getItem.mockImplementation(async (k) => state[k] ?? null);
+    AsyncStorage.setItem.mockImplementation(async (k, value) => { state[k] = value; });
+    AsyncStorage.removeItem.mockImplementation(async (k) => { delete state[k]; });
+    const get = jest.spyOn(api, 'get').mockRejectedValue(new Error('Network Error'));
+    const post = jest.spyOn(api, 'post').mockImplementation(async (path) => {
+      if (path === '/auth/pin/verify') return { data: { valid: true, pinVersion: 'v1' } };
+      throw new Error('Network Error');
+    });
+    let tree;
+    const press = async (testID) => act(async () => { tree.root.findByProps({ testID }).props.onPress(); });
+    const pin = async () => {
+      for (const digit of '1234') await press(`pin-key-${digit}`);
+      await act(async () => { jest.advanceTimersByTime(1); });
+    };
+    try {
+      await act(async () => { tree = ReactTestRenderer.create(<App />); });
+      await press('child-mode');
+      await press('pick-c2');
+      expect(tree.root.findAllByProps({ testID: 'game-blow_balloon' })).toHaveLength(0);
+      expect(tree.root.findAllByProps({ testID: 'game-sound_imitation' })).toHaveLength(0);
+      expect(tree.root.findAllByType(Text).some((n) => n.props.children === 'والدین سے مدد لیں')).toBe(true);
+      expect(hasMicrophonePermission).not.toHaveBeenCalled();
+      expect(requestMicrophone).not.toHaveBeenCalled();
+      await press('child-permission-portal');
+      await pin();
+      await press('nav-consent');
+      expect(tree.root.findByProps({ testID: 'consent-child' }).props.children).toBe('Hamza');
+      await act(async () => { tree.root.findByType(PrimaryButton).props.onPress(); });
+      expect(requestMicrophone).not.toHaveBeenCalled();
+      post.mockRejectedValue(new Error('Network Error'));
+      await pin();
+      expect(requestMicrophone).toHaveBeenCalledTimes(1);
+      expect(tree.root.findByProps({ testID: 'consent-success' })).toBeTruthy();
+      expect((await loadConsent('c2')).audioLocalAllowed).toBe(true);
+      expect(state['@silent_screen/consent/c1']).toBe(consentFor('c1'));
+    } finally {
+      await act(async () => tree?.unmount());
+      for (const [key, impl] of previous) AsyncStorage[key].mockImplementation(impl);
+      get.mockRestore();
+      post.mockRestore();
+    }
+  });
+
   test('renders LoginScreen when unauthenticated and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {
+    AsyncStorage.getItem.mockImplementation(async (key) => key === '@silent_screen/consent/c-1' ? consentFor('c-1') : null);
     jest.spyOn(api, 'post').mockResolvedValue({
       data: { token: 'jwt-1', guardian: { id: 'g-1', name: 'Awais', email: 'a@b.com', language: 'en' } },
     });
@@ -119,6 +188,7 @@ describe('AppNavigator integration flow', () => {
 
   test('passes promoted level and unlocked badges to ChildHomeScreen and game screen after passing rounds', async () => {
     AsyncStorage.getItem.mockImplementation(async (key) => {
+      if (key === '@silent_screen/consent/c-1') return consentFor('c-1');
       if (key === '@silent_screen/auth_session') {
         return JSON.stringify({
           token: 'jwt-1',
