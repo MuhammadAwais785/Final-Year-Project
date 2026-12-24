@@ -13,6 +13,9 @@ export const LEVELS = [1, 2, 3];
 // move on after 5 tries (UC-5 E2), stars 2 / 1 with a hint (BR-11, BR-13), listen 6s (FR-11), short easy round of 3 after a calming break (BR-28).
 // DAILY_MILESTONE_STARS: still to be confirmed with the supervisor (FR-8).
 export const GAME = { ROUND_SIZE: 6, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: 5, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: 6000, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: 10 };
+// Daily play limit (screen time): after DAILY_MINUTES of speech games the Doctor asks for a rest; a grown-up can hold a button to add EXTRA_MINUTES.
+// DAILY_MINUTES equals GOALS.MINUTES_MAX, so a parent's daily goal can always be reached. All values are our own: to confirm with supervisor.
+export const PLAY_LIMIT = { DAILY_MINUTES: 30, EXTRA_MINUTES: 10, MAX_ROUND_MINUTES: 10 };
 // Saved game sessions kept on the phone per child (UC-5 POST-1). Past this, the oldest synced sessions are dropped; unsynced ones are always kept. 200 is our own guess.
 export const SESSIONS = { MAX_PER_CHILD: 200 };
 // Speech recogniser thresholds (M04, TBD-03). Values are starting points; supervisor to confirm.

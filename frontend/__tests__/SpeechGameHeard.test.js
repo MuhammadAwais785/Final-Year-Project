@@ -64,9 +64,9 @@ describe('"I heard" card (task 19)', () => {
     expect(host(root(), 'clarity-meter')[0].props.accessibilityLabel).toBe('Clarity 3 of 3');
   });
 
-  test('an incorrect answer shows gently, with a lower meter and the usual retry message', async () => {
+  test('an incorrect answer shows gently, with a lower meter and a kind correction', async () => {
     await render([{ status: 'incorrect', heard: 'ape', score: 65, confidence: 0.8 }]);
-    expect(texts()).toEqual(expect.arrayContaining(['ape', "Nice try! Let's try again."]));
+    expect(texts()).toEqual(expect.arrayContaining(['ape', expect.stringMatching(/^It's something else\. ./)]));
     expect(dots()).toBe(2);
     expect(texts().join(' ')).not.toMatch(/wrong/i);
   });

@@ -4,9 +4,9 @@
 
 ## 1. Architecture & Privacy Design
 
-- **Speech (M-04):** `whisper.rn` (`whisper.cpp`) multilingual offline engine. Audio stays in RAM only (PCM streamed into memory, `wavFile: ''`), never written to disk, logged, or uploaded (FR-10, BR-20, SEC-1).
+- **Speech (M-04):** `whisper.rn` (`whisper.cpp`) offline engine. Audio stays in RAM only (PCM streamed into memory, `wavFile: ''`), never written to disk, logged, or uploaded (FR-10, BR-20, SEC-1).
   - Urdu mode forces `language: 'ur'` and passes `acceptedAnswers` as the Whisper `prompt` bias.
-  - Bundled model options: `ggml-tiny-q5_1.bin` (~31 MB) or `ggml-tiny.bin` (~75 MB).
+  - Bundled models: `ggml-tiny-en-q5_1.bin` and `ggml-tiny-ur-q5_1.bin` (~31 MB each), one per language.
   - Fallback for Level 1 single vowels (`آ`, `ای`, `aa`, `ee`): `scoreVoiceEnergy()` checks voiced duration and RMS energy when STT omits pure vowels.
   - Fallback if `whisper.rn` fails RN 0.88 build: Android on-device `SpeechRecognizer` behind the same `m04_speech_ai/index.js` contract.
 - **Vision (M-05):** `react-native-vision-camera` (front camera) + ML Kit Face Detection at 2–5 fps (`250 ms` = 4 fps).

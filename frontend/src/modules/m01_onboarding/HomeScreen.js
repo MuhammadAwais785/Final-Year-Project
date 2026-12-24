@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LanguageToggle from '../../components/LanguageToggle';
+import { useAuth } from '../../context/AuthContext';
+import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle, touch } from '../../theme';
+import ChildPicker from './ChildPicker';
 import { HOME_TEXT } from './homeText';
 
 /** One line in the screen language only (UI-8); Urdu is right to left in its own Text. */
@@ -35,12 +38,21 @@ function ModeCard({ testID, title, icon, iconStyle, cardStyle, titleColor, butto
 /**
  * Home (UI-1, design: app_home_mode_selection): two clearly separated entry points,
  * Child Mode and the PIN-protected Parent Portal. Child Mode needs a child profile first.
+ * A family with more than one child is asked who is playing; a single child goes straight in.
  * `language` (else the shared parent language) picks English or Urdu, one language at a time (UI-8).
  */
 export default function HomeScreen({ onChildMode, onParentPortal, childModeAvailable = true, language, onLanguageChange }) {
   const lang = useScreenLanguage(language);
   const { setLanguage } = useLanguage();
   const t = HOME_TEXT[lang];
+  const profiles = useAuth()?.profiles ?? [];
+  const setChild = useChildProfile()?.setChild;
+  const [picking, setPicking] = useState(false);
+  const closePicker = useCallback(() => setPicking(false), []);
+  if (picking) {
+    const pick = (profile) => { setChild?.(profile); setPicking(false); onChildMode?.(); };
+    return <ChildPicker profiles={profiles} onPick={pick} onBack={closePicker} language={lang} />;
+  }
   return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content}>
       <LanguageToggle style={styles.toggle} language={lang} onChange={onLanguageChange || setLanguage} />
@@ -62,7 +74,7 @@ export default function HomeScreen({ onChildMode, onParentPortal, childModeAvail
         titleColor={colors.onChildCard}
         button={{ label: t.start, icon: '▶' }}
         buttonColor={colors.clayDark}
-        onPress={onChildMode}
+        onPress={profiles.length > 1 ? () => setPicking(true) : onChildMode}
         disabled={!childModeAvailable}
         lang={lang}
       />

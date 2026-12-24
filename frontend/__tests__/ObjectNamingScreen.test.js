@@ -17,6 +17,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(async () => {}),
 }));
 
+const ELSE = "It's something else.";
 const IDS = ['apple', 'ball']; // 2 words per round keeps the tests short
 const { act } = ReactTestRenderer;
 
@@ -94,18 +95,20 @@ describe('answers (UC-11)', () => {
     expect(has('listening')).toBe(true);
   });
 
-  test('a wrong answer gets a gentle retry and a mic button', async () => {
+  test('a different word is never praised: the Doctor says it is something else, gives the clue, and the mic is ready', async () => {
     await render(['incorrect']);
+    const word = shownWord();
     expect(root().findAllByType(Waveform).length).toBe(1); // waveform while listening
     await wait();
-    expect(bubble()).toBe("Nice try! Let's try again.");
+    expect(bubble()).toBe(`${ELSE} ${objectItem(IDS.find((id) => objectItem(id).en.word === word)).en.clue}`);
+    expect(bubble()).not.toMatch(/nice|great|wrong/i);
     expect(has('listen-button')).toBe(true);
     expect(has('listening')).toBe(false);
     expect(root().findAllByType(Waveform).length).toBe(0);
   });
 
-  test('the hint uses the hint tone; the first miss does not', async () => {
-    await render(['incorrect', 'incorrect']);
+  test('the hint uses the hint tone; a first silent miss does not', async () => {
+    await render(['no_response', 'incorrect']);
     await wait();
     expect(root().findByType(SpeechBubble).props.tone).toBe('default');
     await press('listen-button');
@@ -128,6 +131,24 @@ describe('answers (UC-11)', () => {
 
   test('a hint appears from the Doctor after 2 misses', async () => {
     await render(['incorrect', 'incorrect']);
+    const word = shownWord();
+    await wait();
+    await press('listen-button');
+    await wait();
+    expect(bubble()).toBe(`${ELSE} ${objectItem(IDS.find((id) => objectItem(id).en.word === word)).en.clue}`);
+  });
+
+  test('a hint after a first wrong word still leaves both stars (BR-13 counts from 2 misses)', async () => {
+    await render(['incorrect', 'recognized']);
+    await wait();
+    await press('listen-button');
+    await wait();
+    expect(has('next')).toBe(true);
+    expect(root().findByType(StarCounter).props.count).toBe(2);
+  });
+
+  test('silence twice brings the plain clue: nothing else was said', async () => {
+    await render(['no_response', 'no_response']);
     const word = shownWord();
     await wait();
     await press('listen-button');
@@ -267,13 +288,13 @@ describe('flow rules (reviewer)', () => {
     await wait();
     await press('listen-button');
     await wait();
-    expect(bubble()).toBe(item.en.clue);
+    expect(bubble()).toBe(`${ELSE} ${item.en.clue}`);
     await press('listen-button');
     await wait();
-    expect(bubble()).toBe(`It starts with "${word[0]}".`);
+    expect(bubble()).toBe(`${ELSE} It starts with "${word[0]}".`);
     await press('listen-button');
     await wait();
-    expect(bubble()).toBe(`Say it with me: ${word}`);
+    expect(bubble()).toBe(`${ELSE} Say it with me: ${word}`);
   });
 
   test('unclear answers never bring a hint and never cost stars', async () => {
@@ -339,7 +360,8 @@ describe('Urdu (BR-3)', () => {
     const urdu = texts.find((t) => t.props.children === word);
     expect([].concat(urdu.props.style).flat().some((s) => s && s.writingDirection === 'rtl')).toBe(true);
     await wait();
-    expect(bubble()).toBe('اچھی کوشش! پھر سے بولیں۔');
+    const item = IDS.map(objectItem).find((i) => i.ur.word === word);
+    expect(bubble()).toBe(`یہ کچھ اور ہے۔ ${item.ur.clue}`);
   });
 });
 

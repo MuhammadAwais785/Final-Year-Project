@@ -6,6 +6,7 @@ export const GAME_TEXT = {
     listening: 'Listening…',
     speak: 'Tap and say it',
     tryAgain: "Nice try! Let's try again.",
+    somethingElse: "It's something else.", // a different word was heard; a hint always follows
     unclear: "I couldn't hear that well. Let's try once more!",
     correct: 'Great job!',
     movingOn: "That's okay! Let's try another one.",
@@ -21,6 +22,7 @@ export const GAME_TEXT = {
     listening: 'سن رہے ہیں…',
     speak: 'دبائیں اور بولیں',
     tryAgain: 'اچھی کوشش! پھر سے بولیں۔',
+    somethingElse: 'یہ کچھ اور ہے۔',
     unclear: 'آواز صاف نہیں آئی۔ ایک بار اور بولیں!',
     correct: 'شاباش!',
     movingOn: 'کوئی بات نہیں! آئیں اگلی چیز دیکھیں۔',

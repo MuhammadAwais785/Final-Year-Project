@@ -24,9 +24,10 @@ const URDU_SHORT_ENDINGS = ['\u06D2', '\u06CC', '\u0648\u06BA']; // ے ی وں
 
 /**
  * Sound-alike key for a NORMALISED Urdu word (BR-3). Whisper spells one spoken word many ways:
- * ح ة → ہ, ث ص → س, ذ ض ظ → ز, ط → ت; then every ہ that is not the first letter is dropped
+ * ح ة → ہ, ث ص → س, ذ ض ظ → ز, ط → ت, a first آ or عا → ا ("ام" and "عام" sound
+ * the same as "آم"; heard on the phone); then every ہ that is not the first letter is dropped
  * (Whisper inserts it: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
- * ھ is real aspiration and stays, so پل ≠ پھل, گر ≠ گھر, بورا ≠ بھورا.
+ * ھ is real aspiration and stays in the key; scoreClarity forgives a MISSING ھ (see below).
  */
 export function phoneticKey(word) {
   return word
@@ -34,6 +35,7 @@ export function phoneticKey(word) {
     .replace(/[\u062B\u0635]/g, '\u0633')
     .replace(/[\u0630\u0636\u0638]/g, '\u0632')
     .replace(/\u0637/g, '\u062A')
+    .replace(/^(?:\u0622|\u0639\u0627)/, '\u0627')
     .replace(/(?!^)\u06C1/g, '')
     .replace(/(.)\1+/g, '$1');
 }
@@ -160,7 +162,8 @@ function level1Score(word, tKey) {
 
 /**
  * Level 2 score (BR-16). The targets are doubled syllables ("ba-ba"): the syllable must be heard TWICE,
- * so "maa", "Dad" or "Daddy" never pass for ma-ma / da-da. No edit-distance leniency.
+ * so "maa", "Dad" or "Daddy" never pass for ma-ma / da-da. No edit-distance leniency, but one of the two
+ * vowels may be an o/u ("tota" for ta-ta): both consonants must still be right, and "Daddy" still fails.
  */
 function level2Score(hKey, tKey) {
   if (!hKey || !tKey) return 0;
@@ -170,6 +173,8 @@ function level2Score(hKey, tKey) {
   if (!Number.isInteger(half) || syllable + syllable !== tKey) return 0;
   // "ba ba ba": more repeats of the same syllable still count.
   if (hKey.length > tKey.length && hKey.length % syllable.length === 0 && hKey === syllable.repeat(hKey.length / syllable.length)) return 85;
+  const [c, v] = syllable;
+  if (syllable.length === 2 && /^.[au].[au]$/.test(hKey) && hKey[0] === c && hKey[2] === c && (hKey[1] === v || hKey[3] === v)) return 70;
   // One extra phoneme after the second syllable ("mamas").
   return hKey.startsWith(tKey) && hKey.length === tKey.length + 1 ? 70 : 0;
 }
@@ -195,7 +200,14 @@ export function scoreClarity(transcript, expectedWord) {
   let bestScore = 0;
   let bestLabel = 'no_match';
 
+  const isUrdu = URDU_SCRIPT.test(target);
+  const targetKey = isUrdu ? phoneticKey(target) : '';
   const words = heard.split(/\s+/);
+  // Whisper often cuts one Urdu word in pieces and writes the short vowel at the cut as ی
+  // ("کی تاب" for "کتاب"), so short transcripts are also tried joined, with and without that ی.
+  if (isUrdu && words.length > 1 && words.length <= 3) {
+    words.push(words.join(''), heard.replace(/\u06CC?\s+/g, ''));
+  }
   for (const w of words) {
     let score = 0;
     const gap = Math.abs(w.length - target.length);
@@ -203,13 +215,19 @@ export function scoreClarity(transcript, expectedWord) {
     else if (target.length < MIN_LENGTH_FOR_TYPO) {
       // Short words: exact, or the word plus one ending letter (cat → cats). Urdu has no such rule,
       // only a plural/feminine ending: کتا → کتے, کتی, کتوں (but "کتاب" is a different word).
-      if (URDU_SCRIPT.test(target)) {
+      if (isUrdu) {
         if (URDU_SHORT_ENDINGS.some((end) => w === target + end)) score = 85;
       } else if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
     } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
     else if (isSmallSlip(w, target)) score = 60;
     // Urdu targets only: same sound, different spelling (device: ہرا heard as حرہا, ہرہا).
-    if (score < 85 && URDU_SCRIPT.test(target) && phoneticKey(w) === phoneticKey(target)) score = 85;
+    if (score < 85 && isUrdu) {
+      const key = phoneticKey(w);
+      if (key === targetKey) score = 85;
+      // The child's word has ھ and the transcript lost it: گھر was written "گر" for 7 of 10 adults
+      // in our test. One way only: گھر is never accepted for گر.
+      else if (targetKey.includes('\u06BE') && key === targetKey.replace(/\u06BE/g, '')) score = 70;
+    }
     if (score > bestScore) {
       bestScore = score;
       bestLabel = score === 100 ? 'perfect' : 'good';
