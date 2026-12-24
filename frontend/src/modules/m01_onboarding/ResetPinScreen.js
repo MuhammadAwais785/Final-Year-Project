@@ -8,50 +8,56 @@ import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import { PIN } from '../../utils/constants';
 import { isPinComplete } from './pinLock';
+import { isOffline } from './pinStore';
+import { PIN_TEXT } from './pinText';
 
 const RESET_PIN_TEXT = {
   en: {
     title: 'Reset Parent PIN',
-    intro: 'Verify your account password to choose a new 4-digit PIN.',
+    intro: 'You need an internet connection and your account password to set a new 4-digit PIN.',
     passwordLabel: 'Account password',
     passwordPlaceholder: 'Enter your login password',
     newPinLabel: 'New 4-digit PIN',
-    newPinPlaceholder: 'e.g. 2468',
+    newPinPlaceholder: 'Enter 4 digits',
     confirmPinLabel: 'Confirm new PIN',
     confirmPinPlaceholder: 'Re-enter 4-digit PIN',
     submit: 'Update PIN',
     submitting: 'Updating…',
     errors: {
       passwordRequired: 'Please enter your account password.',
+      wrongPassword: 'Incorrect account password.',
       pinInvalid: `PIN must be ${PIN.LENGTH} digits.`,
       pinMismatch: 'PINs do not match.',
     },
     apiErrors: {
-      wrongPassword: 'Incorrect account password.',
       rateLimited: 'Too many attempts. Please wait a few minutes and try again.',
-      network: 'Internet connection is required to reset your PIN.',
+      network: 'We couldn’t confirm the update. Reconnect to the internet and try again.',
+      changed: 'Your account changed during the update. Go back and check your current PIN.',
+      failed: 'We couldn’t update your PIN. Please try again in a moment.',
     },
   },
   ur: {
-    title: 'والدین کا PIN ری سیٹ کریں',
-    intro: 'نیا 4 ہندسوں کا PIN سیٹ کرنے کے لیے اپنا اکاؤنٹ پاس ورڈ درج کریں۔',
+    title: 'والدین کا پن تبدیل کریں',
+    intro: 'نیا 4 ہندسوں کا پن بنانے کے لیے انٹرنیٹ کنکشن اور آپ کے اکاؤنٹ کا پاس ورڈ ضروری ہیں۔',
     passwordLabel: 'اکاؤنٹ پاس ورڈ',
     passwordPlaceholder: 'اپنا لاگ اِن پاس ورڈ درج کریں',
-    newPinLabel: 'نیا 4 ہندسوں کا PIN',
-    newPinPlaceholder: 'مثلاً 2468',
-    confirmPinLabel: 'نئے PIN کی تصدیق',
-    confirmPinPlaceholder: '4 ہندسوں کا PIN دوبارہ درج کریں',
-    submit: 'PIN اپڈیٹ کریں',
-    submitting: 'اپڈیٹ ہو رہا ہے…',
+    newPinLabel: 'نیا 4 ہندسوں کا پن',
+    newPinPlaceholder: '4 ہندسے درج کریں',
+    confirmPinLabel: 'نئے پن کی تصدیق',
+    confirmPinPlaceholder: 'وہی 4 ہندسے دوبارہ درج کریں',
+    submit: 'پن تبدیل کریں',
+    submitting: 'پن تبدیل ہو رہا ہے…',
     errors: {
       passwordRequired: 'براہ کرم اپنا اکاؤنٹ پاس ورڈ درج کریں۔',
-      pinInvalid: `PIN بالکل ${PIN.LENGTH} ہندسوں کا ہونا چاہیے۔`,
-      pinMismatch: 'دونوں PIN آپس میں نہیں ملتے۔',
+      wrongPassword: 'اکاؤنٹ کا پاس ورڈ غلط ہے۔',
+      pinInvalid: `پن ${PIN.LENGTH} ہندسوں کا ہونا چاہیے۔`,
+      pinMismatch: 'دونوں پن ایک جیسے نہیں ہیں۔',
     },
     apiErrors: {
-      wrongPassword: 'اکاؤنٹ پاس ورڈ غلط ہے۔',
       rateLimited: 'بہت زیادہ کوششیں ہو گئیں۔ چند منٹ بعد دوبارہ کوشش کریں۔',
-      network: 'PIN ری سیٹ کرنے کے لیے انٹرنیٹ کنکشن ضروری ہے۔',
+      network: 'پن کی تبدیلی کی تصدیق نہیں ہو سکی۔ انٹرنیٹ بحال ہونے پر دوبارہ کوشش کریں۔',
+      changed: 'اکاؤنٹ میں تبدیلی ہوئی ہے۔ واپس جا کر اپنا موجودہ پن چیک کریں۔',
+      failed: 'پن تبدیل نہیں ہو سکا۔ کچھ دیر بعد دوبارہ کوشش کریں۔',
     },
   },
 };
@@ -78,9 +84,9 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
   const submit = async () => {
     if (busyRef.current) return;
     const nextErrors = {};
-    if (!password) nextErrors.password = t.errors.passwordRequired;
-    if (!isPinComplete(newPin)) nextErrors.newPin = t.errors.pinInvalid;
-    if (confirmPin !== newPin) nextErrors.confirmPin = t.errors.pinMismatch;
+    if (!password) nextErrors.password = 'passwordRequired';
+    if (!isPinComplete(newPin)) nextErrors.newPin = 'pinInvalid';
+    if (confirmPin !== newPin) nextErrors.confirmPin = 'pinMismatch';
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -98,9 +104,10 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
       onResetSuccess?.();
     } catch (error) {
       const status = error?.response?.status;
-      if (status === 401) setServerError(t.apiErrors.wrongPassword);
-      else if (status === 429) setServerError(t.apiErrors.rateLimited);
-      else setServerError(t.apiErrors.network);
+      if (status === 401) setErrors({ password: 'wrongPassword' });
+      else if (status === 429) setServerError('rateLimited');
+      else if (status === 409) setServerError('changed');
+      else setServerError(isOffline(error) ? 'network' : 'failed');
     } finally {
       busyRef.current = false;
       setSaving(false);
@@ -119,7 +126,8 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             placeholder={t.passwordPlaceholder}
             value={password}
             onChangeText={(v) => { setPassword(v); clearError('password'); }}
-            error={errors.password}
+            error={t.errors[errors.password]}
+            editable={!saving}
             language={lang}
             secureTextEntry
             autoCapitalize="none"
@@ -130,7 +138,8 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             placeholder={t.newPinPlaceholder}
             value={newPin}
             onChangeText={(v) => { setNewPin(v.replace(/\D/g, '').slice(0, PIN.LENGTH)); clearError('newPin'); }}
-            error={errors.newPin}
+            error={t.errors[errors.newPin]}
+            editable={!saving}
             language={lang}
             keyboardType="number-pad"
             maxLength={PIN.LENGTH}
@@ -142,7 +151,8 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             placeholder={t.confirmPinPlaceholder}
             value={confirmPin}
             onChangeText={(v) => { setConfirmPin(v.replace(/\D/g, '').slice(0, PIN.LENGTH)); clearError('confirmPin'); }}
-            error={errors.confirmPin}
+            error={t.errors[errors.confirmPin]}
+            editable={!saving}
             language={lang}
             keyboardType="number-pad"
             maxLength={PIN.LENGTH}
@@ -151,13 +161,13 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
 
           {serverError && (
             <View testID="reset-error-banner" style={styles.banner} accessibilityLiveRegion="polite">
-              <Text style={[textStyle('label', lang), styles.bannerText]}>{serverError}</Text>
+              <Text style={[textStyle('label', lang), styles.bannerText]}>{t.apiErrors[serverError]}</Text>
             </View>
           )}
 
           <ActionButton
             testID="reset-pin-submit"
-            title={saving ? t.submitting : t.submit}
+            title={saving ? t.submitting : serverError === 'network' ? PIN_TEXT[lang].retry : t.submit}
             disabled={saving}
             onPress={submit}
             language={lang}

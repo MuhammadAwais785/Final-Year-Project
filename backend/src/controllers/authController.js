@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Guardian = require('../models/Guardian');
 const { buildAuthEmail } = require('../services/authEmail');
-const { hashOfflinePin, matchesPin, pinVersion } = require('../services/parentPin');
+const { matchesPin, pinVersion } = require('../services/parentPin');
 const pendingRegistrations = require('../services/pendingRegistrations');
 const { badRequest } = require('../utils/httpError');
 
@@ -500,17 +500,6 @@ function pinConflict(res) {
   return res.status(409).json({ code: 'PIN_CHANGED', message: 'Check the current account PIN and try again.' });
 }
 
-// Initial setup only. A queued request must never replace another device's PIN.
-async function syncPin(req, res) {
-  if (req.body?.guardianId !== req.guardianId) throw badRequest('PIN belongs to a different account');
-  const guardian = await Guardian.findByIdWithSecrets(req.guardianId);
-  if (!guardian) return res.status(401).json({ message: 'Session is no longer valid' });
-  if (guardian.pin_hash) return pinConflict(res);
-  const updated = await Guardian.setPinHash(guardian, await hashOfflinePin(req.body));
-  if (!updated) return pinConflict(res);
-  return res.json({ guardian: updated });
-}
-
 /** Sets or changes the guardian's 4-digit parent PIN (BR-34). */
 async function setPin(req, res) {
   const { pin, currentPin, password } = req.body || {};
@@ -610,6 +599,5 @@ module.exports = {
   resetPassword,
   deleteMe,
   setPin,
-  syncPin,
   verifyPin
 };

@@ -128,14 +128,12 @@ Each guardian has a separate local PIN cache and lockout counter. Online unlocks
 check the account PIN with the server. A network outage allows a previously cached
 PIN to work offline. A server refusal or lockout never triggers offline fallback.
 
-If the first setup happens offline, the phone queues a salted PIN hash for that
-guardian. It survives logout and retries on the next sign-in, on app resume and
-every 30 seconds while the app is active. A PIN already on the account takes
-precedence. A disconnected phone can only learn of a PIN change when it next
-contacts the server. Resetting a PIN with the account password requires a connection.
-
-Deploy the backend before updating the app. The existing `guardians.pin_hash`
-text column supports both existing PINs and new offline enrollments.
+Creating or resetting a PIN requires an internet connection. The app checks
+the account before offering setup and waits for the server to confirm the PIN
+before caching it or opening Parent Portal. If the connection drops, reconnect
+and tap **Try again**. The app discards unconfirmed PINs from older versions.
+PINs already saved on the server still work. A disconnected phone can only
+learn of a PIN change when it next contacts the server.
 
 ### Supabase schema
 
@@ -230,7 +228,6 @@ The backend provides:
 - `POST /api/auth/change-password` - Change guardian password
 - `DELETE /api/auth/me` - Delete guardian account and cascade child data
 - `PUT /api/auth/pin` - Set or reset the 4-digit parent PIN
-- `PUT /api/auth/pin/sync` - Complete offline first-time PIN setup for the signed-in guardian only
 - `POST /api/auth/pin/verify` - Verify the 4-digit parent PIN (5-attempt / 5-minute lockout)
 - `GET /api/profiles` - Get the logged-in guardian's child profiles
 - `POST /api/profiles` - Create a child profile (ages 3–7)

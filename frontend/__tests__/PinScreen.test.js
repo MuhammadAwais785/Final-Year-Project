@@ -2,6 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import PinScreen from '../src/modules/m01_onboarding/PinScreen';
+import { PIN_TEXT } from '../src/modules/m01_onboarding/pinText';
 import { PIN } from '../src/utils/constants';
 
 const START = 1_000_000;
@@ -45,10 +46,13 @@ describe('PinScreen first visit: create a PIN (UC-22 alt. flow 1.1)', () => {
     const onUnlocked = jest.fn();
     const { type, texts } = await render(store, { onUnlocked });
     expect(texts()).toContain('Create a parent PIN');
+    expect(texts()).toContain(PIN_TEXT.en.createHint);
     await type('1234');
     expect(texts()).toContain('Enter the PIN again');
+    expect(texts()).toContain(PIN_TEXT.en.confirmHint);
     await type('1234');
     expect(store.savePin).toHaveBeenCalledWith('1234');
+    expect(onUnlocked).toHaveBeenCalledWith('created');
     expect(onUnlocked).toHaveBeenCalledTimes(1);
   });
 
@@ -60,6 +64,25 @@ describe('PinScreen first visit: create a PIN (UC-22 alt. flow 1.1)', () => {
     expect(texts()).toContain('⚠ The PINs did not match. Please choose a PIN again.');
     expect(texts()).toContain('Create a parent PIN');
     expect(store.savePin).not.toHaveBeenCalled();
+  });
+
+  test('a connection loss at confirmation blocks access and requires a fresh account check', async () => {
+    const store = fakeStore();
+    store.savePin.mockRejectedValueOnce(new Error('Network Error'));
+    const onUnlocked = jest.fn();
+    const { root, type, texts } = await render(store, { onUnlocked });
+    await type('1234');
+    await type('1234');
+    expect(onUnlocked).not.toHaveBeenCalled();
+    expect(root.findAllByProps({ testID: 'pin-key-1' })).toHaveLength(0);
+    expect(texts()).toContain(PIN_TEXT.en.interrupted);
+    expect(texts()).not.toContain(PIN_TEXT.en.onlineRequired);
+    // The server may have completed the first request before the connection dropped.
+    store.hasPin.mockResolvedValueOnce(true);
+    await ReactTestRenderer.act(async () => root.findByProps({ testID: 'pin-setup-retry' }).props.onPress());
+    expect(texts()).toContain('Enter Parent PIN');
+    expect(store.savePin).toHaveBeenCalledTimes(1);
+    expect(onUnlocked).not.toHaveBeenCalled();
   });
 
   test('a failed save in confirm mode says the PIN was not saved and keeps the keypad working', async () => {
@@ -77,9 +100,26 @@ describe('PinScreen first visit: create a PIN (UC-22 alt. flow 1.1)', () => {
     expect(onUnlocked).toHaveBeenCalledTimes(1);
   });
 
+  test.each(['en', 'ur'])('shows a connection notice before setup in %s', async (language) => {
+    const store = fakeStore();
+    store.hasPin.mockRejectedValueOnce(new Error('Network Error'));
+    const { texts, root } = await render(store, { language });
+    expect(texts()).toContain(PIN_TEXT[language].onlineRequired);
+    expect(root.findByProps({ testID: 'pin-setup-retry' }).props.title).toBe(PIN_TEXT[language].retry);
+    expect(root.findAllByProps({ testID: 'pin-dot' })).toHaveLength(0);
+  });
+
+  test('a server failure during setup does not blame the internet connection', async () => {
+    const store = fakeStore();
+    store.hasPin.mockRejectedValueOnce({ response: { status: 503 } });
+    const { texts } = await render(store);
+    expect(texts()).toContain(PIN_TEXT.en.checkFailed);
+    expect(texts()).not.toContain(PIN_TEXT.en.connect);
+  });
+
   test('does not offer "Forgot PIN" before a PIN exists', async () => {
     const { texts } = await render(fakeStore(), { onForgotPin: jest.fn() });
-    expect(texts()).not.toContain('Forgot PIN? Reset with email & password');
+    expect(texts()).not.toContain(PIN_TEXT.en.forgot);
   });
 });
 
@@ -149,6 +189,19 @@ describe('PinScreen verify (UC-23, BR-34)', () => {
 });
 
 describe('PinScreen server lock and network errors (UC-23, BR-34)', () => {
+  test('uses the remaining account attempts and clears the warning when typing again', async () => {
+    const store = fakeStore({ pin: '1234' });
+    store.checkPin.mockImplementationOnce(async (_, report) => {
+      report(1);
+      return false;
+    });
+    const { type, texts } = await render(store);
+    await type('9999');
+    expect(texts()).toContain('⚠ Incorrect PIN. 1 attempt left.');
+    await type('1');
+    expect(texts()).not.toContain('⚠ Incorrect PIN. 1 attempt left.');
+  });
+
   test('a lock saved by the store during the check shows the lock message, not "tries left"', async () => {
     const store = fakeStore({ pin: '1234' });
     store.checkPin = jest.fn(async () => {

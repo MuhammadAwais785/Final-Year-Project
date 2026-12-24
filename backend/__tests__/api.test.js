@@ -467,30 +467,23 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(unauth.status).toBe(401);
     });
 
-    test('syncs an offline PIN only once, checks the PIN on another phone and allows a verified change', async () => {
+    test('rejects queued offline PINs but keeps already synced PINs usable', async () => {
       const auth = { Authorization: `Bearer ${token}` };
       const salt = 'mobile123-test';
       const hash = require('crypto').pbkdf2Sync('0369', salt, 500, 32, 'sha256').toString('hex');
       const record = { guardianId, salt, hash, c: 500 };
-      const sync = (body) => request(app).put('/api/auth/pin/sync').set(auth).send(body);
       const verify = (pin) => request(app).post('/api/auth/pin/verify').set(auth).send({ pin });
-      await request(app).put('/api/auth/pin/sync').send(record).expect(401);
-      await sync({ ...record, guardianId: 'other' }).expect(400);
-      await sync({ ...record, hash: '0369' }).expect(400);
-      await sync({ ...record, c: 99999999 }).expect(400);
-      const synced = await sync(record).expect(200);
-      const { pinVersion } = synced.body.guardian;
-      expect(pinVersion).toEqual(expect.any(String));
-      expect(synced.body.guardian).not.toHaveProperty('pin_hash');
-      expect(db.__state.guardians[0].pin_hash).not.toContain(hash);
-      await sync(record).expect(409);
+      await request(app).put('/api/auth/pin/sync').set(auth).send(record).expect(404);
+      await request(app).put('/api/auth/pin').set(auth).send(record).expect(400);
+      expect(db.__state.guardians[0].pin_hash).toBeFalsy();
+      const oldHash = await require('bcryptjs').hash(hash, 4);
+      db.__state.guardians[0].pin_hash = `mobile-v1:500:${salt}:${oldHash}`;
       await verify('9999').expect(401);
       const verified = await verify('0369').expect(200);
-      expect(verified.body).toMatchObject({ valid: true, pinVersion });
+      expect(verified.body.valid).toBe(true);
       const reset = await request(app).put('/api/auth/pin').set(auth)
         .send({ pin: '9876', currentPin: '0369' }).expect(200);
-      expect(reset.body.guardian.pinVersion).not.toBe(pinVersion);
-      await sync(record).expect(409);
+      expect(reset.body.guardian.pinVersion).not.toBe(verified.body.pinVersion);
       await verify('0369').expect(401);
       await verify('9876').expect(200);
     }, 25000);

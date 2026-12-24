@@ -273,7 +273,7 @@ export default function AppNavigator() {
     [guardian?.id, guardian?.hasPin, guardian?.pinVersion, markPinConfigured],
   );
 
-  // PIN sync also runs for a new guardian with no child profiles.
+  // Invalidate a cached PIN when the account PIN changes on another phone.
   useEffect(() => {
     if (!guardian?.id) {
       setPinState(null);
@@ -285,14 +285,6 @@ export default function AppNavigator() {
     });
     return () => sub.remove();
   }, [guardian?.id, pinStore]);
-
-  useEffect(() => {
-    if (pinStatus !== 'pending') return undefined;
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') pinStore.syncPending().catch(() => {});
-    }, 30000);
-    return () => clearInterval(timer);
-  }, [pinStore, pinStatus]);
 
   useEffect(() => {
     if (pinStatus !== 'changed') return;
@@ -373,7 +365,7 @@ export default function AppNavigator() {
                   store={pinStore}
                   pinStatus={pinStatus}
                   onBack={() => navigation.goBack()}
-                  onUnlocked={() => navigation.replace('ParentPortal')}
+                  onUnlocked={(pinNotice) => navigation.replace('ParentPortal', { pinNotice })}
                   onForgotPin={() => navigation.navigate('ResetPin')}
                 />
               )}
@@ -384,15 +376,15 @@ export default function AppNavigator() {
                 <ResetPinScreen
                   store={pinStore}
                   onBack={() => navigation.goBack()}
-                  onResetSuccess={() => navigation.replace('ParentPortal')}
+                  onResetSuccess={() => navigation.replace('ParentPortal', { pinNotice: 'reset' })}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="ParentPortal">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <ParentPortalScreen
-                  pinPending={pinStatus === 'pending'}
+                  pinNotice={route.params?.pinNotice}
                   onBack={() => navigation.popTo('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
                   onSyncNow={runSync}

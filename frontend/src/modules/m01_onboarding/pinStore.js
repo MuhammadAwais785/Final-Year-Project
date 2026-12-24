@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
-import { getMe, saveAccountPin, syncAccountPin, verifyAccountPin } from '../../api/auth';
+import { getMe, saveAccountPin, verifyAccountPin } from '../../api/auth';
 import { isCredentialError } from '../../api/client';
 import { PIN } from '../../utils/constants';
 import { initialLockState, isLocked, isPinComplete } from './pinLock';
@@ -15,7 +15,7 @@ import { initialLockState, isLocked, isPinComplete } from './pinLock';
 const PIN_KEY = '@silent_screen/parent_pin';
 const LOCK_KEY = '@silent_screen/pin_lock';
 const scoped = (key, id) => id ? `${key}/${id}` : key;
-const isOffline = (error) => !error?.response && (
+export const isOffline = (error) => !error?.response && (
   ['ERR_NETWORK', 'ETIMEDOUT', 'ECONNABORTED'].includes(error?.code) || error?.message === 'Network Error'
 );
 
@@ -34,8 +34,17 @@ async function readJson(key) {
   }
 }
 
+// A previous release could queue first-time setup without server confirmation.
+// Those records must never unlock the portal or be sent on reconnect.
+async function readConfirmedPin(key) {
+  const record = await readJson(key);
+  if (!record?.pending) return record;
+  await AsyncStorage.removeItem(key);
+  return null;
+}
+
 export async function hasPin(key = PIN_KEY) {
-  return (await readJson(key)) !== null;
+  return (await readConfirmedPin(key)) !== null;
 }
 
 export async function savePin(pin, key = PIN_KEY, metadata = {}) {
@@ -45,7 +54,7 @@ export async function savePin(pin, key = PIN_KEY, metadata = {}) {
 }
 
 export async function checkPin(pin, key = PIN_KEY) {
-  const stored = await readJson(key);
+  const stored = await readConfirmedPin(key);
   if (stored === null) return false;
   const c = stored.c ?? PIN.LEGACY_ITERATIONS; // records saved before the count was stored used 10000
   if (hashPin(pin, stored.salt, c) !== stored.hash) return false;
@@ -63,11 +72,11 @@ export async function saveLockState(state, key = LOCK_KEY) {
 
 // Only the session restored from this phone can claim the old, unscoped cache.
 export async function migrateLocalPin(guardian) {
-  const record = await readJson(PIN_KEY);
+  const record = await readConfirmedPin(PIN_KEY);
   const lock = await readJson(LOCK_KEY);
   const key = scoped(PIN_KEY, guardian.id);
-  if (record?.hash && record.salt && !(await hasPin(key))) {
-    await AsyncStorage.setItem(key, JSON.stringify({ ...record, pending: !guardian.hasPin }));
+  if (guardian.hasPin && record?.hash && record.salt && !(await hasPin(key))) {
+    await AsyncStorage.setItem(key, JSON.stringify(record));
   }
   if (lock) await saveLockState(lock, scoped(LOCK_KEY, guardian.id));
   if (record || lock) await clearLocalPin();
@@ -75,7 +84,6 @@ export async function migrateLocalPin(guardian) {
 
 export async function clearLocalPin(id, deleted = false) {
   const key = scoped(PIN_KEY, id);
-  if (id && !deleted && (await readJson(key))?.pending) return;
   await AsyncStorage.removeItem(key);
   if (!id || deleted) await AsyncStorage.removeItem(scoped(LOCK_KEY, id));
 }
@@ -91,14 +99,12 @@ export function createAccountPinStore({
   onStatus,
   saveRemotePin = saveAccountPin,
   verifyRemotePin = verifyAccountPin,
-  syncRemotePin = syncAccountPin,
   readRemoteAccount = getMe,
 } = {}) {
   const key = scoped(PIN_KEY, guardianId);
   const lockKey = scoped(LOCK_KEY, guardianId);
   let configured = hasAccountPin;
   let version = pinVersion;
-  let syncing;
 
   function configuredOnServer(nextVersion, status = 'synced') {
     configured = true;
@@ -112,43 +118,23 @@ export function createAccountPinStore({
     configuredOnServer(nextVersion);
   }
 
-  async function syncPendingRecord() {
-    const record = await readJson(key);
-    if (!record?.pending || !guardianId) return;
-    onStatus?.('pending');
-    let remote;
-    try {
-      const { salt, hash, c = PIN.LEGACY_ITERATIONS } = record;
-      const res = await syncRemotePin({ guardianId, salt, hash, c });
-      remote = res?.data?.guardian;
-      if (!remote?.hasPin || remote.id !== guardianId) throw new Error('Invalid PIN sync response');
-    } catch (error) {
-      if (error?.response?.data?.code !== 'PIN_CHANGED') throw error;
+  async function saveConfirmedPin(payload) {
+    const { data } = await saveRemotePin(payload);
+    const guardian = data?.guardian;
+    if (guardian?.hasPin !== true || guardian.id !== guardianId) {
+      throw new Error('The account PIN was not confirmed');
     }
-    // A password reset on this phone may have replaced the pending PIN in flight.
-    const current = await readJson(key);
-    if (!current?.pending || current.hash !== record.hash) return;
-    if (!remote) {
-      await AsyncStorage.removeItem(key);
-      configuredOnServer(undefined, 'changed');
-      return;
-    }
-    await AsyncStorage.setItem(key, JSON.stringify({ ...record, pending: false, version: remote.pinVersion }));
-    configuredOnServer(remote.pinVersion);
-  }
-
-  function syncPending() {
-    if (!syncing) syncing = syncPendingRecord().finally(() => { syncing = null; });
-    return syncing;
+    await remember(payload.pin, guardian.pinVersion);
   }
 
   async function refresh(fetchAccount = false) {
-    const record = await readJson(key);
-    if (record?.pending) return syncPending();
+    const record = await readConfirmedPin(key);
     if (fetchAccount) {
       const remote = (await readRemoteAccount()).data?.guardian;
-      if (!remote?.hasPin || remote.id !== guardianId) return;
-      if ((await readJson(key))?.hash !== record?.hash) return;
+      if (typeof remote?.hasPin !== 'boolean' || remote.id !== guardianId) {
+        throw new Error('Could not confirm the account PIN status');
+      }
+      if (!remote.hasPin || (await readConfirmedPin(key))?.hash !== record?.hash) return;
       configured = true;
       version = remote.pinVersion;
     }
@@ -162,45 +148,42 @@ export function createAccountPinStore({
 
   return {
     refresh,
-    syncPending,
     async hasPin() {
-      return configured || await hasPin(key);
+      if (configured || await hasPin(key)) return true;
+      // Only offer setup once the signed-in account confirms it has no PIN.
+      await refresh(true);
+      return configured;
     },
 
     async savePin(pin) {
       if (!isPinComplete(pin) || configured || await hasPin(key)) throw new Error('PIN setup is unavailable');
-      let res;
       try {
-        res = await saveRemotePin({ pin });
+        await saveConfirmedPin({ pin });
       } catch (error) {
         if (isCredentialError(error) || error?.response?.data?.code === 'PIN_CHANGED') {
           configuredOnServer(undefined, 'changed');
         }
-        if (!isOffline(error)) throw error;
-        await savePin(pin, key, { pending: true });
-        onStatus?.('pending');
-        return;
+        throw error;
       }
-      await remember(pin, res?.data?.guardian?.pinVersion);
     },
 
-    async checkPin(pin) {
+    async checkPin(pin, onAttemptsLeft) {
       if (!isPinComplete(pin) || isLocked(await loadLockState(lockKey), Date.now())) return false;
       if (!configured && !(await hasPin(key))) return false;
       // Online checks always reach the account, even when this phone has a cached PIN.
       let res;
       try {
-        await syncPending();
         res = await verifyRemotePin(pin);
       } catch (error) {
         const status = error?.response?.status;
         if (isOffline(error) && await hasPin(key)) return checkPin(pin, key);
         if (isCredentialError(error)) {
+          onAttemptsLeft?.(error.response.data?.attemptsLeft);
           // If the server refused the cached PIN, it must stop working offline too.
           if (await checkPin(pin, key)) await AsyncStorage.removeItem(key);
           return false;
         }
-        if (status === 429) {
+        if (status === 429 && (error.response.data?.locked || error.response.data?.lockedUntil)) {
           const untilRaw = error?.response?.data?.lockedUntil;
           const lockedUntil = untilRaw ? Date.parse(untilRaw) : Date.now() + PIN.LOCK_MS;
           if (Number.isFinite(lockedUntil)) {
@@ -219,8 +202,7 @@ export function createAccountPinStore({
     saveLockState: (state) => saveLockState(state, lockKey),
 
     async resetWithPassword({ password, newPin }) {
-      const res = await saveRemotePin({ pin: newPin, password });
-      await remember(newPin, res?.data?.guardian?.pinVersion);
+      await saveConfirmedPin({ pin: newPin, password });
       await saveLockState({ ...initialLockState }, lockKey);
     },
   };

@@ -12,7 +12,6 @@ const {
   resetPassword,
   deleteMe,
   setPin,
-  syncPin,
   verifyPin
 } = require('../controllers/authController');
 const { requireAuth } = require('../middleware/auth');
@@ -66,7 +65,6 @@ router.patch('/me', requireAuth, updateMe);
 router.delete('/me', requireAuth, authLimiter, deleteMe);
 router.post('/change-password', requireAuth, authLimiter, changePassword);
 router.put('/pin', requireAuth, authLimiter, setPin);
-router.put('/pin/sync', requireAuth, authLimiter, syncPin);
 router.post('/pin/verify', requireAuth, authLimiter, verifyPin);
 
 module.exports = router;

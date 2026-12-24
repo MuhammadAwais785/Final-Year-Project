@@ -1,11 +1,10 @@
 import React from 'react';
-import { AppState, BackHandler, Text } from 'react-native';
+import { BackHandler, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { api } from '../src/api/client';
 import * as sessionStore from '../src/modules/m03_games/sessionStore';
-import { createAccountPinStore } from '../src/modules/m01_onboarding/pinStore';
 
 const act = ReactTestRenderer.act;
 const tileLabel = (root, id) =>
@@ -22,35 +21,43 @@ describe('AppNavigator integration flow', () => {
     jest.useRealTimers();
   });
 
-  test('a pending parent PIN retries while active even without a child profile', async () => {
+  test('restoring a previous offline setup never uploads it or opens the portal offline', async () => {
     const guardian = { id: 'parent-1', email: 'parent@example.com', language: 'en', hasPin: false };
-    const state = { '@silent_screen/auth_session': JSON.stringify({ token: 'test', guardian }) };
-    const priorState = AppState.currentState;
+    const state = {
+      '@silent_screen/auth_session': JSON.stringify({ token: 'test', guardian }),
+      '@silent_screen/parent_pin/parent-1': JSON.stringify({ pending: true, hash: 'old', salt: 'old' }),
+    };
     const storageMethods = ['getItem', 'setItem', 'removeItem'].map((k) => [k, AsyncStorage[k].getMockImplementation()]);
     AsyncStorage.getItem.mockImplementation(async (k) => state[k] ?? null);
     AsyncStorage.setItem.mockImplementation(async (k, v) => { state[k] = v; });
     AsyncStorage.removeItem.mockImplementation(async (k) => { delete state[k]; });
-    const store = createAccountPinStore({ guardianId: guardian.id, saveRemotePin: jest.fn().mockRejectedValue(new Error('Network Error')) });
-    const get = jest.spyOn(api, 'get').mockImplementation(async (url) => ({ data: url === '/auth/me' ? { guardian } : [] }));
-    const put = jest.spyOn(api, 'put')
-      .mockRejectedValueOnce(new Error('Network Error'))
-      .mockResolvedValue({ data: { guardian: { ...guardian, hasPin: true, pinVersion: 'new' } } });
+    const get = jest.spyOn(api, 'get').mockRejectedValue(new Error('Network Error'));
+    const put = jest.spyOn(api, 'put').mockRejectedValue(new Error('Unexpected request'));
     let tree;
     try {
-      AppState.currentState = 'active';
-      await store.savePin('2468');
       await act(async () => { tree = ReactTestRenderer.create(<App />); });
-      expect(put).toHaveBeenCalledTimes(1);
-      await act(async () => { jest.advanceTimersByTime(30000); });
-      expect(put).toHaveBeenCalledTimes(2);
-      expect(put).toHaveBeenCalledWith('/auth/pin/sync', expect.objectContaining({ guardianId: guardian.id }));
-      expect(JSON.parse(state['@silent_screen/parent_pin/parent-1']).pending).toBe(false);
-      expect(JSON.parse(state['@silent_screen/auth_session']).guardian.hasPin).toBe(true);
-      await act(async () => { jest.advanceTimersByTime(30000); });
-      expect(put).toHaveBeenCalledTimes(2);
+      expect(state['@silent_screen/parent_pin/parent-1']).toBeUndefined();
+      await act(async () => { tree.root.findByProps({ testID: 'parent-portal' }).props.onPress(); });
+      expect(tree.root.findAllByProps({ testID: 'pin-key-1' })).toHaveLength(0);
+      expect(tree.root.findByProps({ testID: 'pin-setup-retry' })).toBeTruthy();
+      get.mockResolvedValue({ data: { guardian } });
+      await act(async () => { tree.root.findByProps({ testID: 'pin-setup-retry' }).props.onPress(); });
+      expect(tree.root.findByProps({ testID: 'pin-key-1' })).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(60000); });
+      expect(put).not.toHaveBeenCalled();
+
+      put.mockResolvedValue({ data: { guardian: { ...guardian, hasPin: true, pinVersion: 'v1' } } });
+      for (const digit of '12341234') {
+        await act(async () => { tree.root.findByProps({ testID: `pin-key-${digit}` }).props.onPress(); });
+      }
+      expect(tree.root.findAllByType(Text).some((item) => item.props.children === 'Saving your PIN…')).toBe(true);
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(put).toHaveBeenCalledWith('/auth/pin', { pin: '1234' });
+      expect(tree.root.findByProps({ testID: 'parent-pin-success' })).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(6000); });
+      expect(tree.root.findAllByProps({ testID: 'parent-pin-success' })).toHaveLength(0);
     } finally {
       await act(async () => tree?.unmount());
-      AppState.currentState = priorState;
       for (const [key, impl] of storageMethods) AsyncStorage[key].mockImplementation(impl);
       get.mockRestore();
       put.mockRestore();
