@@ -3,6 +3,7 @@ import { pbkdf2 } from '@noble/hashes/pbkdf2';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { saveAccountPin, verifyAccountPin } from '../../api/auth';
+import { isCredentialError } from '../../api/client';
 import { PIN } from '../../utils/constants';
 import { initialLockState } from './pinLock';
 
@@ -78,13 +79,16 @@ export function createAccountPinStore({
     },
 
     async savePin(pin) {
-      await savePin(pin);
       try {
         await saveRemotePin({ pin });
-        onPinSynced?.();
-      } catch {
-        // Offline-first: local salted PIN still protects Parent Portal immediately.
+      } catch (error) {
+        // A server refusal must not unlock the portal or replace the local PIN.
+        if (error?.response) throw error;
+        // Keep the offline-first setup when the server could not be reached.
+        return savePin(pin);
       }
+      await savePin(pin);
+      onPinSynced?.();
     },
 
     async checkPin(pin) {
@@ -101,7 +105,7 @@ export function createAccountPinStore({
         return false;
       } catch (error) {
         const status = error?.response?.status;
-        if (status === 401) return false;
+        if (isCredentialError(error)) return false;
         if (status === 429) {
           const untilRaw = error?.response?.data?.lockedUntil;
           const lockedUntil = untilRaw ? Date.parse(untilRaw) : Date.now() + PIN.LOCK_MS;

@@ -87,6 +87,46 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
     await unmount();
   });
 
+  test('only signs in after verifying the latest signup code for the displayed email', async () => {
+    const email = 'awais@example.com';
+    const password = 'Password123!';
+    const post = jest.spyOn(api, 'post')
+      .mockResolvedValueOnce({ data: { verificationRequired: true, email, registrationId: 'first' } })
+      .mockRejectedValueOnce({ response: { status: 400 } })
+      .mockResolvedValueOnce({ data: { verificationRequired: true, email, registrationId: 'second' } })
+      .mockResolvedValueOnce({ data: { verified: true } })
+      .mockResolvedValueOnce({ data: { token: 'session', guardian: { id: 'one', email } } });
+    jest.spyOn(api, 'get').mockResolvedValue({ data: [] });
+    const { root, texts, unmount } = await renderLogin();
+    const field = (testID) => root.findByProps({ testID }).props;
+    const press = (testID) => act(async () => { await field(testID).onPress(); });
+    const enterCode = (code) => act(async () => { field('auth-verification-code').onChangeText(code); });
+
+    await press('option-register');
+    await act(async () => {
+      field('auth-name').onChangeText('Awais');
+      field('auth-email').onChangeText(' AWAIS@example.com ');
+      field('auth-password').onChangeText(password);
+      field('auth-confirm-password').onChangeText(password);
+    });
+    await press('auth-submit');
+    expect(field('auth-email').value).toBe(email);
+    expect(field('auth-email').editable).toBe(false);
+    await enterCode('111111');
+    await press('auth-submit');
+    expect(post).toHaveBeenLastCalledWith('/auth/verify-email', { email, registrationId: 'first', code: '111111' });
+    expect(texts()).toContain('This code is incorrect or expired. Try the latest code or request a new one.');
+    expect(post).toHaveBeenCalledTimes(2);
+
+    await press('resend-verification-code');
+    expect(field('auth-verification-code').value).toBe('');
+    await enterCode('222222');
+    await press('auth-submit');
+    expect(post).toHaveBeenNthCalledWith(4, '/auth/verify-email', { email, registrationId: 'second', code: '222222' });
+    expect(post).toHaveBeenLastCalledWith('/auth/login', { email, password });
+    await unmount();
+  });
+
   test('supports Forgot password request and confirmation flow in English', async () => {
     const postSpy = jest.spyOn(api, 'post').mockResolvedValue({ data: { message: 'ok' } });
     const { root, texts, unmount } = await renderLogin();

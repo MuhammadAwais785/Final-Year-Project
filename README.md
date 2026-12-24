@@ -99,11 +99,17 @@ BREVO_SENDER_NAME=Silent Screen
 CLIENT_ORIGIN=*
 ```
 
-The backend uses Brevo to send 6-digit registration verification and password-reset
-codes. New accounts cannot sign in until verified. Email registration also checks
-that the domain has MX records and rejects a small list of known disposable domains.
-Password lockout and OTP attempt counters are held in backend memory, so they reset
-when the backend process restarts.
+The backend uses Brevo to send 6-digit signup and password-reset codes. Signup
+checks the domain's MX records and rejects known disposable domains. The server
+holds the pending signup, including the password hash, in memory for 15 minutes.
+It writes the guardian to Supabase only after the email code is confirmed.
+The app then signs in using the original password. A successful resend replaces
+the previous code. Five incorrect codes block further attempts for five minutes.
+
+Run a single backend process while signup requests and attempt counters are in
+memory. After a restart or deploy, request a new signup code. Users with pending
+signups from older releases can register again with the same email to finish
+verification. Existing verified accounts need no changes.
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`
@@ -184,7 +190,8 @@ The backend provides:
 
 - `GET /api/health` - Process liveness check
 - `GET /api/health/ready` - Database readiness check (verifies Supabase connectivity)
-- `POST /api/auth/register` - Create a guardian account
+- `POST /api/auth/register` - Start or resend signup verification. Returns HTTP 202 with `email`, `registrationId` and `verificationRequired`.
+- `POST /api/auth/verify-email` - Submit `email`, `registrationId` and the 6-digit `code` to create the account.
 - `POST /api/auth/login` - Log in a guardian
 - `POST /api/auth/logout` - Revoke active guardian tokens server-side
 - `POST /api/auth/refresh` - Issue a fresh JWT bound to the current token version
