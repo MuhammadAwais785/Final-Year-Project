@@ -1,4 +1,4 @@
-import { SOUND_IMITATION, soundItem, soundItemIds } from '../src/modules/m03_games/soundContent';
+import { SOUND_IMITATION, soundIdsForAge, soundItem, soundItemIds } from '../src/modules/m03_games/soundContent';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';
 import { LEVELS } from '../src/utils/constants';
 
@@ -28,6 +28,14 @@ describe('Sound imitation content (UC-13, BR-10, BR-16)', () => {
   test('soundItemIds(level) returns only that level', () => {
     LEVELS.forEach((level) => soundItemIds(level).forEach((id) => expect(soundItem(id).level).toBe(level)));
     expect(soundItemIds()).toEqual(soundItemIds(1));
+  });
+
+  test('p sounds wait until age 4; every other sound is there at 3', () => {
+    const at = (level, age) => soundIdsForAge(soundItemIds(level), age);
+    expect(at(1, 3)).toEqual(['aa', 'ee', 'oo', 'ma', 'ba']);
+    expect(at(2, 3)).toEqual(['ba-ba', 'ma-ma', 'ta-ta', 'da-da', 'na-na']);
+    expect(at(3, 3)).toEqual(soundItemIds(3));
+    [4, 5, 6, 7, undefined].forEach((age) => LEVELS.forEach((l) => expect(at(l, age)).toEqual(soundItemIds(l))));
   });
 
   test('level 3 words keep their object word', () => {

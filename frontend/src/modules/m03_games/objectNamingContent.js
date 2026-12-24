@@ -6,6 +6,8 @@ import { hintText, makeWordItem } from './itemShape';
  */
 export const makeItem = (id, icon, en, ur, level = 1) => ({ ...makeWordItem(id, en, ur, level), icon });
 
+// خ is not acquired by 6;0 (Ambreen & To 2026), so درخت and بطخ also accept the word said with ک.
+// ک for خ is our assumption: to confirm with a speech therapist.
 export const OBJECT_NAMING = {
   version: 'v1',
   items: [
@@ -16,14 +18,14 @@ export const OBJECT_NAMING = {
     makeItem('cat', '🐱', { accepted: ['cat', 'kitty', 'kitten'], clue: 'It says meow.' }, { accepted: ['بلی', 'بلّی'], roman: ['billi'], clue: 'یہ میاؤں میاؤں کرتی ہے۔' }),
     makeItem('dog', '🐶', { accepted: ['dog', 'doggy', 'puppy'], clue: 'It says woof.' }, { accepted: ['کتا', 'کتّا'], roman: ['kutta'], clue: 'یہ بھوں بھوں کرتا ہے۔' }),
     makeItem('fish', '🐟', { accepted: ['fish'], clue: 'It swims in the water.' }, { accepted: ['مچھلی'], roman: ['machli', 'machhli'], clue: 'یہ پانی میں تیرتی ہے۔' }),
-    makeItem('duck', '🦆', { accepted: ['duck'], clue: 'It says quack quack.' }, { accepted: ['بطخ'], roman: ['batakh', 'batak'], clue: 'یہ قیں قیں کرتی ہے۔' }),
+    makeItem('duck', '🦆', { accepted: ['duck'], clue: 'It says quack quack.' }, { accepted: ['بطخ', 'بطک'], roman: ['batakh', 'batak'], clue: 'یہ قیں قیں کرتی ہے۔' }),
     makeItem('bird', '🐦', { accepted: ['bird'], clue: 'It has wings and can fly.' }, { accepted: ['چڑیا', 'پرندہ'], roman: ['chirya', 'chiriya', 'parinda'], clue: 'اس کے پر ہوتے ہیں اور یہ اڑتی ہے۔' }),
     makeItem('car', '🚗', { accepted: ['car'], clue: 'It has four wheels and goes on the road.' }, { accepted: ['گاڑی', 'کار'], roman: ['gari', 'gaari', 'car'], clue: 'اس کے چار پہیے ہوتے ہیں اور یہ سڑک پر چلتی ہے۔' }),
     makeItem('book', '📖', { accepted: ['book'], clue: 'We read stories in it.' }, { accepted: ['کتاب'], roman: ['kitab', 'kitaab'], clue: 'ہم اس میں کہانیاں پڑھتے ہیں۔' }),
     makeItem('milk', '🥛', { accepted: ['milk'], clue: 'It is a white drink that helps us grow.' }, { accepted: ['دودھ'], roman: ['doodh', 'dudh'], clue: 'یہ سفید ہوتا ہے اور ہم اسے پیتے ہیں۔' }),
     makeItem('egg', '🥚', { accepted: ['egg'], clue: 'It comes from a hen.' }, { accepted: ['انڈا'], roman: ['anda'], clue: 'یہ مرغی دیتی ہے۔' }),
     makeItem('sun', '☀️', { accepted: ['sun'], clue: 'It shines bright in the sky.' }, { accepted: ['سورج'], roman: ['suraj', 'sooraj'], clue: 'یہ آسمان میں چمکتا ہے۔' }),
-    makeItem('tree', '🌳', { accepted: ['tree'], clue: 'It has a trunk and green leaves.' }, { accepted: ['درخت', 'پیڑ'], roman: ['darakht', 'pair', 'ped'], clue: 'اس کے سبز پتے ہوتے ہیں۔' }),
+    makeItem('tree', '🌳', { accepted: ['tree'], clue: 'It has a trunk and green leaves.' }, { accepted: ['درخت', 'پیڑ', 'درکت'], roman: ['darakht', 'pair', 'ped'], clue: 'اس کے سبز پتے ہوتے ہیں۔' }),
     makeItem('house', '🏠', { accepted: ['house', 'home'], clue: 'It is where we live.' }, { accepted: ['گھر', 'مکان'], roman: ['ghar', 'gher', 'makan'], clue: 'یہ وہ جگہ ہے جہاں ہم رہتے ہیں۔' }),
   ],
 };

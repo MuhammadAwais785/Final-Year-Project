@@ -6,6 +6,8 @@ import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
 import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
 import SoundImitationScreen from '../src/modules/m03_games/SoundImitationScreen';
+import SpeechGameScreen from '../src/modules/m03_games/SpeechGameScreen';
+import { easyRoundFor } from '../src/modules/m03_games/easyRound';
 import { soundItem, soundItemIds } from '../src/modules/m03_games/soundContent';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -27,12 +29,12 @@ function WithChild({ child, children }) {
 }
 
 let tree;
-async function render(script, { language = 'en', childId, ...props } = {}) {
+async function render(script, { language = 'en', childId, age, ...props } = {}) {
   const recognizer = createMockRecognizer({ script });
   await act(async () => {
     tree = ReactTestRenderer.create(
       <ChildProfileProvider>
-        <WithChild child={{ _id: childId, name: 'Ali', language }}>
+        <WithChild child={{ _id: childId, name: 'Ali', language, age }}>
           <SoundImitationScreen recognizer={recognizer} itemIds={IDS} roundSize={2} {...props} />
         </WithChild>
       </ChildProfileProvider>,
@@ -115,7 +117,7 @@ describe('sound imitation game (UC-13)', () => {
     await wait();
     await press('listen-button');
     await wait();
-    expect(bubble()).toBe(item.en.clue);
+    expect(bubble()).toBe(`Almost! ${item.en.clue}`);
   });
 
   test('summary uses sound wording, never things or colours', async () => {
@@ -175,6 +177,18 @@ describe('sound imitation game (UC-13)', () => {
     await render([], { itemIds: undefined, level: 2, roundSize: 1 });
     const level2 = soundItemIds(2).map((id) => soundItem(id).en.word);
     expect(texts().some((s) => level2.includes(s))).toBe(true);
+  });
+
+  test('a 3-year-old is never asked for pa, a 4-year-old can be', async () => {
+    const ids = () => root().findByType(SpeechGameScreen).props.itemIds;
+    await render([], { itemIds: undefined, level: 1, age: 3 });
+    expect(ids()).not.toContain('pa');
+    await act(async () => tree.unmount());
+    await render([], { ...easyRoundFor('sound_imitation'), age: 3 }); // the round after a calming break
+    expect(ids()).toEqual(['aa', 'ee', 'oo', 'ma', 'ba']);
+    await act(async () => tree.unmount());
+    await render([], { itemIds: undefined, level: 1, age: 4 });
+    expect(ids()).toContain('pa');
   });
 
   test('given itemIds win over the level', async () => {

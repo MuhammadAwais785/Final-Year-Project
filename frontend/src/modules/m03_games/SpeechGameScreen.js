@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionButton from '../../components/ActionButton';
 import HoldToExitButton from '../../components/HoldToExitButton';
-import SpeechBubble from '../../components/SpeechBubble';
+import SpeechBubble, { isLongLine } from '../../components/SpeechBubble';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
@@ -112,7 +112,7 @@ export default function SpeechGameScreen({
       setRound(state);
       const ended = feedback === 'correct' || feedback === 'moving_on';
       // `heard` lives only in this view state for the current prompt: it is not in the round, so it is never saved (BR-20).
-      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0, heard: heardView(result) });
+      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0, heard: heardView(result), wrong: result.status === 'incorrect' });
       setPhase(ended ? feedback : 'retry');
     })();
     return () => { active = false; };
@@ -196,9 +196,12 @@ export default function SpeechGameScreen({
   if (phase === 'correct') message = text.correct;
   else if (phase === 'moving_on') message = text.movingOn;
   else if (phase === 'retry') {
-    const { feedback } = view;
-    message = feedback === 'hint' ? hintText(item, language, round.hintLevel) : feedback === 'unclear' ? text.unclear : text.tryAgain;
+    const { feedback, wrong } = view;
+    // A different word is never praised: the Doctor says so kindly and helps at once. The hint ladder and stars stay with the round (BR-12, BR-13).
+    message = wrong ? `${text.somethingElse} ${hintText(item, language, Math.max(1, round.hintLevel))}` : feedback === 'hint' ? hintText(item, language, round.hintLevel) : feedback === 'unclear' ? text.unclear : text.tryAgain;
   }
+
+  const long = isLongLine(message); // a paragraph goes above the Doctor, across the full width
 
   // Feedback is spoken as it appears (FR-5); the prompt itself is spoken by the listen effect above.
   useEffect(() => {
@@ -230,10 +233,10 @@ export default function SpeechGameScreen({
           </View>}
           <PromptCard item={item} language={language} correct={phase === 'correct'} />
           {view.heard && (phase === 'correct' || phase === 'retry') && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
-          <View style={[styles.doctorRow, rtl && styles.rowRtl]}>
+          <View style={long ? styles.doctorUnder : [styles.doctorRow, rtl && styles.rowRtl]}>
             <ChildDoctor size={110} speaking={speaking} language={language} />
-            <View style={styles.bubble}><SpeechBubble text={message} language={language} tail="side" variant="childTitle" onReplay={replay}
-              tone={phase === 'retry' && view.feedback === 'hint' ? 'hint' : 'default'} /></View>
+            <View style={!long && styles.bubble}><SpeechBubble text={message} language={language} tail={long ? 'bottom' : 'side'} variant="childTitle" onReplay={replay}
+              tone={phase === 'retry' && (view.wrong || view.feedback === 'hint') ? 'hint' : 'default'} /></View>
           </View>
           {phase === 'correct' || phase === 'moving_on'
             ? <ActionButton testID="next" title={text.next} icon="→" onPress={next} />
@@ -251,6 +254,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   rowRtl: { flexDirection: 'row-reverse' },
   doctorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  doctorUnder: { flexDirection: 'column-reverse', gap: spacing.md },
   bubble: { flex: 1 },
   earned: { alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.clayLight },
   earnedText: { color: colors.onPeach },

@@ -15,7 +15,7 @@ function collectUrduLines() {
   const { hintText } = load('m03_games/itemShape');
   const { PRAISE } = load('m03_games/rewardText');
   const { BREAK_TEXT } = load('m07_intervention/calmingBreakText');
-  const { GREETING } = load('m03_games/homeText');
+  const { GREETING, REST } = load('m03_games/homeText');
 
   const lines = new Set();
   const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
@@ -25,14 +25,18 @@ function collectUrduLines() {
   [NAMING_TEXT, COLOUR_TEXT, SOUND_TEXT].forEach((t) => add(t.ur.ask));
 
   // Hint ladder for every item (BR-12); sound imitation also says the sound after the prompt.
-  [OBJECT_NAMING, COLOUR_MATCHING, SOUND_IMITATION].forEach((content) => {
-    content.items.forEach((item) => [1, 2, 3].forEach((level) => add(hintText(item, 'ur', level))));
+  [[OBJECT_NAMING, NAMING_TEXT], [COLOUR_MATCHING, COLOUR_TEXT], [SOUND_IMITATION, SOUND_TEXT]].forEach(([content, text]) => {
+    content.items.forEach((item) => [1, 2, 3].forEach((level) => {
+      add(hintText(item, 'ur', level));
+      add(`${text.ur.somethingElse} ${hintText(item, 'ur', level)}`); // after a different word
+    }));
   });
   SOUND_IMITATION.items.forEach((item) => add(`${SOUND_TEXT.ur.ask} ${item.ur.word}`));
 
   PRAISE.ur.forEach(add);
   ['start', 'ready', 'breatheIn', 'breatheOut', 'soundsDoctor'].forEach((key) => add(BREAK_TEXT.ur[key]));
   add(GREETING.ur(''));
+  add(REST.ur);
 
   // Runtime values (the name): spoken by TTS.
   const leftToTts = [GREETING.ur('{name}')];

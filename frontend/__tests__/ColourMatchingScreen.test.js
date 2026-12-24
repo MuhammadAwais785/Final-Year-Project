@@ -83,7 +83,7 @@ describe('colour matching game (UC-12)', () => {
     await wait();
     await press('listen-button');
     await wait();
-    expect(bubble()).toBe(colour.en.clue);
+    expect(bubble()).toBe(`It's something else. ${colour.en.clue}`);
   });
 
   test('summary says how many colours were named', async () => {
