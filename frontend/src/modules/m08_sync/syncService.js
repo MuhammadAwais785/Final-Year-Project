@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getChildGameProgress, getChildGameSessions } from '../../api/games';
 import {
   getChildAvatar,
@@ -19,25 +18,24 @@ import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
 import * as defaultStressStore from '../m05_vision_ai/stressStore';
 import * as defaultBreakStore from '../m07_intervention/breakStore';
+import { fingerprint as keys, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
+import { isNetworkError } from './syncResult';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const onboardingMetaKey = (childId) => `@silent_screen/onboarding_sync_meta/${childId}`;
 
-async function readSyncMeta(childId) {
-  try {
-    const raw = await AsyncStorage.getItem(onboardingMetaKey(childId));
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
+function checkActive(isActive) {
+  if (isActive && !isActive()) throw new Error('Sync no longer active');
 }
 
-async function writeSyncMeta(childId, meta) {
-  try {
-    await AsyncStorage.setItem(onboardingMetaKey(childId), JSON.stringify(meta));
-  } catch {
-    // Non-fatal metadata cache failure
-  }
+// Recheck after awaits so logout or an account change stops subsequent requests.
+function guardedApi(api, isActive) {
+  if (!isActive) return api;
+  return Object.fromEntries(Object.entries(api).map(([name, call]) => [name, async (...args) => {
+    checkActive(isActive);
+    const response = await call(...args);
+    checkActive(isActive);
+    return response;
+  }]));
 }
 
 /**
@@ -97,84 +95,84 @@ export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = 
   return payload;
 }
 
-/**
- * Syncs unsynced sessions, attempts, derived stress summaries, and calming break events.
- * Local records are never deleted if the network request fails.
- */
-export async function syncChildSessions(
-  childId,
-  {
-    sessionStore = defaultSessionStore,
-    stressStore = defaultStressStore,
-    breakStore = defaultBreakStore,
-    postSync = syncData,
-  } = {},
-) {
-  if (!childId) return { synced: 0, skipped: true };
-
-  const [unsynced, pendingStress, pendingBreaks] = await Promise.all([
-    sessionStore.getUnsynced(childId),
-    stressStore?.getUnsyncedStressSummaries
-      ? stressStore.getUnsyncedStressSummaries(childId)
-      : Promise.resolve([]),
-    breakStore?.getUnsyncedBreakEvents
-      ? breakStore.getUnsyncedBreakEvents(childId)
-      : Promise.resolve([]),
-  ]);
-
-  // A parent can withdraw sharing while these records are queued offline.
-  const consent = pendingStress.length || pendingBreaks.length
-    ? await defaultConsentStore.loadConsent(childId).catch(() => null)
-    : null;
-  const share = consent?.cameraAllowed === true && consent?.derivedSyncAllowed === true;
-  const unsyncedStress = share ? pendingStress.filter((item) => item.childId === childId) : [];
-  const unsyncedBreaks = pendingBreaks.filter((item) => {
-    const derived = (item.triggerType || 'sustained_stress') === 'sustained_stress' ||
-      item.avgStress != null || item.peakStress != null;
-    return item.childId === childId && (share || !derived);
-  });
-
-  if (
-    !unsynced.sessions.length &&
-    !unsynced.attempts.length &&
-    !unsyncedStress.length &&
-    !unsyncedBreaks.length
-  ) {
-    return { synced: 0, skipped: true };
+// Keep attempts with their sessions. The API limits each collection independently.
+function nextBatch({ sessions, attempts, stressSummaries, breakEvents }) {
+  const grouped = new Map();
+  for (const attempt of attempts) {
+    const id = attempt.sessionClientId;
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id).push(attempt);
   }
-
-  const payload = toSyncPayload({
-    ...unsynced,
-    stressSummaries: unsyncedStress,
-    breakEvents: unsyncedBreaks,
-  });
-  const response = await postSync(payload);
-  const clientIds = unsynced.sessions.map((s) => s.clientId);
-  await sessionStore.markSynced(childId, clientIds);
-
-  if (unsyncedStress.length > 0 && stressStore?.markStressSynced) {
-    await stressStore.markStressSynced(childId, unsyncedStress.map((s) => s.clientId));
-  }
-
-  if (unsyncedBreaks.length > 0 && breakStore?.markBreaksSynced) {
-    await breakStore.markBreaksSynced(childId, unsyncedBreaks.map((b) => b.clientId));
-  }
-
-  const result = {
-    synced: response?.data?.synced ?? clientIds.length,
-    syncedAttempts: response?.data?.syncedAttempts ?? payload.attempts.length,
-    syncedStressSummaries: response?.data?.syncedStressSummaries ?? unsyncedStress.length,
-    skipped: false,
+  const batch = {
+    sessions: [], attempts: [],
+    stressSummaries: stressSummaries.slice(0, 500),
+    breakEvents: breakEvents.slice(0, 250),
   };
-
-  if (unsyncedBreaks.length > 0) {
-    result.syncedBreakEvents = response?.data?.syncedBreakEvents ?? unsyncedBreaks.length;
+  for (const session of sessions.slice(0, 250)) {
+    const answers = grouped.get(session.clientId) || [];
+    if (answers.length > 2500) throw new Error('Session exceeds the API attempt limit');
+    if (batch.attempts.length + answers.length > 2500) break;
+    batch.sessions.push(session);
+    batch.attempts.push(...answers);
   }
-
-  return result;
+  return batch;
 }
 
-const consentFingerprint = (record) => `${record.version}:${record.updatedAt}`;
+// The server returns counts of new rows. Replaying previously accepted IDs can return zero.
+function assertAcknowledgement(ack, batch) {
+  const valid = (count, rows) => Number.isInteger(count) && count >= 0 && count <= rows.length;
+  if (!valid(ack?.synced, batch.sessions) ||
+    (batch.attempts.length && !valid(ack.syncedAttempts, batch.attempts)) ||
+    (batch.stressSummaries.length && !valid(ack.syncedStressSummaries, batch.stressSummaries)) ||
+    (batch.breakEvents.length && !valid(ack.syncedBreakEvents, batch.breakEvents))) {
+    throw new Error('Missing or invalid sync acknowledgement');
+  }
+}
+
+export async function syncChildSessions(childId, {
+  sessionStore = defaultSessionStore,
+  stressStore = defaultStressStore,
+  breakStore = defaultBreakStore,
+  postSync = syncData,
+  isActive,
+} = {}) {
+  if (!childId) return { synced: 0, skipped: true };
+  const totals = { synced: 0, syncedAttempts: 0, syncedStressSummaries: 0, skipped: true };
+  let more;
+  let previousBatch;
+  do {
+    checkActive(isActive);
+    const pending = await readPendingProgress(childId, { sessionStore, stressStore, breakStore });
+    const batch = nextBatch(pending);
+    const { sessions, stressSummaries, breakEvents } = batch;
+    if (!sessions.length && !stressSummaries.length && !breakEvents.length) break;
+    const firstIds = JSON.stringify([sessions[0]?.clientId, stressSummaries[0]?.clientId, breakEvents[0]?.clientId]);
+    if (firstIds === previousBatch) throw new Error('Could not update the local sync queue');
+    previousBatch = firstIds;
+    more = sessions.length < pending.sessions.length || stressSummaries.length < pending.stressSummaries.length ||
+      breakEvents.length < pending.breakEvents.length;
+
+    checkActive(isActive);
+    const response = await postSync(toSyncPayload(batch));
+    checkActive(isActive);
+    const ack = response?.data;
+    assertAcknowledgement(ack, batch);
+    if (sessions.length) await sessionStore.markSynced(childId, sessions.map((item) => item.clientId));
+    if (stressSummaries.length) {
+      await stressStore.markStressSynced(childId, stressSummaries.map((item) => item.clientId));
+    }
+    if (breakEvents.length) {
+      await breakStore.markBreaksSynced(childId, breakEvents.map((item) => item.clientId));
+      totals.syncedBreakEvents = (totals.syncedBreakEvents || 0) + (ack.syncedBreakEvents ?? 0);
+    }
+    totals.skipped = false;
+    totals.synced += ack.synced;
+    totals.syncedAttempts += ack.syncedAttempts ?? 0;
+    totals.syncedStressSummaries += ack.syncedStressSummaries ?? 0;
+  } while (more);
+  return totals.skipped ? { synced: 0, skipped: true } : totals;
+}
+
 const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
   saved.version === record.version && saved.audioLocalAllowed === record.audioLocalAllowed &&
   saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed;
@@ -183,11 +181,13 @@ const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
 // version can contain an earlier save from a different phone.
 async function syncChildConsent(childId, {
   consentStore = defaultConsentStore,
-  api = { getChildConsent, saveChildConsent },
+  api: source = { getChildConsent, saveChildConsent },
+  isActive,
 } = {}) {
+  const api = guardedApi(source, isActive);
   const meta = await readSyncMeta(childId);
   const local = await consentStore.loadConsent(childId);
-  if (local && meta.consentFingerprint !== consentFingerprint(local)) {
+  if (local && meta.consentFingerprint !== keys.consent(local)) {
     let pending = local;
     const result = await api.saveChildConsent(childId, pending);
     if (!confirmsChoices(pending, result?.data?.consent)) {
@@ -197,14 +197,14 @@ async function syncChildConsent(childId, {
       const retry = await api.saveChildConsent(childId, pending);
       if (!confirmsChoices(pending, retry?.data?.consent)) throw new Error('Permission sync was not confirmed.');
     }
-    await writeSyncMeta(childId, { ...meta, consentFingerprint: consentFingerprint(pending) });
+    await writeSyncMeta(childId, { ...meta, consentFingerprint: keys.consent(pending) });
     return true;
   }
 
   const res = await api.getChildConsent(childId);
   const remote = res?.data?.consent;
   if (remote && await consentStore.restoreConsent(childId, remote, local)) {
-    await writeSyncMeta(childId, { ...meta, consentFingerprint: consentFingerprint(remote) });
+    await writeSyncMeta(childId, { ...meta, consentFingerprint: keys.consent(remote) });
   }
   return false;
 }
@@ -224,7 +224,8 @@ async function syncChildDetails(
     avatarStore = defaultAvatarStore,
     rewardStore = defaultRewardStore,
     sessionStore = defaultSessionStore,
-    api = {
+    isActive,
+    api: source = {
       getChildAvatar,
       saveChildAvatar,
       getChildGoals,
@@ -239,23 +240,35 @@ async function syncChildDetails(
   if (!childId) return { syncedOnboarding: false };
 
   const meta = await readSyncMeta(childId);
+  const api = guardedApi(source, isActive);
   const nextMeta = { ...meta };
   let updated = false;
+  // Persist each successful upload even if the next endpoint is unavailable.
+  const confirm = async (field, value) => {
+    checkActive(isActive);
+    nextMeta[field] = value;
+    await writeSyncMeta(childId, nextMeta);
+    updated = true;
+  };
 
-  const localGoals = await goalsStore.getGoals(childId);
-  if (localGoals && localGoals.length > 0) {
-    const fingerprint = JSON.stringify(localGoals);
+  const localGoals = await goalsStore.getGoals(childId, { strict: true });
+  if (Array.isArray(localGoals)) {
+    const fingerprint = keys.goals(localGoals);
     if (meta.goalsFingerprint !== fingerprint) {
-      await api.saveChildGoals(childId, localGoals);
-      nextMeta.goalsFingerprint = fingerprint;
-      updated = true;
+      const saved = (await api.saveChildGoals(childId, localGoals))?.data?.goals;
+      if (!Array.isArray(saved) || saved.length !== localGoals.length ||
+        localGoals.some((goal) => !saved.some((item) => item.id === goal.id))) {
+        throw new Error('Goal sync was not confirmed');
+      }
+      await confirm('goalsFingerprint', fingerprint);
     }
   } else {
     const res = await api.getChildGoals(childId);
     const remoteGoals = res?.data?.goals;
-    if (Array.isArray(remoteGoals) && remoteGoals.length > 0) {
+    if (Array.isArray(remoteGoals) && remoteGoals.length > 0 && !(await goalsStore.getGoals(childId, { strict: true }))) {
+      checkActive(isActive);
       await goalsStore.saveGoals(childId, remoteGoals);
-      nextMeta.goalsFingerprint = JSON.stringify(remoteGoals);
+      nextMeta.goalsFingerprint = keys.goals(remoteGoals);
     }
   }
 
@@ -264,55 +277,59 @@ async function syncChildDetails(
     baselineStore.loadInProgress(childId),
   ]);
 
-  if (localCompleted) {
-    const fingerprint = `${localCompleted.baselineId}:${localCompleted.completedAt}`;
-    if (meta.completedBaselineFingerprint !== fingerprint) {
-      await api.saveChildBaseline(childId, localCompleted);
-      nextMeta.completedBaselineFingerprint = fingerprint;
-      updated = true;
+  for (const [local, fingerprint, field] of [
+    [localCompleted, keys.completed, 'completedBaselineFingerprint'],
+    [localInProgress, keys.inProgress, 'inProgressBaselineFingerprint'],
+  ]) {
+    if (!local || meta[field] === fingerprint(local)) continue;
+    const saved = (await api.saveChildBaseline(childId, local))?.data?.baseline;
+    if (saved?.childId !== childId || saved.baselineId !== local.baselineId) {
+      throw new Error('Baseline sync was not confirmed');
     }
-  }
-
-  if (localInProgress) {
-    const fingerprint = `${localInProgress.baselineId}:${localInProgress.responses?.length || 0}:${localInProgress.attempts}`;
-    if (meta.inProgressBaselineFingerprint !== fingerprint) {
-      await api.saveChildBaseline(childId, localInProgress);
-      nextMeta.inProgressBaselineFingerprint = fingerprint;
-      updated = true;
-    }
+    await confirm(field, fingerprint(local));
   }
 
   if (!localCompleted && !localInProgress) {
     const res = await api.getChildBaselines(childId);
-    const remoteCompleted = res?.data?.latestCompleted;
-    const remoteInProgress = res?.data?.inProgress;
+    const localChanged = await baselineStore.loadLastCompleted(childId) || await baselineStore.loadInProgress(childId);
+    const remoteCompleted = !localChanged && res?.data?.latestCompleted;
+    const remoteInProgress = !localChanged && res?.data?.inProgress;
+    checkActive(isActive);
+    if ((remoteCompleted && remoteCompleted.childId !== childId) ||
+      (remoteInProgress && remoteInProgress.childId !== childId)) throw new Error('Baseline child mismatch');
     if (remoteCompleted?.status === 'complete') {
       await baselineStore.saveBaseline(remoteCompleted);
-      nextMeta.completedBaselineFingerprint = `${remoteCompleted.baselineId}:${remoteCompleted.completedAt}`;
+      nextMeta.completedBaselineFingerprint = keys.completed(remoteCompleted);
     }
     if (remoteInProgress?.status === 'incomplete') {
       await baselineStore.saveBaseline(remoteInProgress);
-      nextMeta.inProgressBaselineFingerprint = `${remoteInProgress.baselineId}:${remoteInProgress.responses?.length || 0}:${remoteInProgress.attempts}`;
+      nextMeta.inProgressBaselineFingerprint = keys.inProgress(remoteInProgress);
     }
   }
 
   if (avatarStore?.loadSavedAvatar && api.getChildAvatar && api.saveChildAvatar) {
     const localAvatar = await avatarStore.loadSavedAvatar(childId);
     if (localAvatar) {
-      const fingerprint = `${localAvatar.name || ''}:${localAvatar.background}`;
+      const fingerprint = keys.avatar(localAvatar);
       if (meta.avatarFingerprint !== fingerprint) {
-        await api.saveChildAvatar(childId, localAvatar);
-        nextMeta.avatarFingerprint = fingerprint;
-        updated = true;
+        const saved = (await api.saveChildAvatar(childId, localAvatar))?.data;
+        if (!saved?.avatar || saved.childId !== childId || keys.avatar(saved.avatar) !== fingerprint) {
+          throw new Error('Avatar sync was not confirmed');
+        }
+        await confirm('avatarFingerprint', fingerprint);
       }
     } else if (!meta.avatarFingerprint) {
       const avatarRes = await api.getChildAvatar(childId);
+      if (avatarRes?.data?.childId && avatarRes.data.childId !== childId) throw new Error('Avatar child mismatch');
       const remoteAvatar = avatarRes?.data?.avatar;
       if (remoteAvatar) {
         if (remoteAvatar.name || (remoteAvatar.background && remoteAvatar.background !== 'none')) {
-          await avatarStore.saveAvatar(childId, remoteAvatar).catch(() => {});
+          if (!(await avatarStore.loadSavedAvatar(childId))) {
+            checkActive(isActive);
+            await avatarStore.saveAvatar(childId, remoteAvatar);
+          }
         }
-        nextMeta.avatarFingerprint = `${remoteAvatar.name || ''}:${remoteAvatar.background || 'none'}`;
+        nextMeta.avatarFingerprint = keys.avatar(remoteAvatar);
       }
     }
   }
@@ -349,6 +366,7 @@ async function syncChildDetails(
     }
   }
 
+  checkActive(isActive);
   await writeSyncMeta(childId, nextMeta);
   return { syncedOnboarding: updated };
 }
@@ -359,62 +377,38 @@ async function syncChildDetails(
 export async function syncAllChildren(childIds, deps = {}) {
   const ids = Array.from(new Set((childIds || []).filter(Boolean)));
   let totalSynced = 0;
+  const onboarding = { ...deps.onboardingDeps, isActive: deps.isActive };
   for (const childId of ids) {
-    if (!deps.sessionsOnly) await syncChildConsent(childId, deps.onboardingDeps);
+    checkActive(deps.isActive);
+    if (!deps.sessionsOnly) await syncChildConsent(childId, onboarding);
     const result = await syncChildSessions(childId, deps);
     totalSynced += result.synced || 0;
-    if (!deps.sessionsOnly) await syncChildDetails(childId, deps.onboardingDeps);
+    if (!deps.sessionsOnly) await syncChildDetails(childId, onboarding);
   }
   return { synced: totalSynced };
 }
 
-let activeSync = null;
+function transient(error) {
+  const status = error?.response?.status;
+  return isNetworkError(error) || ['ECONNABORTED', 'ETIMEDOUT'].includes(error?.code) ||
+    status === 408 || status === 429 || (status >= 500 && status < 600);
+}
 
-/**
- * Runs sync with exponential backoff on transient failures.
- * Stops immediately on 401 (invoking `onUnauthorized`) or 400 validation errors.
- */
-export async function syncWithRetry(
-  childIds,
-  {
-    maxRetries = 3,
-    baseDelayMs = 1000,
-    sleep = defaultSleep,
-    onUnauthorized,
-    afterActive = false,
-    ...deps
-  } = {},
-) {
-  // A consent save can arrive after a running sync already read this child's old permissions.
-  if (activeSync && !afterActive) return activeSync;
-  while (activeSync) {
-    const previous = await activeSync;
-    if (previous.unauthorized) return previous;
-  }
-
-  const task = (async () => {
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      try {
-        return await syncAllChildren(childIds, deps);
-      } catch (error) {
-        const status = error?.response?.status;
-        if (status === 401) {
-          onUnauthorized?.();
-          return { synced: 0, unauthorized: true };
-        }
-        if (status === 400 || attempt === maxRetries) {
-          return { synced: 0, failed: true, error };
-        }
-        await sleep(baseDelayMs * (2 ** attempt));
+// The signed-in coordinator owns scheduling. Keep retry delays local to this request.
+export async function syncWithRetry(childIds, {
+  maxRetries = 3, baseDelayMs = 1000, sleep = defaultSleep, onUnauthorized, ...deps
+} = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await syncAllChildren(childIds, deps);
+    } catch (error) {
+      if (deps.isActive && !deps.isActive()) return { synced: 0, cancelled: true };
+      if (error?.response?.status === 401) {
+        onUnauthorized?.();
+        return { synced: 0, unauthorized: true };
       }
+      if (attempt >= maxRetries || !transient(error)) return { synced: 0, failed: true, error };
+      await sleep(baseDelayMs * (2 ** attempt));
     }
-    return { synced: 0, failed: true };
-  })();
-
-  activeSync = task;
-  try {
-    return await task;
-  } finally {
-    if (activeSync === task) activeSync = null;
   }
 }

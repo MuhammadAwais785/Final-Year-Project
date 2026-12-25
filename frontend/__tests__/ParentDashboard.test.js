@@ -1,0 +1,168 @@
+import React from 'react';
+import { Text, useWindowDimensions } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { fetchReports } from '../src/api/reports';
+import { useChildProfile } from '../src/context/ChildProfileContext';
+import { ParentPortalView } from '../src/modules/m01_onboarding/ParentPortalScreen';
+import DashboardScreen from '../src/modules/m09_dashboard/DashboardScreen';
+
+jest.mock('../src/context/ChildProfileContext', () => ({ useChildProfile: jest.fn() }));
+jest.mock('../src/api/reports', () => ({ fetchReports: jest.fn() }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ default: jest.fn() }));
+
+const ali = { _id: 'a', name: 'Ali', age: 5, language: 'en' };
+const sana = { _id: 'b', name: 'ثنا', age: 4, language: 'ur' };
+const now = Date.now();
+const session = { childId: 'a', clientId: 'one', activity: 'object_naming', correct: 2,
+  practiced: 3, stars: 4, startedAt: now - 120000, endedAt: now };
+
+let tree;
+let storage;
+const render = async (ui) => {
+  await act(async () => {
+    if (tree) tree.update(ui);
+    else tree = ReactTestRenderer.create(ui);
+  });
+};
+const byId = (testID) => tree.root.findByProps({ testID });
+const press = async (id) => act(async () => { byId(id).props.onPress(); });
+const texts = () => tree.root.findAllByType(Text).map((n) => n.props.children);
+const absent = (testID) => expect(tree.root.findAllByProps({ testID })).toHaveLength(0);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useWindowDimensions.mockReturnValue({ width: 360, height: 800, fontScale: 1 });
+  useChildProfile.mockReturnValue({ child: ali });
+  storage = {
+    '@silent_screen/sessions/a': {
+      sessions: [session], attempts: [{ sessionClientId: 'one', promptId: 'apple', hintLevel: 1, at: now }],
+    },
+    '@silent_screen/rewards/a': { totalStars: 24 },
+    '@silent_screen/goals/a': [
+      { id: 'g1', type: 'weekly_words', target: 5 },
+      { id: 'g2', type: 'daily_minutes', target: 10 },
+      { id: 'g3', type: 'skill', skill: 'naming_animals' },
+    ],
+  };
+  AsyncStorage.getItem.mockImplementation(async (key) => JSON.stringify(storage[key] || null));
+  fetchReports.mockResolvedValue({ data: { sessions: [] } });
+});
+
+afterEach(async () => {
+  await act(async () => tree?.unmount());
+  tree = null;
+});
+
+test('first visit offers profile creation and account actions without inactive tools', async () => {
+  const onNavigate = jest.fn();
+  await render(<ParentPortalView language="en" profiles={[]} onNavigate={onNavigate} />);
+  absent('nav-dashboard');
+  absent('nav-consent');
+  await press('nav-add-child');
+  await press('nav-account');
+  expect(onNavigate.mock.calls).toEqual([['ChildProfile'], ['AccountSettings']]);
+});
+
+test('a just-created child stays visible while profiles refresh, with all parent shortcuts', async () => {
+  const onSelect = jest.fn();
+  const onNavigate = jest.fn();
+  const onLanguageChange = jest.fn();
+  useWindowDimensions.mockReturnValue({ width: 320, height: 700, fontScale: 1.45 });
+  await render(<ParentPortalView language="ur" profiles={[ali]} child={sana} onSelect={onSelect}
+    onNavigate={onNavigate} onLanguageChange={onLanguageChange} />);
+  expect(byId('option-b').props.accessibilityState.selected).toBe(true);
+  expect(texts()).toContain('ثنا');
+  expect(texts()).toContain('ہفتہ وار رپورٹس');
+  await press('option-a');
+  expect(onSelect).toHaveBeenCalledWith(ali);
+  await press('lang-en');
+  expect(onLanguageChange).toHaveBeenCalledWith('en');
+  const routes = { dashboard: 'Dashboard', reports: 'Reports', goals: 'Goals', baseline: 'Baseline',
+    consent: 'Consent', avatar: 'AvatarSettings' };
+  for (const [id, route] of Object.entries(routes)) {
+    await press(`nav-${id}`);
+    expect(onNavigate).toHaveBeenLastCalledWith(route);
+  }
+});
+
+test('offline dashboard uses translated local results without requesting a report', async () => {
+  const openReports = jest.fn();
+  await render(<DashboardScreen offline language="ur" onOpenReports={openReports} />);
+  expect(fetchReports).not.toHaveBeenCalled();
+  expect(texts()).toContain('سیب');
+  expect(texts()).toContain('جانوروں کے نام');
+  expect(texts()).toContain(24);
+  expect(texts()).toContainEqual(expect.stringContaining('اس فون پر محفوظ'));
+  expect(tree.root.findAll((n) => n.type === 'View' && n.props.accessibilityRole === 'progressbar')
+    .map((n) => n.props.accessibilityValue.now)).toEqual([40, 20]);
+  await press('open-reports');
+  expect(openReports).toHaveBeenCalledTimes(1);
+});
+
+test('no active child means no reads and no fabricated zero results', async () => {
+  useChildProfile.mockReturnValue({ child: null });
+  await render(<DashboardScreen />);
+  expect(fetchReports).not.toHaveBeenCalled();
+  expect(AsyncStorage.getItem).not.toHaveBeenCalled();
+  expect(texts()).not.toContain(0);
+  absent('open-reports');
+});
+
+test('an empty phone waits for the first report before showing empty results', async () => {
+  storage = {};
+  let finish;
+  fetchReports.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await render(<DashboardScreen />);
+  expect(texts()).toContain('Loading progress…');
+  expect(texts()).not.toContain(0);
+  await act(async () => finish({ data: { sessions: [session] } }));
+  expect(texts()).toContain('2 of 3 correct · 4 ★');
+  expect(texts()).not.toContain('Loading progress…');
+});
+
+test('slow cloud refresh leaves local progress available and merges only the selected child once', async () => {
+  let finish;
+  fetchReports.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await render(<DashboardScreen />);
+  expect(texts()).toContain('Checking for updates…');
+  expect(texts()).toContain('2 / 5');
+  await act(async () => {
+    finish({ data: {
+      sessions: [{ ...session, correct: 1 }, { ...session, clientId: 'two' },
+        { ...session, clientId: 'three', childId: 'b' }],
+      attempts: [{ sessionClientId: 'three', promptId: 'mango', hintLevel: 1, at: now }],
+    } });
+  });
+  expect(texts()).toContain('4 / 5');
+  expect(texts()).not.toContain('mango');
+  expect(texts()).not.toContain('Checking for updates…');
+});
+
+test('late report and previous name never replace the selected child', async () => {
+  let finish;
+  fetchReports.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await render(<DashboardScreen />);
+  expect(texts()).toContain('Ali');
+  useChildProfile.mockReturnValue({ child: sana });
+  await render(<DashboardScreen offline />);
+  expect(texts()).toContain('ثنا');
+  await act(async () => finish({ data: { sessions: [session] } }));
+  expect(texts()).not.toContain('Ali');
+  expect(texts()).not.toContain(24);
+  expect(texts()).not.toContain('2 / 5');
+});
+
+test('local and network errors give distinct feedback and retry recovers', async () => {
+  AsyncStorage.getItem.mockRejectedValueOnce(new Error('storage'));
+  fetchReports.mockRejectedValueOnce(new Error('network'));
+  await render(<DashboardScreen />);
+  expect(texts()).toContain('Couldn’t read progress from this phone.');
+  expect(texts()).not.toContain(0);
+  await press('retry-dashboard');
+  expect(texts()).toContain('2 / 5');
+  expect(texts()).toContainEqual(expect.stringContaining('Showing data saved'));
+  await press('retry-dashboard');
+  absent('retry-dashboard');
+  expect(fetchReports).toHaveBeenCalledTimes(2);
+});

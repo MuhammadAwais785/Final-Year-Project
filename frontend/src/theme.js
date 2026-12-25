@@ -1,6 +1,41 @@
 // Design tokens from docs/design/DESIGN.md. Use these instead of hard-coded values.
 
 export const colors = {
+  // Silent Screen wordmark and first-run illustrations
+  brand: '#08677B',
+  brandInk: '#15364A',
+  welcomeSky: '#E3F6F8',
+  welcomeApricot: '#FFF0DB',
+  welcomeMint: '#E3F6EC',
+  welcomeBody: '#4D6270',
+  welcomeDot: '#C7DCE0',
+  backSurface: '#F8FAFC',
+  backPressed: '#E6EDF5',
+  backChevron: '#8292A8',
+  // Parent account forms
+  authSky: '#D6F5F9',
+  authSurface: '#EDF4F5',
+  authBorder: '#D1DEE2',
+  authHint: '#5D7582',
+  authFocus: '#F3FBFC',
+  // Parent Portal and progress
+  portalPage: '#F5F9FA',
+  portalLine: '#E2ECEE',
+  portalSky: '#DFF5F7',
+  portalSun: '#FFF1CE',
+  portalLilac: '#F0ECFF',
+  portalViolet: '#6453A5',
+  portalGold: '#985407',
+  onBrandMuted: '#D2F4F6',
+  // Mode artwork and Parent PIN
+  homePaper: '#F7FBFB',
+  homeApricot: '#FFECC8',
+  homeAqua: '#D3F6F6',
+  homeClay: '#A64513',
+  pinKey: '#EFF6F7',
+  pinOutline: '#789BA4',
+  pinPressed: '#C4E7EB',
+  pinError: '#FFF1EF',
   // Child Mode
   childBackground: '#FFF8F0',
   sky: '#A8DADC',

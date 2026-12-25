@@ -138,7 +138,7 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
 
     const texts = () => tree.root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
     expect(texts()).toContain('Ali had a calming break after heightened stress check-ins.');
-    expect(texts()).toContain('4 session(s) backed up to cloud');
+    expect(texts()).toContain('4 sessions backed up');
 
     await act(async () => {
       await tree.root.findByProps({ testID: 'dismiss-alert-brk-uuid-1' }).props.onPress();

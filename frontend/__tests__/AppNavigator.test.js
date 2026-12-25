@@ -132,7 +132,7 @@ describe('AppNavigator integration flow', () => {
     }
   });
 
-  test('renders LoginScreen when unauthenticated and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {
+  test('skips the introduction, signs in and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {
     AsyncStorage.getItem.mockImplementation(async (key) => key === '@silent_screen/consent/c-1' ? consentFor('c-1') : null);
     jest.spyOn(api, 'post').mockResolvedValue({
       data: { token: 'jwt-1', guardian: { id: 'g-1', name: 'Awais', email: 'a@b.com', language: 'en' } },
@@ -149,6 +149,8 @@ describe('AppNavigator integration flow', () => {
     });
 
     const root = tree.root;
+    expect(root.findAllByProps({ testID: 'auth-email' })).toHaveLength(0);
+    await act(async () => { root.findByProps({ testID: 'welcome-skip' }).props.onPress(); });
     expect(root.findByProps({ testID: 'auth-email' })).toBeTruthy();
 
     await act(async () => {

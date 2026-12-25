@@ -1,9 +1,12 @@
 <resources>
 
     <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+    <style name="BaseAppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
+        <item name="android:colorAccent">@color/silent_screen_teal</item>
+    </style>
+    <style name="AppTheme" parent="BaseAppTheme">
+        <item name="android:windowBackground">@drawable/silent_launch</item>
     </style>
 
 </resources>

@@ -103,7 +103,8 @@ describe('Home in Urdu', () => {
 describe('PIN in Urdu', () => {
   test('shows the Urdu title and subtitle, Western digits, an Urdu Delete label', async () => {
     const { root, texts } = await render(<PinScreen store={fakeStore()} language="ur" onBack={() => {}} onForgotPin={() => {}} />);
-    [PIN_TEXT.ur.verify, PIN_TEXT.ur.subtitle, PIN_TEXT.ur.back, PIN_TEXT.ur.forgot, PIN_TEXT.ur.delete].forEach((t) => expect(texts()).toContain(t));
+    [PIN_TEXT.ur.verify, PIN_TEXT.ur.subtitle, PIN_TEXT.ur.forgot, PIN_TEXT.ur.delete].forEach((t) => expect(texts()).toContain(t));
+    expect(root.findByProps({ accessibilityLabel: PIN_TEXT.ur.back }).props.accessibilityRole).toBe('button');
     expect(texts()).not.toContain('Enter Parent PIN');
     ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].forEach((d) => expect(texts()).toContain(d));
     expect(root.findByProps({ testID: 'pin-key-5' })).toBeTruthy();

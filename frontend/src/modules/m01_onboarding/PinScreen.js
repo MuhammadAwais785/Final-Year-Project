@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing, textStyle } from '../../theme';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import { PIN } from '../../utils/constants';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import ActionButton from '../../components/ActionButton';
+import BackButton from '../../components/BackButton';
 import PinKeypad from './PinKeypad';
 import { PIN_TEXT } from './pinText';
 import { isOffline } from './pinStore';
@@ -24,7 +25,6 @@ function pinErrorKey(error, offline, fallback) {
 
 export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language, verifyOnly = false, verifyHint, autoLocked = false }) {
   const lang = useScreenLanguage(language);
-  const urdu = lang === 'ur';
   const [mode, setMode] = useState('loading');
   const [retry, setRetry] = useState(0);
   const [entry, setEntry] = useState('');
@@ -144,82 +144,122 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
   };
 
   // Messages are stored as keys so they re-render in the current language.
-  const line = (m, l) => (typeof PIN_TEXT[l][m.key] === 'function' ? PIN_TEXT[l][m.key](m.n) : PIN_TEXT[l][m.key]);
   const shown = checking ? null : locked ? { key: 'locked', n: Math.ceil(lockRemainingMs(lock, clock) / 60000) } : message;
   const t = PIN_TEXT[lang];
   const hint = mode === 'create' ? t.createHint : mode === 'confirm' ? t.confirmHint :
     pinStatus === 'changed' ? t.changed : autoLocked ? t.autoLocked : verifyHint || t.subtitle;
   const connectionIssue = message?.key === 'onlineRequired' || message?.key === 'interrupted';
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={[styles.topRow, urdu && styles.flip]}>
-        {onBack && <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t.back} style={styles.backPill}>
-          {urdu
-            ? <><Text style={[textStyle('label', 'ur'), styles.primaryText]}>{t.back}</Text><Text style={[textStyle('label'), styles.primaryText]}> →</Text></>
-            : <Text style={[textStyle('label'), styles.primaryText]}>← {t.back}</Text>}
-        </Pressable>}
-        <View style={styles.shield}><Text style={styles.shieldIcon}>{'\u{1F6E1}︎'}</Text></View>
-      </View>
+  const messageText = shown && (typeof t[shown.key] === 'function' ? t[shown.key](shown.n) : t[shown.key]);
 
-      {mode === 'loading' ? (
-        <View style={styles.card}>
-          <ActivityIndicator color={colors.primary} />
-          <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.subtitle]}>{t.loading}</Text>
-        </View>
-      ) : mode === 'unavailable' ? (
-        <View testID="pin-setup-notice" style={styles.card}>
-          <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.title]}>{connectionIssue ? t.connect : t.unavailable}</Text>
-          <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.subtitle]}>{t[message?.key] || t.checkFailed}</Text>
-          <ActionButton testID="pin-setup-retry" language={lang} title={t.retry} onPress={() => setRetry((n) => n + 1)} />
-        </View>
-      ) : (
-        <>
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.title]}>{t[mode]}</Text>
-            <Text testID="pin-instructions" style={[textStyle('body', lang), styles.subtitle]}>{hint}</Text>
-          </View>
+  return (
+    <PinLayout language={lang} onBack={onBack} mode={mode} hint={hint} message={messageText}
+      connectionIssue={connectionIssue} onRetry={() => setRetry((n) => n + 1)}
+      count={entry.length} checking={checking} locked={locked}
+      onDigit={pressDigit} onDelete={() => setEntry((e) => e.slice(0, -1))} onForgotPin={onForgotPin} />
+  );
+}
 
-          <View style={styles.card}>
-            <View style={styles.dots} accessible accessibilityLabel={t.digitsEntered(entry.length, PIN.LENGTH)}>
-              {Array.from({ length: PIN.LENGTH }, (_, i) => <View key={i} testID="pin-dot" style={[styles.dot, i < entry.length && styles.dotFilled]} />)}
+const badge = require('../../assets/auth/pin-lock.png');
+
+// Keep the actual PIN out of the layout, including its accessibility labels.
+function PinLayout({
+  language, onBack, mode, hint, message, connectionIssue, onRetry, count, checking,
+  locked, onDigit, onDelete, onForgotPin,
+}) {
+  const t = PIN_TEXT[language];
+  const { height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const rtl = language === 'ur';
+  const compact = height - insets.top - insets.bottom < (rtl ? 760 : 680) || fontScale > 1.1;
+  const feedback = checking ? (mode === 'confirm' ? t.saving : t.checking) : hint;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.top, compact && styles.shortTop]}>
+          {onBack && (
+            <View style={[styles.back, rtl && styles.backRtl]}>
+              <BackButton testID="pin-back" onPress={onBack} language={language} label={t.back} />
             </View>
-            {checking && <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.subtitle]}>{mode === 'confirm' ? t.saving : t.checking}</Text>}
-            {shown && <View testID="pin-message" style={styles.banner} accessibilityLiveRegion="polite">
-              <Text style={[textStyle('body', lang), styles.bannerText]}>⚠ {line(shown, lang)}</Text>
-            </View>}
+          )}
+          <Image testID="pin-badge" source={badge} accessible={false} fadeDuration={0}
+            style={[styles.badge, compact && styles.smallBadge]} />
+        </View>
+        {mode === 'loading' ? (
+          <View style={styles.notice}>
+            <ActivityIndicator color={colors.brand} />
+            <Text accessibilityLiveRegion="polite" style={[textStyle('body', language), styles.subtitle]}>{t.loading}</Text>
           </View>
-
-          <PinKeypad onDigit={pressDigit} onDelete={() => setEntry((e) => e.slice(0, -1))} disabled={locked || checking} language={lang} />
-
-          {mode === 'verify' && onForgotPin && <Pressable onPress={onForgotPin} disabled={checking} accessibilityRole="link" style={styles.forgot}>
-            <Text style={[textStyle('body', lang), styles.link, styles.centred]}>{t.forgot}</Text>
-          </Pressable>}
-        </>
-      )}
-    </ScrollView>
-  </SafeAreaView>;
+        ) : mode === 'unavailable' ? (
+          <View testID="pin-setup-notice" style={styles.notice}>
+            <Text accessibilityRole="header" style={[textStyle('headlineMd', language), styles.title]}>
+              {connectionIssue ? t.connect : t.unavailable}
+            </Text>
+            <Text accessibilityLiveRegion="polite" style={[textStyle('body', language), styles.subtitle]}>
+              {message || t.checkFailed}
+            </Text>
+            <ActionButton testID="pin-setup-retry" variant="brand" language={language} title={t.retry} onPress={onRetry} />
+          </View>
+        ) : (
+          <>
+            <Text accessibilityRole="header" style={[textStyle('headlineLg', language), styles.title]}>{t[mode]}</Text>
+            <View style={[styles.feedback, rtl && styles.feedbackUrdu]}>
+              {message ? (
+                <Text testID="pin-message" accessibilityLiveRegion="polite"
+                  style={[textStyle('label', language), styles.error]}>⚠ {message}</Text>
+              ) : (
+                <Text testID="pin-instructions" accessibilityLiveRegion="polite"
+                  style={[textStyle('body', language), styles.subtitle]}>{feedback}</Text>
+              )}
+            </View>
+            <View testID="pin-progress" style={[styles.dots, compact && styles.tightDots]}
+              accessible accessibilityLabel={t.digitsEntered(count, PIN.LENGTH)}>
+              {Array.from({ length: PIN.LENGTH }, (_, i) => (
+                <View key={i} testID="pin-dot" style={[styles.dot, i < count && styles.filled, !!message && styles.invalid]} />
+              ))}
+            </View>
+            <PinKeypad onDigit={onDigit} onDelete={onDelete} disabled={locked || checking} language={language} compact={compact} />
+            {mode === 'verify' && onForgotPin && (
+              <Pressable testID="pin-forgot" accessibilityRole="link" onPress={onForgotPin} disabled={checking}
+                accessibilityState={{ disabled: checking }}
+                style={({ pressed }) => [styles.forgot, compact && styles.tightLink, (pressed || checking) && styles.dim]}>
+                <Text style={[textStyle('label', language), styles.link, !rtl && styles.linkEn]}>{t.forgot}</Text>
+              </Pressable>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.lg },
-  flip: { flexDirection: 'row-reverse' },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  backPill: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, backgroundColor: colors.surface },
-  shield: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  shieldIcon: { fontSize: 20, color: colors.primary },
-  header: { alignItems: 'center', gap: spacing.xs },
-  title: { color: colors.text, textAlign: 'center' },
-  centred: { textAlign: 'center' },
-  subtitle: { color: colors.textMuted, textAlign: 'center' },
-  card: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.card },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg },
-  dot: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.surface },
-  dotFilled: { backgroundColor: colors.primary },
-  banner: { padding: spacing.md, borderRadius: radius.input, backgroundColor: colors.errorLight },
-  bannerText: { color: colors.error },
-  forgot: { alignItems: 'center', gap: spacing.xs },
-  link: { color: colors.primary, textDecorationLine: 'underline' },
-  primaryText: { color: colors.primary },
+  screen: { flex: 1, backgroundColor: colors.card },
+  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center',
+    paddingHorizontal: spacing.screen, paddingBottom: spacing.md },
+  top: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: 12 },
+  shortTop: { paddingVertical: spacing.sm },
+  back: { position: 'absolute', top: spacing.sm, left: -spacing.xs, zIndex: 1 },
+  backRtl: { left: 'auto', right: -spacing.xs },
+  badge: { width: 100, height: 100 },
+  smallBadge: { width: 76, height: 76 },
+  notice: { gap: spacing.md, paddingVertical: spacing.lg },
+  title: { color: colors.brandInk, textAlign: 'center' },
+  feedback: { minHeight: 48, justifyContent: 'center', marginTop: spacing.xs },
+  feedbackUrdu: { minHeight: 68 },
+  subtitle: { color: colors.welcomeBody, textAlign: 'center' },
+  error: { color: colors.error, backgroundColor: colors.pinError, borderRadius: radius.input, overflow: 'hidden',
+    textAlign: 'center', paddingVertical: spacing.sm, paddingHorizontal: 12 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: spacing.lg,
+    paddingTop: spacing.md, paddingBottom: spacing.xl },
+  tightDots: { paddingTop: spacing.sm, paddingBottom: spacing.screen },
+  dot: { width: 17, height: 17, borderRadius: 9, borderWidth: 2, borderColor: colors.pinOutline },
+  filled: { backgroundColor: colors.brand, borderColor: colors.brand },
+  invalid: { borderColor: colors.error },
+  forgot: { alignSelf: 'center', justifyContent: 'center', minHeight: touch.parent,
+    paddingHorizontal: spacing.md, marginTop: spacing.screen },
+  tightLink: { marginTop: spacing.sm },
+  link: { color: colors.brand, textAlign: 'center' },
+  linkEn: { fontSize: 16, lineHeight: 22 },
+  dim: { opacity: 0.6 },
 });

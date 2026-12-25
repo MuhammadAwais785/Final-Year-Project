@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextInput } from 'react-native';
+import { StyleSheet, Text, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { api } from '../src/api/client';
 import { AuthProvider } from '../src/context/AuthContext';
@@ -39,6 +39,41 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
     expect(ur.texts()).toContain('سائلنٹ اسکرین');
     expect(ur.texts()).not.toContain('Silent Screen');
     await ur.unmount();
+  });
+
+  test('changing language mirrors only the artwork and keeps form values and visibility controls', async () => {
+    const { root, texts, unmount } = await renderLogin();
+    const props = (testID) => root.findByProps({ testID }).props;
+    const press = async (id) => act(async () => { props(id).onPress(); });
+    expect(StyleSheet.flatten(props('auth-illustration').style).transform).toBeUndefined();
+    expect(props('auth-illustration').accessible).toBe(false);
+    expect(props('toggle-password').accessibilityLabel).toBe('Show password');
+    await act(async () => { props('auth-email').onChangeText('parent@example.org'); });
+    await press('lang-ur');
+    expect(texts()).toContain('خوش آمدید');
+    expect(StyleSheet.flatten(props('auth-illustration').style).transform).toEqual([{ scaleX: -1 }]);
+    expect(props('auth-email').value).toBe('parent@example.org');
+    expect(props('auth-password').secureTextEntry).toBe(true);
+    await press('toggle-password');
+    expect(props('auth-password').secureTextEntry).toBe(false);
+    expect(props('toggle-password').accessibilityLabel).toBe('پاس ورڈ چھپائیں');
+    await press('toggle-password');
+    expect(props('auth-password').secureTextEntry).toBe(true);
+    await unmount();
+  });
+
+  test('large text stacks above the artwork on a narrow phone', async () => {
+    const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions', 'get')
+      .mockReturnValue(() => ({ width: 320, height: 640, fontScale: 1.6 }));
+    try {
+      const { root, unmount } = await renderLogin();
+      const greeting = StyleSheet.flatten(root.findByProps({ testID: 'auth-greeting' }).props.style);
+      expect(greeting.width).toBe('100%');
+      expect(greeting.paddingBottom).toBeGreaterThan(160);
+      await unmount();
+    } finally {
+      dimensions.mockRestore();
+    }
   });
 
   test('shows inline validation errors without calling API on invalid login', async () => {
@@ -124,6 +159,19 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
     await press('auth-submit');
     expect(post).toHaveBeenNthCalledWith(4, '/auth/verify-email', { email, registrationId: 'second', code: '222222' });
     expect(post).toHaveBeenLastCalledWith('/auth/login', { email, password });
+    await unmount();
+  });
+
+  test('the header chevron returns from registration and password recovery to sign in', async () => {
+    const { root, unmount } = await renderLogin({ language: 'ur' });
+    const press = async (testID) => act(async () => { root.findByProps({ testID }).props.onPress(); });
+    for (const entry of ['option-register', 'forgot-password-link']) {
+      expect(root.findAllByProps({ testID: 'auth-back' })).toHaveLength(0);
+      await press(entry);
+      expect(root.findByProps({ accessibilityLabel: 'واپس' }).props.accessibilityRole).toBe('button');
+      await press('auth-back');
+      expect(root.findByProps({ testID: 'forgot-password-link' })).toBeTruthy();
+    }
     await unmount();
   });
 

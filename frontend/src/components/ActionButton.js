@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, radius, spacing, textStyle, touch } from '../theme';
 
 const VARIANTS = {
+  brand: { box: { backgroundColor: colors.brand, minHeight: touch.field, borderRadius: radius.input }, text: { color: colors.onPrimary }, size: 'labelLg' },
   primary: { box: { backgroundColor: colors.primary, minHeight: touch.field }, text: { color: colors.onPrimary }, size: 'labelLg' },
   secondary: { box: { backgroundColor: colors.surface, minHeight: 52 }, text: { color: colors.text }, size: 'label' },
   tertiary: { box: { backgroundColor: colors.field, minHeight: touch.parent }, text: { color: colors.textMuted }, size: 'labelSm' },
