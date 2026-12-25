@@ -135,6 +135,10 @@ and tap **Try again**. The app discards unconfirmed PINs from older versions.
 PINs already saved on the server still work. A disconnected phone can only
 learn of a PIN change when it next contacts the server.
 
+The [Parent Portal auto-lock](docs/parent-auto-lock.md) closes parent pages
+when the app goes into the background. Unlocking returns to the portal home.
+Save any edits before switching apps. Child Mode has no parent auto-lock.
+
 ### Child consent and permissions
 
 Select a child in Parent Portal, open **Consent & Permissions**, and confirm

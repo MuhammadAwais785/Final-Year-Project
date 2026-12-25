@@ -37,6 +37,7 @@ import { syncWithRetry } from '../modules/m08_sync/syncService';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
 import { ACTIVITIES, BREAK, LEVELS } from '../utils/constants';
+import useParentAutoLock from './useParentAutoLock';
 
 const Stack = createNativeStackNavigator();
 
@@ -270,7 +271,7 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
 export default function AppNavigator() {
   const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
   const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
-  const navigationRef = useRef(null);
+  const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
   const [pinState, setPinState] = useState(null);
   const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
 
@@ -305,7 +306,7 @@ export default function AppNavigator() {
     if (nav?.getRootState()?.routes.some((route) => route.name === 'ParentPortal')) {
       nav.resetRoot({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] });
     }
-  }, [pinStatus]);
+  }, [navigationRef, pinStatus]);
 
   const childIds = useMemo(() => {
     const ids = (profiles || []).map((p) => p._id);
@@ -342,6 +343,8 @@ export default function AppNavigator() {
     return () => sub.remove();
   }, [runSync]);
 
+  if (hidden) return <View testID="parent-privacy-cover" style={styles.bootScreen} />;
+
   if (initializing) {
     return (
       <View style={styles.bootScreen}>
@@ -351,7 +354,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -373,23 +376,33 @@ export default function AppNavigator() {
             </Stack.Screen>
 
             <Stack.Screen name="Pin">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <PinScreen
                   store={pinStore}
                   pinStatus={pinStatus}
+                  autoLocked={route.params?.autoLocked}
+                  verifyOnly={route.params?.autoLocked}
                   onBack={() => navigation.goBack()}
-                  onUnlocked={(pinNotice) => navigation.replace('ParentPortal', { pinNotice })}
+                  onUnlocked={(pinNotice) => {
+                    if (navigationRef.current?.getCurrentRoute()?.key === route.key) {
+                      navigation.replace('ParentPortal', { pinNotice });
+                    }
+                  }}
                   onForgotPin={() => navigation.navigate('ResetPin')}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="ResetPin">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <ResetPinScreen
                   store={pinStore}
                   onBack={() => navigation.goBack()}
-                  onResetSuccess={() => navigation.replace('ParentPortal', { pinNotice: 'reset' })}
+                  onResetSuccess={() => {
+                    if (navigationRef.current?.getCurrentRoute()?.key === route.key) {
+                      navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'ParentPortal', params: { pinNotice: 'reset' } }] });
+                    }
+                  }}
                 />
               )}
             </Stack.Screen>

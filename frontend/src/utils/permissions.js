@@ -17,12 +17,20 @@ const RATIONALE = {
   },
 };
 
+let pendingRequests = 0;
+export const isPermissionRequestActive = () => pendingRequests > 0;
+
 async function request(permission, rationale) {
   if (Platform.OS !== 'android') return 'denied';
-  const result = await PermissionsAndroid.request(permission, { ...rationale, buttonPositive: 'OK' });
-  if (result === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
-  if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'blocked';
-  return 'denied';
+  pendingRequests += 1;
+  try {
+    const result = await PermissionsAndroid.request(permission, { ...rationale, buttonPositive: 'OK' });
+    if (result === PermissionsAndroid.RESULTS.GRANTED) return 'granted';
+    if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) return 'blocked';
+    return 'denied';
+  } finally {
+    pendingRequests -= 1;
+  }
 }
 
 export async function requestMicrophone() {
