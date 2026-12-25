@@ -112,7 +112,7 @@ export async function syncChildSessions(
 ) {
   if (!childId) return { synced: 0, skipped: true };
 
-  const [unsynced, unsyncedStress, unsyncedBreaks] = await Promise.all([
+  const [unsynced, pendingStress, pendingBreaks] = await Promise.all([
     sessionStore.getUnsynced(childId),
     stressStore?.getUnsyncedStressSummaries
       ? stressStore.getUnsyncedStressSummaries(childId)
@@ -121,6 +121,18 @@ export async function syncChildSessions(
       ? breakStore.getUnsyncedBreakEvents(childId)
       : Promise.resolve([]),
   ]);
+
+  // A parent can withdraw sharing while these records are queued offline.
+  const consent = pendingStress.length || pendingBreaks.length
+    ? await defaultConsentStore.loadConsent(childId).catch(() => null)
+    : null;
+  const share = consent?.cameraAllowed === true && consent?.derivedSyncAllowed === true;
+  const unsyncedStress = share ? pendingStress.filter((item) => item.childId === childId) : [];
+  const unsyncedBreaks = pendingBreaks.filter((item) => {
+    const derived = (item.triggerType || 'sustained_stress') === 'sustained_stress' ||
+      item.avgStress != null || item.peakStress != null;
+    return item.childId === childId && (share || !derived);
+  });
 
   if (
     !unsynced.sessions.length &&
@@ -162,13 +174,51 @@ export async function syncChildSessions(
   return result;
 }
 
-/**
- * Bidirectional sync for child consent, goals, baseline records, Doctor avatar, and earned stars (M-08).
- */
-export async function syncChildOnboarding(
+const consentFingerprint = (record) => `${record.version}:${record.updatedAt}`;
+const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
+  saved.version === record.version && saved.audioLocalAllowed === record.audioLocalAllowed &&
+  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed;
+
+// Reconcile choices before sending any camera-derived data. A response to a retried
+// version can contain an earlier save from a different phone.
+async function syncChildConsent(childId, {
+  consentStore = defaultConsentStore,
+  api = { getChildConsent, saveChildConsent },
+} = {}) {
+  const meta = await readSyncMeta(childId);
+  const local = await consentStore.loadConsent(childId);
+  if (local && meta.consentFingerprint !== consentFingerprint(local)) {
+    let pending = local;
+    const result = await api.saveChildConsent(childId, pending);
+    if (!confirmsChoices(pending, result?.data?.consent)) {
+      const latest = await api.getChildConsent(childId);
+      pending = await consentStore.resolveConsentConflict(childId, local, latest?.data?.consent);
+      if (!pending) throw new Error('Permissions changed during sync.');
+      const retry = await api.saveChildConsent(childId, pending);
+      if (!confirmsChoices(pending, retry?.data?.consent)) throw new Error('Permission sync was not confirmed.');
+    }
+    await writeSyncMeta(childId, { ...meta, consentFingerprint: consentFingerprint(pending) });
+    return true;
+  }
+
+  const res = await api.getChildConsent(childId);
+  const remote = res?.data?.consent;
+  if (remote && await consentStore.restoreConsent(childId, remote, local)) {
+    await writeSyncMeta(childId, { ...meta, consentFingerprint: consentFingerprint(remote) });
+  }
+  return false;
+}
+
+export async function syncChildOnboarding(childId, deps) {
+  if (!childId) return { syncedOnboarding: false };
+  const changed = await syncChildConsent(childId, deps);
+  const details = await syncChildDetails(childId, deps);
+  return { syncedOnboarding: changed || details.syncedOnboarding };
+}
+
+async function syncChildDetails(
   childId,
   {
-    consentStore = defaultConsentStore,
     goalsStore = defaultGoalsStore,
     baselineStore = defaultBaselineStore,
     avatarStore = defaultAvatarStore,
@@ -177,8 +227,6 @@ export async function syncChildOnboarding(
     api = {
       getChildAvatar,
       saveChildAvatar,
-      getChildConsent,
-      saveChildConsent,
       getChildGoals,
       saveChildGoals,
       getChildBaselines,
@@ -193,23 +241,6 @@ export async function syncChildOnboarding(
   const meta = await readSyncMeta(childId);
   const nextMeta = { ...meta };
   let updated = false;
-
-  const localConsent = await consentStore.loadConsent(childId);
-  if (localConsent) {
-    const fingerprint = `${localConsent.version}:${localConsent.updatedAt}`;
-    if (meta.consentFingerprint !== fingerprint) {
-      await api.saveChildConsent(childId, localConsent);
-      nextMeta.consentFingerprint = fingerprint;
-      updated = true;
-    }
-  } else {
-    const res = await api.getChildConsent(childId);
-    const remote = res?.data?.consent;
-    if (remote && typeof remote.audioLocalAllowed === 'boolean') {
-      await AsyncStorage.setItem(`@silent_screen/consent/${childId}`, JSON.stringify(remote));
-      nextMeta.consentFingerprint = `${remote.version}:${remote.updatedAt}`;
-    }
-  }
 
   const localGoals = await goalsStore.getGoals(childId);
   if (localGoals && localGoals.length > 0) {
@@ -329,11 +360,10 @@ export async function syncAllChildren(childIds, deps = {}) {
   const ids = Array.from(new Set((childIds || []).filter(Boolean)));
   let totalSynced = 0;
   for (const childId of ids) {
+    if (!deps.sessionsOnly) await syncChildConsent(childId, deps.onboardingDeps);
     const result = await syncChildSessions(childId, deps);
     totalSynced += result.synced || 0;
-    if (!deps.sessionsOnly) {
-      await syncChildOnboarding(childId, deps.onboardingDeps);
-    }
+    if (!deps.sessionsOnly) await syncChildDetails(childId, deps.onboardingDeps);
   }
   return { synced: totalSynced };
 }
@@ -351,10 +381,16 @@ export async function syncWithRetry(
     baseDelayMs = 1000,
     sleep = defaultSleep,
     onUnauthorized,
+    afterActive = false,
     ...deps
   } = {},
 ) {
-  if (activeSync) return activeSync;
+  // A consent save can arrive after a running sync already read this child's old permissions.
+  if (activeSync && !afterActive) return activeSync;
+  while (activeSync) {
+    const previous = await activeSync;
+    if (previous.unauthorized) return previous;
+  }
 
   const task = (async () => {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {

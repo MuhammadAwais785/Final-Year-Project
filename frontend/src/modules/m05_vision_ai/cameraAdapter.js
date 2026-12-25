@@ -55,6 +55,8 @@ export function createCameraStressHandler({
       return null;
     }
 
+    const session = monitor.getCaptureSession();
+    if (!session) return null;
     const t = now();
     if (lastAttemptAt > 0 && t - lastAttemptAt < intervalMs) {
       return null;
@@ -64,7 +66,7 @@ export function createCameraStressHandler({
 
     try {
       const faces = await detectFaces(frame);
-      if (disposed) return null;
+      if (disposed || session !== monitor.getCaptureSession()) return null;
       const landmarks = extractLandmarkFields(faces);
       return monitor.pushFaceFrame(landmarks, now);
     } catch (_) {

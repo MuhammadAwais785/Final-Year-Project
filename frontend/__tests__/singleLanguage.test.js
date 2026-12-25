@@ -94,7 +94,7 @@ describe('one language per screen: parent screens', () => {
       noUrdu((await mount(make('en'))).root);
     });
     test(`${name} in Urdu shows no English words`, async () => {
-      noLatin((await mount(make('ur'))).root);
+      noLatin((await mount(make('ur'), { _id: 'kid', name: 'علی', age: 5, language: 'ur' })).root);
     });
   });
 

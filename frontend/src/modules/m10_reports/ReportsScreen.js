@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { fs, open } from 'react-native-blob-util';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { exportReport, fetchReports, fetchReportSummary } from '../../api/reports';
@@ -93,6 +93,14 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
   const [report, setReport] = useState(null);
   const [exportStatus, setExportStatus] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  // A late report response must never open a viewer or share sheet over the PIN screen.
+  const canPresent = () => mounted.current && AppState.currentState !== 'background';
 
   useEffect(() => {
     let active = true;
@@ -160,7 +168,7 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
         // Keep offline formatted summary
       }
     }
-    Share.share({ message }).catch(() => {});
+    if (canPresent()) Share.share({ message }).catch(() => {});
   };
 
   const handleExportPdf = async () => {
@@ -175,6 +183,7 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
         lang: language,
         tzOffsetMinutes: -new Date().getTimezoneOffset(),
       });
+      if (!canPresent()) return;
       const bytes = res?.data?.byteLength ?? res?.data?.length ?? 0;
       if (!res?.data || bytes === 0) {
         throw new Error('Empty PDF response');
@@ -192,6 +201,7 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
       savedPath = `${dir}/progress-report-${safeSlug}-${period}.pdf`;
 
       await fs.writeFile(savedPath, res.data);
+      if (!canPresent()) return;
       setExportStatus({ ok: true, text: t.pdfSuccess(kb) });
     } catch {
       setExportStatus({ ok: false, text: t.pdfOffline });
@@ -202,7 +212,7 @@ export default function ReportsScreen({ childId, onBack, language: languageProp 
     try {
       await open.file(savedPath, { mime: 'application/pdf' });
     } catch {
-      await open.chooser(savedPath, { mime: 'application/pdf', title: t.exportPdf }).catch(() => {});
+      if (canPresent()) await open.chooser(savedPath, { mime: 'application/pdf', title: t.exportPdf }).catch(() => {});
     } finally {
       setExporting(false);
     }

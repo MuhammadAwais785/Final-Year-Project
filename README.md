@@ -135,6 +135,19 @@ and tap **Try again**. The app discards unconfirmed PINs from older versions.
 PINs already saved on the server still work. A disconnected phone can only
 learn of a PIN change when it next contacts the server.
 
+The [Parent Portal auto-lock](docs/parent-auto-lock.md) closes parent pages
+when the app goes into the background. Unlocking returns to the portal home.
+Save any edits before switching apps. Child Mode has no parent auto-lock.
+
+### Child consent and permissions
+
+Select a child in Parent Portal, open **Consent & Permissions**, and confirm
+the changes with the Parent PIN. Each child needs a saved microphone grant
+and permission on this phone to use the games. The camera and sharing are
+optional. Child Mode can use the saved choices offline.
+
+See the [consent change log and device checklist](docs/consent-changes.md).
+
 ### Supabase schema
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`

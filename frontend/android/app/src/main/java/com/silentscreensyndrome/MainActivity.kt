@@ -1,5 +1,6 @@
 package com.silentscreensyndrome
 
+import android.os.Build
 import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -10,6 +11,17 @@ class MainActivity : ReactActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(null)
+    // Recents can capture the window before React renders the privacy cover.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
+    }
+  }
+
+  override fun onStop() {
+    // Android can pause us for a permission dialog. Losing visibility also stops the Activity.
+    (application as MainApplication).reactHost.currentReactContext
+        ?.emitDeviceEvent("silentScreenActivityStopped")
+    super.onStop()
   }
 
   /**
