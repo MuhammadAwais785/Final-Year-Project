@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import { getRewards } from '../m03_games/rewardStore';
@@ -7,10 +7,10 @@ import { getStressSummaries } from '../m05_vision_ai/stressStore';
 import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
-async function readLocal(childId) {
+async function readLocal(childId, includeDetails) {
   const [rewards, sessions, attempts, stressSummaries, breakEvents, goals] = await Promise.all([
     getRewards(childId), getSessions(childId), getAttempts(childId),
-    getStressSummaries(childId), getBreakEvents(childId), getGoals(childId),
+    includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
   ]);
   return { childId, rewards, sessions, attempts, stressSummaries, breakEvents, goals: goals || [] };
 }
@@ -33,65 +33,72 @@ function combine(local, remote = {}) {
   const ids = new Set(sessions.map((s) => s.clientId));
   const attempts = merge('attempts', (a) => ids.has(a.sessionClientId)
     ? `${a.sessionClientId}::${a.promptId}::${a.at}` : null);
-  return computeDashboardStats({
+  return {
     ...local, sessions, attempts, stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),
-  });
+  };
 }
 
-export default function useDashboardStats(childId, offline) {
+// Period changes reuse the same child-specific records. Only the dashboard needs stress and break history.
+export function useProgressRecords(childId, offline, includeDetails = false) {
   const [snapshot, setSnapshot] = useState(null);
   const [request, setRequest] = useState(0);
   useEffect(() => {
     if (!childId) return undefined;
     let active = true;
-    const show = (phase, stats) => {
-      if (active) setSnapshot({ childId, phase, stats });
+    const show = (phase, records) => {
+      if (active) setSnapshot({ childId, phase, records });
     };
 
     async function refresh() {
       let local;
-      let stats;
+      let records;
       try {
-        local = await readLocal(childId);
+        local = await readLocal(childId, includeDetails);
         if (!active) return;
-        stats = combine(local);
+        records = combine(local);
       } catch {
         show('error');
         return;
       }
       if (offline) {
-        show('offline', stats);
+        show('offline', records);
         return;
       }
       // A new phone may have no local history yet. Wait for the first report
       // before showing zero totals or empty sections for that profile.
-      const hasHistory = stats.recentSessions.length || stats.totalStars || local.stressSummaries.length || local.breakEvents.length;
-      if (hasHistory) show('refreshing', stats);
+      const hasHistory = records.sessions.length || records.rewards?.totalStars || local.stressSummaries.length || local.breakEvents.length;
+      if (hasHistory) show('refreshing', records);
       else show('loading');
       try {
         const { data } = await fetchReports(childId);
         if (!active) return;
         if (!Array.isArray(data?.sessions) || (data.childId && data.childId !== childId)) {
-          show('local', stats);
+          show('local', records);
           return;
         }
         show('ready', combine(local, data));
       } catch {
-        show('local', stats);
+        show('local', records);
       }
     }
     refresh();
     return () => { active = false; };
-  }, [childId, offline, request]);
+  }, [childId, offline, request, includeDetails]);
 
   // Never render the last child's results while the next profile is loading.
   const current = snapshot?.childId === childId ? snapshot : null;
   return {
     phase: current?.phase || 'loading',
-    stats: current?.stats,
+    records: current?.records,
     retry: () => {
       setSnapshot(null);
       setRequest((n) => n + 1);
     },
   };
+}
+
+export default function useDashboardStats(childId, offline) {
+  const { records, phase, retry } = useProgressRecords(childId, offline, true);
+  const stats = useMemo(() => records && computeDashboardStats(records), [records]);
+  return { phase, retry, stats };
 }

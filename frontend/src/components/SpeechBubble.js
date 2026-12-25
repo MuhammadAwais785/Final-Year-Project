@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, shadows, spacing, textStyle, touch } from '../theme';
+import ParentIcon from './ParentIcon';
 
 const TAIL = 14;
 const LONG_TEXT = 32; // characters; longer lines need the bubble's full width
@@ -20,14 +21,14 @@ export default function SpeechBubble({ text, language = 'en', tail = 'bottom', v
   const hint = tone === 'hint';
   const tailStyle = tail === 'side' ? (rtl ? styles.tailRight : styles.tailLeft) : styles.tailBottom;
   const long = isLongLine(text);
-  const icon = hint && <Text style={styles.hintIcon}>{'\u{1F4A1}'}</Text>;
+  const icon = hint && <ParentIcon name="bulb" color={colors.portalGold} size={22} />;
   const replay = onReplay && <Pressable
       onPress={onReplay}
       hitSlop={(touch.child - touch.parent) / 2} // 72dp target for children, same look
       accessibilityRole="button"
       accessibilityLabel={rtl ? 'دوبارہ سنیں' : 'Hear it again'}
       style={styles.replay}>
-      <Text style={styles.replayIcon}>{'\u{1F50A}'}</Text>
+      <ParentIcon name="speaker" size={24} />
     </Pressable>;
   return <View style={[styles.bubble, hint && styles.hintBubble, long ? styles.longBubble : rtl && styles.rowRtl]}>
     <View style={[styles.tail, tailStyle, hint && styles.hintTail]} />
@@ -42,20 +43,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     borderRadius: radius.bubble,
     backgroundColor: colors.card,
-    ...shadows.raised,
+    ...shadows.card,
   },
   rowRtl: { flexDirection: 'row-reverse' },
   longBubble: { flexDirection: 'column', alignItems: 'stretch', paddingHorizontal: spacing.md },
   longText: { flexShrink: 0 },
   icons: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md },
-  hintBubble: { backgroundColor: colors.peach },
-  hintTail: { backgroundColor: colors.peach },
-  hintIcon: { fontSize: 20 },
-  text: { flexShrink: 1, color: colors.text, textAlign: 'center' },
+  hintBubble: { backgroundColor: colors.playHoney },
+  hintTail: { backgroundColor: colors.playHoney },
+  text: { flexShrink: 1, color: colors.childText, textAlign: 'center' },
   hintText: { color: colors.onPeach },
   tail: { position: 'absolute', width: TAIL, height: TAIL, backgroundColor: colors.card, transform: [{ rotate: '45deg' }] },
   tailBottom: { bottom: -TAIL / 2, left: '50%', marginLeft: -TAIL / 2 },
@@ -65,9 +65,8 @@ const styles = StyleSheet.create({
     width: touch.parent,
     height: touch.parent,
     borderRadius: touch.parent / 2,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.portalSky,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  replayIcon: { fontSize: 20 },
 });

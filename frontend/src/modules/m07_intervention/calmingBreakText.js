@@ -34,7 +34,7 @@ export const BREAK_TEXT = {
 };
 
 export const SOUNDS = [
-  { id: 'rain', icon: '\u{1F327}', en: 'Rain', ur: 'بارش' },
-  { id: 'birds', icon: '\u{1F426}', en: 'Birds', ur: 'چڑیاں' },
-  { id: 'waves', icon: '\u{1F30A}', en: 'Ocean waves', ur: 'سمندر کی لہریں' },
+  { id: 'rain', icon: 'rain', en: 'Rain', ur: 'بارش' },
+  { id: 'birds', icon: 'bird', en: 'Birds', ur: 'چڑیاں' },
+  { id: 'waves', icon: 'waves', en: 'Ocean waves', ur: 'سمندر کی لہریں' },
 ];

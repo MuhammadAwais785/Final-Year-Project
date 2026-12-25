@@ -7,7 +7,7 @@ import TextField from '../../components/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle, touch } from '../../theme';
-import { AuthIcon, AuthTabs } from './AuthControls';
+import { AuthIcon, AuthTabs, PasswordToggle } from './AuthControls';
 import AuthHeader, { AUTH_MAX_WIDTH } from './AuthHeader';
 import { AUTH_TEXT } from './authText';
 import { WELCOME_TEXT } from './welcomeText';
@@ -324,16 +324,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
               <TextField
                 outlined
                 leading={<AuthIcon name="lock" />}
-                trailing={(
-                  <Pressable
-                    testID="toggle-password"
-                    onPress={() => setShowPassword((show) => !show)}
-                    accessibilityRole="button"
-                    accessibilityLabel={showPassword ? t.hide : t.show}
-                    style={styles.eye}>
-                    <AuthIcon name={showPassword ? 'hidden' : 'eye'} />
-                  </Pressable>
-                )}
+                  trailing={<PasswordToggle buttonID="toggle-password" language={lang} visible={showPassword}
+                    disabled={submitting} onPress={() => setShowPassword((show) => !show)} />}
                 testID="auth-password"
                 editable={!submitting}
                 label={isForgot ? t.newPasswordLabel : t.passwordLabel}
@@ -434,7 +426,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     gap: spacing.md,
   },
-  eye: { width: touch.parent, minHeight: touch.parent, justifyContent: 'center', alignItems: 'center' },
   forgotLink: { alignSelf: 'flex-end', minHeight: touch.parent, justifyContent: 'center', marginBottom: -spacing.sm },
   forgotLinkRtl: { alignSelf: 'flex-start' },
   forgotHeader: { gap: spacing.xs },

@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import { PIN } from '../../utils/constants';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import ActionButton from '../../components/ActionButton';
-import BackButton from '../../components/BackButton';
+import PinHeader from './PinHeader';
 import PinKeypad from './PinKeypad';
 import { PIN_TEXT } from './pinText';
 import { isOffline } from './pinStore';
@@ -160,8 +160,6 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
   );
 }
 
-const badge = require('../../assets/auth/pin-lock.png');
-
 // Keep the actual PIN out of the layout, including its accessibility labels.
 function PinLayout({
   language, onBack, mode, hint, message, connectionIssue, onRetry, count, checking,
@@ -176,15 +174,7 @@ function PinLayout({
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={[styles.top, compact && styles.shortTop]}>
-          {onBack && (
-            <View style={[styles.back, rtl && styles.backRtl]}>
-              <BackButton testID="pin-back" onPress={onBack} language={language} label={t.back} />
-            </View>
-          )}
-          <Image testID="pin-badge" source={badge} accessible={false} fadeDuration={0}
-            style={[styles.badge, compact && styles.smallBadge]} />
-        </View>
+        <PinHeader onBack={onBack} language={language} compact={compact} />
         {mode === 'loading' ? (
           <View style={styles.notice}>
             <ActivityIndicator color={colors.brand} />
@@ -237,12 +227,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.card },
   content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center',
     paddingHorizontal: spacing.screen, paddingBottom: spacing.md },
-  top: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: 12 },
-  shortTop: { paddingVertical: spacing.sm },
-  back: { position: 'absolute', top: spacing.sm, left: -spacing.xs, zIndex: 1 },
-  backRtl: { left: 'auto', right: -spacing.xs },
-  badge: { width: 100, height: 100 },
-  smallBadge: { width: 76, height: 76 },
   notice: { gap: spacing.md, paddingVertical: spacing.lg },
   title: { color: colors.brandInk, textAlign: 'center' },
   feedback: { minHeight: 48, justifyContent: 'center', marginTop: spacing.xs },

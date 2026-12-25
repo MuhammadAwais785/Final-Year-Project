@@ -11,10 +11,6 @@ export const DASHBOARD_TEXT = {
     error: 'Couldn’t read progress from this phone.',
     retry: 'Try again',
     totalStars: 'Total stars',
-    period: 'Last 7 days',
-    sessions: 'Sessions',
-    minutes: 'Minutes',
-    correct: 'Correct answers',
     goalsHeading: 'Learning goals',
     noGoals: 'Set a goal in the Parent Portal to track practice here.',
     weeklyWords: 'Weekly words',
@@ -36,7 +32,10 @@ export const DASHBOARD_TEXT = {
       [ACTIVITIES.COLOUR_MATCHING]: 'Colour matching',
       [ACTIVITIES.SOUND_IMITATION]: 'Sound imitation',
     },
-    sessionRow: (correct, practiced, stars) => `${correct} of ${practiced} correct · ${stars} ★`,
+    sessionRow: ({ correct, practiced, stars, partial }) => {
+      const result = partial ? 'Incomplete' : `${stars} ${stars === 1 ? 'star' : 'stars'}`;
+      return `${correct} of ${practiced} correct · ${result}`;
+    },
     hintsHeading: 'Words practised with hints',
     noHints: 'No hints used in recorded attempts.',
     hintCount: (n) => n === 1 ? '1 hint' : `${n} hints`,
@@ -57,10 +56,6 @@ export const DASHBOARD_TEXT = {
     error: 'اس فون سے پیش رفت کی معلومات نہیں مل سکیں۔',
     retry: 'دوبارہ کوشش کریں',
     totalStars: 'کل ستارے',
-    period: 'پچھلے 7 دن',
-    sessions: 'سیشن',
-    minutes: 'منٹ',
-    correct: 'درست جواب',
     goalsHeading: 'سیکھنے کے اہداف',
     noGoals: 'مشق کی پیش رفت دیکھنے کے لیے والدین پورٹل میں ہدف مقرر کریں۔',
     weeklyWords: 'ہفتہ وار الفاظ',
@@ -82,7 +77,10 @@ export const DASHBOARD_TEXT = {
       [ACTIVITIES.COLOUR_MATCHING]: 'رنگ پہچانیں',
       [ACTIVITIES.SOUND_IMITATION]: 'آواز دہرائیں',
     },
-    sessionRow: (correct, practiced, stars) => `${practiced} میں سے ${correct} درست · ${stars} ★`,
+    sessionRow: ({ correct, practiced, stars, partial }) => {
+      const result = partial ? 'نامکمل' : `${stars} ستارے`;
+      return `${practiced} میں سے ${correct} درست · ${result}`;
+    },
     hintsHeading: 'اشاروں سے مشق کیے گئے الفاظ',
     noHints: 'ابھی تک کسی کوشش میں اشارے کی ضرورت نہیں پڑی۔',
     hintCount: (n) => n === 1 ? '1 اشارہ' : `${n} اشارے`,

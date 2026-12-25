@@ -3,8 +3,11 @@ import { GOALS } from '../../utils/constants';
 /** Goals screen wording in English and Urdu (UI-8). Urdu is shown in its own Text, right to left. */
 export const GOALS_TEXT = {
   en: {
-    title: 'Goals',
-    intro: `Set up to ${GOALS.MAX} goals. We suggested these from the baseline check.`,
+    title: 'Learning goals',
+    intro: (n) => `${n} of ${GOALS.MAX} goals selected`,
+    increase: 'Increase',
+    decrease: 'Decrease',
+    loadFailed: 'Could not open the saved goals. Try loading them again.',
     weekly_words: 'Weekly word target',
     daily_minutes: 'Daily minutes',
     skill: 'Skill target',
@@ -30,7 +33,10 @@ export const GOALS_TEXT = {
   },
   ur: {
     title: 'اہداف',
-    intro: `زیادہ سے زیادہ ${GOALS.MAX} اہداف مقرر کریں۔ یہ ابتدائی جائزے کی بنیاد پر تجویز کیے گئے ہیں۔`,
+    intro: (n) => `${GOALS.MAX} میں سے ${n} اہداف منتخب ہیں`,
+    increase: 'بڑھائیں',
+    decrease: 'کم کریں',
+    loadFailed: 'محفوظ اہداف نہیں کھل سکے۔ دوبارہ کوشش کریں۔',
     weekly_words: 'ہفتہ وار الفاظ کا ہدف',
     daily_minutes: 'روزانہ وقت',
     skill: 'مہارت کا ہدف',

@@ -1,6 +1,11 @@
 export const PORTAL_TEXT = {
   en: {
     title: 'Parent Portal',
+    saved: {
+      goals: 'Learning goals saved on this phone.',
+      doctor: 'Doctor settings saved on this phone.',
+      paused: 'Progress saved. Open baseline screening to continue.',
+    },
     permissionsSaved: 'Permissions saved on this phone. Games are available for this child.',
     permissionsOff: 'Permissions saved on this phone. Games are off for this child.',
     welcome: 'Welcome back,',
@@ -29,6 +34,11 @@ export const PORTAL_TEXT = {
   },
   ur: {
     title: 'والدین پورٹل',
+    saved: {
+      goals: 'سیکھنے کے اہداف اس فون پر محفوظ ہو گئے۔',
+      doctor: 'ڈاکٹر کی ترتیبات اس فون پر محفوظ ہو گئیں۔',
+      paused: 'پیش رفت محفوظ ہو گئی۔ جاری رکھنے کے لیے ابتدائی جائزہ کھولیں۔',
+    },
     permissionsSaved: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل دستیاب ہیں۔',
     permissionsOff: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل بند ہیں۔',
     welcome: 'خوش آمدید،',

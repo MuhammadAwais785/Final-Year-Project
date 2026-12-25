@@ -1,12 +1,9 @@
-import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useRef, useState } from 'react';
 import { createProfile } from '../../api/profiles';
 import { FieldError } from '../../components/FieldText';
-import ScreenHeader from '../../components/ScreenHeader';
+import ParentPage, { ParentCard, ParentIntro } from '../../components/ParentPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import ChildProfileForm from './ChildProfileForm';
 import { CHILD_PROFILE_TEXT } from './childProfileText';
 
@@ -22,6 +19,12 @@ export default function ChildProfileScreen({ onBack, onSaved, language }) {
   const [error, setError] = useState(null);
   const savingRef = useRef(false); // blocks a second tap before React re-renders
 
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   const save = async (profile) => {
     if (savingRef.current) return;
     savingRef.current = true;
@@ -29,38 +32,23 @@ export default function ChildProfileScreen({ onBack, onSaved, language }) {
     setError(null);
     try {
       const { data } = await createProfile(profile);
+      if (!mounted.current) return;
       setChild(data);
       onSaved?.(data);
     } catch (e) {
-      setError(e.response?.status === 401 ? 'session' : 'network');
+      if (mounted.current) setError(e.response?.status === 401 ? 'session' : 'network');
     } finally {
       savingRef.current = false;
-      setSaving(false);
+      if (mounted.current) setSaving(false);
     }
   };
 
-  return <SafeAreaView style={styles.screen}>
-    <ScreenHeader title={t.title} onBack={onBack} language={lang} />
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={[styles.card, styles.intro, lang === 'ur' && styles.flip]}>
-        <View style={styles.avatar}><Text style={styles.avatarIcon}>{'☺︎'}</Text></View>
-        <Text style={[textStyle('labelLg', lang), styles.introText]}>{t.intro}</Text>
-      </View>
-      <View style={styles.card}>
-        <ChildProfileForm onSubmit={save} language={lang} submitTitle={saving ? t.saving : t.save} />
-        <FieldError language={lang}>{error && (error === 'session' ? t.sessionEnded : t.saveFailed)}</FieldError>
-      </View>
-    </ScrollView>
-  </SafeAreaView>;
+  return <ParentPage title={t.title} language={lang} onBack={onBack}>
+    <ParentIntro title={t.intro} description={t.hint} language={lang}
+      image={require('../../assets/welcome/play.png')} />
+    <ParentCard>
+      <ChildProfileForm onSubmit={save} language={lang} disabled={saving} submitTitle={saving ? t.saving : t.save} />
+      <FieldError language={lang}>{error && (error === 'session' ? t.sessionEnded : t.saveFailed)}</FieldError>
+    </ParentCard>
+  </ParentPage>;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.lg },
-  card: { backgroundColor: colors.card, borderRadius: radius.card, padding: spacing.lg, ...shadows.card },
-  flip: { flexDirection: 'row-reverse' },
-  intro: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  avatarIcon: { fontSize: 30, color: colors.primary },
-  introText: { color: colors.text },
-});

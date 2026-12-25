@@ -3,6 +3,16 @@ import { Image, StyleSheet, View } from 'react-native';
 import { colors } from '../theme';
 
 const icons = {
+  minus: require('../assets/parent/minus.png'),
+  trash: require('../assets/parent/trash.png'),
+  mic: require('../assets/parent/mic.png'),
+  speaker: require('../assets/parent/speaker.png'),
+  camera: require('../assets/parent/camera.png'),
+  retry: require('../assets/parent/retry.png'),
+  skip: require('../assets/parent/skip.png'),
+  pause: require('../assets/parent/pause.png'),
+  share: require('../assets/parent/share.png'),
+  download: require('../assets/parent/download.png'),
   child: require('../assets/parent/child.png'),
   add: require('../assets/parent/add.png'),
   check: require('../assets/parent/check.png'),

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { dismissIntervention, listInterventions } from '../../api/interventions';
 import ActionButton from '../../components/ActionButton';
 import LanguageToggle from '../../components/LanguageToggle';
+import ParentIcon from '../../components/ParentIcon';
 import ScreenHeader from '../../components/ScreenHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
@@ -19,7 +20,7 @@ const illustration = require('../../assets/welcome/grow.png');
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -29,16 +30,17 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
   const childId = child?._id;
   const [alertData, setAlertData] = useState(null);
   const alerts = alertData?.childId === childId ? alertData?.items || [] : [];
-  const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice));
+  const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice || savedNotice));
   useEffect(() => {
-    if (!pinNotice && !consentNotice) return undefined;
+    if (!pinNotice && !consentNotice && !savedNotice) return undefined;
     setShowNotice(true);
     const timer = setTimeout(() => setShowNotice(false), 6000);
     return () => clearTimeout(timer);
-  }, [pinNotice, consentNotice]);
-  const notice = consentNotice
-    ? consentNotice.childId === child?._id && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff)
-    : t.pinNotices[pinNotice];
+  }, [pinNotice, consentNotice, savedNotice]);
+  const noticeId = savedNotice ? 'parent-edit-success' : consentNotice ? 'consent-success' : 'parent-pin-success';
+  let notice = t.pinNotices[pinNotice];
+  if (consentNotice) notice = consentNotice.childId === childId && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff);
+  if (savedNotice) notice = savedNotice.childId === childId && t.saved[savedNotice.kind];
   useEffect(() => {
     if (!childId || syncStatus?.phase === 'offline' || syncStatus?.phase === 'syncing') return undefined;
     let current = true;
@@ -74,17 +76,15 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
       onNavigate={onNavigate}
       onBack={onBack}
       onLogout={handleLogout}
+      notice={showNotice && notice && (
+        <View testID={noticeId} style={[styles.notice, language === 'ur' && styles.flip]}>
+          <ParentIcon name="check" color={colors.success} />
+          <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.noticeText]}>{notice}</Text>
+        </View>
+      )}
       syncCard={childId ? (
         <ChildSyncCard key={childId} childId={childId} language={language} onSyncNow={onSyncNow} syncStatus={syncStatus} />
       ) : null}>
-        {showNotice && notice && (
-          <View testID={consentNotice ? 'consent-success' : 'parent-pin-success'} style={styles.pinSuccess}>
-            <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.pinSuccessText]}>
-              {notice}
-            </Text>
-          </View>
-        )}
-
         {alerts.map((alert) => (
           <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
             <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
@@ -95,14 +95,14 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
               <ActionButton
                 testID={`view-alert-${alert.id}`}
                 title={t.viewDashboard}
-                variant="secondary"
+                variant="soft"
                 language={language}
                 onPress={() => onNavigate('Dashboard')}
               />
               <ActionButton
                 testID={`dismiss-alert-${alert.id}`}
                 title={t.dismissAlert}
-                variant="tertiary"
+                variant="quiet"
                 language={language}
                 onPress={() => handleDismissAlert(alert.breakEventId || alert.id)}
               />
@@ -114,7 +114,7 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
 }
 
 export function ParentPortalView({
-  language, onLanguageChange, name, profiles, child, onSelect, onNavigate, onBack, onLogout, syncCard, children,
+  language, onLanguageChange, name, profiles, child, onSelect, onNavigate, onBack, onLogout, syncCard, notice, children,
 }) {
   const { width, fontScale } = useWindowDimensions();
   const t = PORTAL_TEXT[language];
@@ -127,6 +127,7 @@ export function ParentPortalView({
       <View style={styles.frame}>
         <ScreenHeader portal title={t.title} onBack={onBack} language={language}
           right={<LanguageToggle compact language={language} onChange={onLanguageChange} />} />
+        {notice}
         <ScrollView contentContainerStyle={styles.content}>
           <View style={[styles.welcome, rtl && styles.flip, stacked && styles.stack]}>
             <View style={[styles.greeting, stacked && styles.wide]}>
@@ -175,11 +176,12 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1, gap: spacing.md, paddingBottom: spacing.lg, paddingHorizontal: spacing.screen,
     backgroundColor: colors.portalPage },
   skyEdge: { position: 'absolute', left: 0, right: 0, top: 0, height: spacing.lg, backgroundColor: colors.portalSky },
-  pinSuccess: { padding: spacing.md, borderRadius: radius.input, backgroundColor: colors.privacyBackground },
-  pinSuccessText: { color: colors.success },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: 12,
+    marginHorizontal: spacing.screen, borderRadius: radius.input, backgroundColor: colors.welcomeMint },
+  noticeText: { flex: 1, color: colors.success },
   alertCard: {
-    padding: spacing.lg,
-    borderRadius: radius.card,
+    padding: spacing.md,
+    borderRadius: radius.bubble,
     backgroundColor: colors.welcomeApricot,
     gap: spacing.sm,
     ...shadows.card,

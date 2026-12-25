@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import ParentIcon from '../../components/ParentIcon';
 import { TONES } from '../../components/GameTile';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
 import { LEVELS } from '../../utils/constants';
@@ -24,20 +25,19 @@ export default function LevelBadges({ level, unlocked = [], language = 'en', ton
       const textColor = current ? styles.onCurrent : locked ? styles.onLocked : styles.onOpen;
       return <View key={n} testID={`level-${n}`} style={[styles.pill, pillStyle]}>
         <Text style={[styles.number, textColor]}>{n}</Text>
-        {locked && <Text style={[styles.lock, textColor]}>{'\u{1F512}'}</Text>}
+        {locked && <ParentIcon name="lock" size={11} color={colors.welcomeBody} />}
       </View>;
     })}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.sm },
+  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.xs },
   rowRtl: { flexDirection: 'row-reverse' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: spacing.xl, height: spacing.lg + spacing.xs, paddingHorizontal: spacing.sm, borderRadius: radius.pill, justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 2, minWidth: 24, minHeight: 24, paddingHorizontal: 5, borderRadius: radius.pill, justifyContent: 'center' },
   open: { backgroundColor: colors.card },
   locked: { backgroundColor: colors.exitBackground },
-  number: { ...typography.en.label, fontWeight: undefined, fontFamily: fonts.en[800] },
-  lock: { fontSize: typography.en.labelSm.fontSize, lineHeight: typography.en.labelSm.lineHeight },
+  number: { ...typography.en.labelSm, fontWeight: undefined, fontFamily: fonts.en[800] },
   onCurrent: { color: colors.card },
   onOpen: { color: colors.onSky },
   onLocked: { color: colors.textMuted },

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radius, shadows, spacing, textStyle, touch } from '../theme';
+import { colors, radius, spacing, textStyle, touch } from '../theme';
 import { FieldError, FieldLabel } from './FieldText';
 
 /**
@@ -9,10 +9,11 @@ import { FieldError, FieldLabel } from './FieldText';
  * In Urdu the chips run right to left.
  * wrap: chips wrap into rows of two (for long labels on narrow phones) instead of one row; words never break.
  */
-export default function OptionPicker({ label, options, value, onChange, error, language = 'en', style, wrap = false }) {
+export default function OptionPicker({ label, options, value, onChange, error, language = 'en', style, wrap = false, disabled = false }) {
+  const many = options.length > 4;
   return <View style={style} accessibilityRole="radiogroup" accessibilityLabel={label}>
     {label && <FieldLabel language={language}>{label}</FieldLabel>}
-    <View style={[styles.row, wrap && styles.rowWrap, language === 'ur' && styles.rowRtl]}>
+    <View style={[styles.row, (wrap || many) && styles.rowWrap, language === 'ur' && styles.rowRtl]}>
       {options.map((option) => {
         const selected = option.value === value;
         return <Pressable
@@ -20,9 +21,14 @@ export default function OptionPicker({ label, options, value, onChange, error, l
           testID={`option-${option.value}`}
           accessibilityRole="radio"
           accessibilityLabel={option.label}
-          accessibilityState={{ selected }}
+          disabled={disabled}
+          accessibilityState={disabled ? { selected, disabled } : { selected }}
           onPress={() => onChange(option.value)}
-          style={[styles.chip, wrap ? styles.chipWrap : styles.chipEqual, selected && styles.chipSelected]}>
+          android_ripple={{ color: colors.pinPressed }}
+          style={[styles.chip, wrap ? styles.chipWrap : many ? styles.narrow : styles.chipEqual,
+            language === 'ur' && styles.rowRtl,
+            selected && styles.chipSelected, disabled && styles.dim]}>
+          {option.swatch && <View style={[styles.swatch, { backgroundColor: option.swatch }]} />}
           <Text style={[textStyle('labelLg', option.language || language), styles.chipText, selected && styles.chipTextSelected]}>
             {option.label}
           </Text>
@@ -37,18 +43,25 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.sm },
   rowWrap: { flexWrap: 'wrap' },
   rowRtl: { flexDirection: 'row-reverse' },
+  chipEqual: { flex: 1 },
+  narrow: { flexBasis: touch.parent, flexGrow: 1 },
   chip: {
-    minHeight: touch.field,
-    paddingHorizontal: spacing.sm,
+    minHeight: touch.parent,
+    paddingHorizontal: spacing.xs,
+    flexDirection: 'row',
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.portalLine,
     borderRadius: radius.input,
-    backgroundColor: colors.field,
+    backgroundColor: colors.portalPage,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipEqual: { flex: 1 },
+  dim: { opacity: 0.65 },
+  swatch: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: colors.card },
   // 45% basis plus the gap fits exactly two per row; flexGrow fills the rest.
-  chipWrap: { flexBasis: '45%', flexGrow: 1 },
-  chipSelected: { backgroundColor: colors.primary, ...shadows.raised },
-  chipText: { color: colors.text, textAlign: 'center' },
+  chipWrap: { flexBasis: '45%', minWidth: 112, flexGrow: 1 },
+  chipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { color: colors.brandInk, flexShrink: 1, textAlign: 'center' },
   chipTextSelected: { color: colors.onPrimary },
 });

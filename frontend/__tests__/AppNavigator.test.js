@@ -173,7 +173,8 @@ describe('AppNavigator integration flow', () => {
     const soundTile = root.findByProps({ testID: 'game-sound_imitation' });
     expect(tileLabel(root, 'game-sound_imitation')).toBe('Copy the sound, Level 1');
     expect(soundTile.findByProps({ testID: 'level-1' }).findAllByType(Text).map((n) => n.props.children)).toEqual([1]);
-    expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2, '\u{1F512}']);
+    expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2]);
+    expect(soundTile.findByProps({ testID: 'level-2' }).findByProps({ name: 'lock' })).toBeTruthy();
     expect(addBackSpy).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
     const backCb = addBackSpy.mock.calls[addBackSpy.mock.calls.length - 1][1];
     expect(backCb()).toBe(true);
@@ -228,7 +229,8 @@ describe('AppNavigator integration flow', () => {
     expect(tileLabel(tree.root, 'game-sound_imitation')).toBe('Copy the sound, Level 2');
     expect(soundTile.findByProps({ testID: 'level-1' }).findAllByType(Text).map((n) => n.props.children)).toEqual([1]);
     expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2]);
-    expect(soundTile.findByProps({ testID: 'level-3' }).findAllByType(Text).map((n) => n.props.children)).toEqual([3, '\u{1F512}']);
+    expect(soundTile.findByProps({ testID: 'level-3' }).findAllByType(Text).map((n) => n.props.children)).toEqual([3]);
+    expect(soundTile.findByProps({ testID: 'level-3' }).findByProps({ name: 'lock' })).toBeTruthy();
 
     await act(async () => {
       tree.unmount();

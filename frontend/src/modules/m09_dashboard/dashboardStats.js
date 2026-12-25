@@ -1,22 +1,10 @@
 import { ACTIVITIES } from '../../utils/constants';
+import { practicePeriod } from './practiceStats';
 import { GOAL_TYPES } from '../m01_onboarding/goals';
 import { nextDifficulty, sessionsToHistory } from '../m06_difficulty/nextDifficulty';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
-
-function sessionDurationMs(session) {
-  const start = Number(session?.startedAt);
-  const end = Number(session?.endedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
-  return end - start;
-}
-
-function startOfLocalDay(now) {
-  const d = new Date(now);
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
 
 export function evaluateGoalsProgress({ goals = [], weeklySessions = [], todayMinutes = 0 }) {
   const weeklyWords = weeklySessions.reduce((sum, s) => sum + (s.correct || 0), 0);
@@ -108,29 +96,22 @@ export function computeDashboardStats({
   now = Date.now(),
 }) {
   const weekCutoff = now - WEEK_MS;
-  const dayStart = startOfLocalDay(now);
-
-  const sorted = [...sessions].sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
-  const weekly = sorted.filter((s) => (s.endedAt || s.startedAt || 0) >= weekCutoff);
-  const today = sorted.filter((s) => (s.endedAt || s.startedAt || 0) >= dayStart);
-
-  const weeklyMinutes = Math.round(weekly.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-  const todayMinutes = Math.round(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-
-  const weeklyPracticed = weekly.reduce((sum, s) => sum + (s.practiced || 0), 0);
-  const weeklyCorrect = weekly.reduce((sum, s) => sum + (s.correct || 0), 0);
-  const weeklyStars = weekly.reduce((sum, s) => sum + (s.stars || 0), 0);
+  const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
+    .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
+  const { practice, included: weekly } = practicePeriod(sorted, 7, now);
+  const todayMinutes = Math.round(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
 
   return {
     totalStars: rewards?.totalStars ?? 0,
     todayStars: rewards?.todayStars ?? 0,
-    weeklySessionsCount: weekly.length,
-    weeklyMinutes,
+    practice,
+    weeklySessionsCount: practice.sessions,
+    weeklyMinutes: practice.minutes,
     todayMinutes,
-    weeklyPracticed,
-    weeklyCorrect,
-    weeklyStars,
+    weeklyPracticed: practice.practiced,
+    weeklyCorrect: practice.correct,
+    weeklyStars: practice.stars,
     goalProgress: evaluateGoalsProgress({ goals, weeklySessions: weekly, todayMinutes }),
     recentSessions: sorted.slice(0, 5),
     topHintedPrompts: summarizeHintHotspots(attempts),

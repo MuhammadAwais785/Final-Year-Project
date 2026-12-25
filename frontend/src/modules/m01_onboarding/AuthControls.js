@@ -8,6 +8,8 @@ const icons = {
   lock: require('../../assets/auth/lock.png'),
   person: require('../../assets/auth/person.png'),
   code: require('../../assets/auth/code.png'),
+  keypad: require('../../assets/auth/keypad.png'),
+  wifi: require('../../assets/auth/wifi.png'),
   eye: require('../../assets/auth/eye.png'),
   hidden: require('../../assets/auth/hidden.png'),
   play: require('../../assets/auth/play.png'),
@@ -15,6 +17,17 @@ const icons = {
 
 export function AuthIcon({ name, color = colors.authHint }) {
   return <Image source={icons[name]} accessible={false} fadeDuration={0} style={[styles.icon, { tintColor: color }]} />;
+}
+
+export function PasswordToggle({ buttonID, language, visible, onPress, disabled }) {
+  const t = AUTH_TEXT[language];
+  return (
+    <Pressable testID={buttonID} onPress={onPress} disabled={disabled}
+      accessibilityRole="button" accessibilityLabel={visible ? t.hide : t.show}
+      accessibilityState={{ disabled }} style={styles.eye}>
+      <AuthIcon name={visible ? 'hidden' : 'eye'} />
+    </Pressable>
+  );
 }
 
 export function AuthTabs({ mode, language, onChange, disabled }) {
@@ -42,6 +55,7 @@ export function AuthTabs({ mode, language, onChange, disabled }) {
 
 const styles = StyleSheet.create({
   icon: { width: 21, height: 21 },
+  eye: { width: touch.parent, minHeight: touch.parent, justifyContent: 'center', alignItems: 'center' },
   track: { flexDirection: 'row', padding: spacing.xs, backgroundColor: colors.authSurface, borderRadius: radius.input },
   rtl: { flexDirection: 'row-reverse' },
   tab: {

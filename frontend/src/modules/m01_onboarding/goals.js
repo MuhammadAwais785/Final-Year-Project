@@ -1,5 +1,6 @@
 import { GOALS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
+import { AREA_OF_TASK, NAMING_AREAS } from './baselineChecklist';
 
 /**
  * Goals rules (FR-3, BR-7) as pure functions. A goal is { id, type, target?, skill? }:
@@ -9,15 +10,7 @@ import { createClientId } from '../../utils/helpers';
  */
 export const GOAL_TYPES = { WEEKLY_WORDS: 'weekly_words', DAILY_MINUTES: 'daily_minutes', SKILL: 'skill' };
 
-// Skills the games can practise. The baseline only tests naming, so each baseline picture
-// belongs to a naming area; "colours" is never a weakest area, but a parent can choose it.
-export const SKILLS = ['naming_objects', 'naming_animals', 'naming_food', 'colours'];
-const AREA_OF_TASK = {
-  cat: 'naming_animals', dog: 'naming_animals', fish: 'naming_animals',
-  apple: 'naming_food', milk: 'naming_food',
-  ball: 'naming_objects', car: 'naming_objects', book: 'naming_objects', sun: 'naming_objects', house: 'naming_objects',
-};
-const NAMING_AREAS = ['naming_objects', 'naming_animals', 'naming_food'];
+export const SKILLS = [...NAMING_AREAS, 'colours'];
 
 const newGoal = (fields) => ({ id: createClientId(), ...fields });
 

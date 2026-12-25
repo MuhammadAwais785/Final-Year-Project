@@ -10,6 +10,7 @@ import {
   saveChildGoals,
 } from '../../api/profiles';
 import { syncData } from '../../api/sync';
+import { canStartNewBaseline } from '../m01_onboarding/baseline';
 import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
 import * as defaultConsentStore from '../m01_onboarding/consentStore';
 import * as defaultGoalsStore from '../m01_onboarding/goalsStore';
@@ -18,7 +19,7 @@ import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
 import * as defaultStressStore from '../m05_vision_ai/stressStore';
 import * as defaultBreakStore from '../m07_intervention/breakStore';
-import { fingerprint as keys, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
+import { fingerprint as keys, pendingCompletions, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
 import { isNetworkError } from './syncResult';
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -216,6 +217,63 @@ export async function syncChildOnboarding(childId, deps) {
   return { syncedOnboarding: changed || details.syncedOnboarding };
 }
 
+async function syncBaselines({ childId, baselineStore, api, meta, confirm, isActive }) {
+  const history = baselineStore.loadCompletedHistory
+    ? await baselineStore.loadCompletedHistory(childId)
+    : [await baselineStore.loadLastCompleted(childId)].filter(Boolean);
+  const draft = await baselineStore.loadInProgress(childId);
+  const pending = pendingCompletions(history, meta);
+  if (draft && !history.some((record) => record.baselineId === draft.baselineId) &&
+    keys.inProgress(draft) !== meta.inProgressBaselineFingerprint) pending.push(draft);
+
+  for (const record of pending) {
+    const saved = (await api.saveChildBaseline(childId, record))?.data?.baseline;
+    if (saved?.childId !== childId || saved.baselineId !== record.baselineId) {
+      throw new Error('Baseline sync was not confirmed');
+    }
+    if (record === draft) await confirm('inProgressBaselineFingerprint', keys.inProgress(record));
+    else await confirm('completedBaselineFingerprint', keys.completed(record));
+  }
+
+  // Backfill phones that used to keep only the latest completion, as well as new installs.
+  const refreshHistory = baselineStore.restoreCompletedHistory &&
+    (!meta.baselineHistoryRestored || (history.length && canStartNewBaseline(history[0])));
+  if (!api.getChildBaselines || (!refreshHistory && (history.length || draft))) return;
+  const { data } = await api.getChildBaselines(childId) || {};
+  if (!data) return;
+  const records = [...(data.baselines || []), data.latestCompleted].filter((item) => item?.status === 'complete');
+  const open = data.inProgress;
+  if (records.some((item) => item.childId !== childId) || (open && open.childId !== childId)) {
+    throw new Error('Baseline child mismatch');
+  }
+
+  // Do not mark answers made during the request as uploaded.
+  const latest = await baselineStore.loadLastCompleted(childId);
+  if (latest?.baselineId !== history[0]?.baselineId) return;
+  checkActive(isActive);
+  if (records.length && baselineStore.restoreCompletedHistory) {
+    const merged = await baselineStore.restoreCompletedHistory(childId, records);
+    const newest = merged[0];
+    if (records.some((item) => item.baselineId === newest.baselineId)) {
+      meta.completedBaselineFingerprint = keys.completed(newest);
+    }
+  } else if (data.latestCompleted?.status === 'complete' && !latest) {
+    await baselineStore.saveBaseline(data.latestCompleted);
+    meta.completedBaselineFingerprint = keys.completed(data.latestCompleted);
+  }
+  if (Array.isArray(data.baselines)) meta.baselineHistoryRestored = true;
+
+  if (draft || open?.status !== 'incomplete') return;
+  checkActive(isActive);
+  if (baselineStore.restoreDraft) {
+    if (!await baselineStore.restoreDraft(childId, open)) return;
+  } else {
+    if (await baselineStore.loadInProgress(childId)) return;
+    await baselineStore.saveBaseline(open);
+  }
+  meta.inProgressBaselineFingerprint = keys.inProgress(open);
+}
+
 async function syncChildDetails(
   childId,
   {
@@ -272,40 +330,7 @@ async function syncChildDetails(
     }
   }
 
-  const [localCompleted, localInProgress] = await Promise.all([
-    baselineStore.loadLastCompleted(childId),
-    baselineStore.loadInProgress(childId),
-  ]);
-
-  for (const [local, fingerprint, field] of [
-    [localCompleted, keys.completed, 'completedBaselineFingerprint'],
-    [localInProgress, keys.inProgress, 'inProgressBaselineFingerprint'],
-  ]) {
-    if (!local || meta[field] === fingerprint(local)) continue;
-    const saved = (await api.saveChildBaseline(childId, local))?.data?.baseline;
-    if (saved?.childId !== childId || saved.baselineId !== local.baselineId) {
-      throw new Error('Baseline sync was not confirmed');
-    }
-    await confirm(field, fingerprint(local));
-  }
-
-  if (!localCompleted && !localInProgress) {
-    const res = await api.getChildBaselines(childId);
-    const localChanged = await baselineStore.loadLastCompleted(childId) || await baselineStore.loadInProgress(childId);
-    const remoteCompleted = !localChanged && res?.data?.latestCompleted;
-    const remoteInProgress = !localChanged && res?.data?.inProgress;
-    checkActive(isActive);
-    if ((remoteCompleted && remoteCompleted.childId !== childId) ||
-      (remoteInProgress && remoteInProgress.childId !== childId)) throw new Error('Baseline child mismatch');
-    if (remoteCompleted?.status === 'complete') {
-      await baselineStore.saveBaseline(remoteCompleted);
-      nextMeta.completedBaselineFingerprint = keys.completed(remoteCompleted);
-    }
-    if (remoteInProgress?.status === 'incomplete') {
-      await baselineStore.saveBaseline(remoteInProgress);
-      nextMeta.inProgressBaselineFingerprint = keys.inProgress(remoteInProgress);
-    }
-  }
+  await syncBaselines({ childId, baselineStore, api, meta: nextMeta, confirm, isActive });
 
   if (avatarStore?.loadSavedAvatar && api.getChildAvatar && api.saveChildAvatar) {
     const localAvatar = await avatarStore.loadSavedAvatar(childId);

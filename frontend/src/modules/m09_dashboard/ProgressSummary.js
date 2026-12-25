@@ -1,75 +1,46 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import ActionButton from '../../components/ActionButton';
 import ParentIcon from '../../components/ParentIcon';
-import { colors, radius, spacing, textStyle, touch } from '../../theme';
+import { ProfileName } from '../../components/ParentPage';
+import { colors, radius, spacing, textStyle } from '../../theme';
+import AnswerChart from './AnswerChart';
 import { DASHBOARD_TEXT } from './dashboardText';
+import PracticeChart from './PracticeChart';
+import { shortDate } from './practiceText';
+
+export function ProgressHeading({ name, practice, language, stars, starLabel }) {
+  const { daily } = practice;
+  const dates = `${shortDate(daily[0].day, language)} – ${shortDate(daily[daily.length - 1].day, language)}`;
+  return <View style={[styles.heading, language === 'ur' && styles.reverse]}>
+    <View style={styles.profile}>
+      <ProfileName language={language}>{name}</ProfileName>
+      <Text style={[textStyle('label', language), styles.date]}>{dates}</Text>
+    </View>
+    <View style={styles.reward} accessible accessibilityLabel={`${starLabel} ${stars}`}>
+      <Text style={[textStyle('headlineSm'), styles.count]}>{stars}</Text>
+      <Text style={[textStyle('labelSm', language), styles.count]}>{starLabel}</Text>
+    </View>
+  </View>;
+}
 
 export default function ProgressSummary({ name, stats, language, onOpenReports }) {
-  const rtl = language === 'ur';
-  const reverse = rtl && styles.reverse;
   const t = DASHBOARD_TEXT[language];
-  const { width, fontScale } = useWindowDimensions();
-  const compact = width / fontScale < 330;
-  const script = /[\u0600-\u06FF]/.test(name) ? 'ur' : 'en';
-  const metrics = [
-    [t.sessions, stats.weeklySessionsCount],
-    [t.minutes, stats.weeklyMinutes],
-    [t.correct, stats.weeklyCorrect],
-  ];
-
-  return (
-    <View style={styles.summary}>
-      <View style={[styles.profile, reverse]}>
-        {!!name && (
-          <Text style={[textStyle('headlineMd', script), styles.name, rtl ? styles.right : styles.left]}>{name}</Text>
-        )}
-        <View style={[styles.stars, reverse]} accessible accessibilityLabel={`${t.totalStars} ${stats.totalStars}`}>
-          <ParentIcon name="star" size={19} color={colors.onStar} />
-          <Text style={[textStyle('labelLg'), styles.gold]}>{stats.totalStars}</Text>
-          <Text style={[textStyle('labelSm', language), styles.gold]}>{t.totalStars}</Text>
-        </View>
-      </View>
-      <Text style={[textStyle('label', language), styles.period]}>{t.period}</Text>
-      <View style={[styles.metrics, reverse, compact && styles.stacked]}>
-        {metrics.map(([label, value]) => (
-          <View key={label} accessible accessibilityLabel={`${label} ${value}`}
-            style={compact ? [styles.inline, reverse] : styles.metric}>
-            <Text style={[textStyle('headlineMd'), styles.white]}>{value}</Text>
-            <Text style={[textStyle('label', language), styles.metricLabel]}>{label}</Text>
-          </View>
-        ))}
-      </View>
-      {onOpenReports && (
-        <Pressable testID="open-reports" accessibilityRole="button" accessibilityLabel={t.openReports}
-          onPress={onOpenReports} style={({ pressed }) => [styles.report, reverse, pressed && styles.pressed]}>
-          <ParentIcon name="report" color={colors.card} size={20} />
-          <Text style={[textStyle('label', language), styles.reportLabel]}>{t.openReports}</Text>
-          <ParentIcon name="chevron" size={18} color={colors.card} rtl={rtl} />
-        </Pressable>
-      )}
-    </View>
-  );
+  return <>
+    <ProgressHeading name={name} practice={stats.practice} language={language} stars={stats.totalStars} starLabel={t.totalStars} />
+    <PracticeChart practice={stats.practice} language={language} />
+    <AnswerChart practice={stats.practice} language={language} />
+    {onOpenReports && <ActionButton testID="open-reports" variant="soft" language={language} onPress={onOpenReports}
+      title={t.openReports} leading={<ParentIcon name="report" size={19} />} />}
+  </>;
 }
 
 const styles = StyleSheet.create({
-  summary: { borderRadius: radius.bubble, backgroundColor: colors.brand, padding: spacing.screen, paddingBottom: spacing.md },
-  profile: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  name: { color: colors.onPrimary, flexShrink: 1 },
-  left: { textAlign: 'left' },
-  right: { textAlign: 'right' },
-  stars: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.portalSun, gap: spacing.xs,
-    paddingHorizontal: 10, paddingVertical: spacing.xs, borderRadius: radius.input },
-  gold: { color: colors.onStar, flexShrink: 1 },
-  period: { color: colors.onBrandMuted, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  metrics: { flexDirection: 'row', gap: spacing.xs },
-  metric: { flex: 1, alignItems: 'center', gap: spacing.xs },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
+  profile: { flexBasis: 136, flexGrow: 1, gap: spacing.xs },
+  date: { color: colors.welcomeBody },
   reverse: { flexDirection: 'row-reverse' },
-  stacked: { flexDirection: 'column' },
-  white: { color: colors.onPrimary },
-  metricLabel: { color: colors.onBrandMuted, textAlign: 'center', flexShrink: 1 },
-  report: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.sky, minHeight: touch.parent, marginTop: spacing.md, marginBottom: -spacing.sm },
-  reportLabel: { flex: 1, color: colors.onPrimary },
-  pressed: { opacity: 0.75 },
+  reward: { backgroundColor: colors.portalSun, borderRadius: radius.input, paddingHorizontal: 14,
+    paddingVertical: spacing.sm, alignItems: 'center', maxWidth: '100%' },
+  count: { color: colors.onStar, textAlign: 'center' },
 });

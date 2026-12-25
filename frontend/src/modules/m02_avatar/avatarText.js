@@ -3,8 +3,9 @@ import { AVATAR } from '../../utils/constants';
 /** Doctor customisation wording in English and Urdu (UC-6, BR-9, UI-8). Error messages are kind and for the parent. */
 export const AVATAR_TEXT = {
   en: {
-    title: 'Doctor',
-    intro: "Choose the Doctor's name and colour. This only changes how he looks for your child.",
+    title: 'Doctor customisation',
+    loadFailed: 'Could not load the doctor settings. Please try again.',
+    intro: "Try a name and background to see what your child will see.",
     defaultName: 'Doctor',
     name: "Doctor's name",
     namePlaceholder: 'Doctor',
@@ -22,8 +23,9 @@ export const AVATAR_TEXT = {
     },
   },
   ur: {
-    title: 'ڈاکٹر',
-    intro: 'ڈاکٹر کا نام اور رنگ چنیں۔ اس سے صرف آپ کے بچے کو نظر آنے والا انداز بدلتا ہے۔',
+    title: 'ڈاکٹر کی ترتیبات',
+    loadFailed: 'ڈاکٹر کی ترتیبات نہیں کھل سکیں۔ دوبارہ کوشش کریں۔',
+    intro: 'ڈاکٹر کا نام اور پس منظر کا رنگ چنیں۔ بچے کو ڈاکٹر اسی طرح نظر آئے گا۔',
     defaultName: 'ڈاکٹر',
     name: 'ڈاکٹر کا نام',
     namePlaceholder: 'ڈاکٹر',

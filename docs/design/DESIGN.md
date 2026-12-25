@@ -18,11 +18,17 @@ The colour difference tells the child and the parent which area they are in.
 
 | Token | Hex | Use |
 |---|---|---|
-| `childBackground` | `#FFF8F0` | Every child screen, full height |
-| `sky` | `#A8DADC` | Child tile 1, calm accents |
-| `peach` | `#FFD6A5` | Child tile 2, rewards, encouragement |
-| `mint` | `#B9E4C9` | Child tile 3, success, Play again |
-| `lavender` | `#CDB4DB` | Calming break accents only |
+| `childBackground` | `#FFF8F0` | Profile picker and games |
+| `childText` | `#163749` | Child Mode titles and words |
+| `playBlue` | `#E0F2FF` | Object naming |
+| `playHoney` | `#FFF0D6` | Colours and hints |
+| `playGreen` | `#DBF5EB` | Sound imitation |
+| `playRose` | `#FFE6E3` | Balloon game |
+| `playCalm` | `#EAF7F4` | Permission notice and calming break |
+| `sky` | `#A8DADC` | Breathing ring and doctor backdrop |
+| `peach` | `#FFD6A5` | Doctor backdrop |
+| `mint` | `#B9E4C9` | Doctor backdrop and return to play |
+| `lavender` | `#CDB4DB` | Optional doctor backdrop |
 | `clay` | `#D97736` | Star icon, warm highlights |
 | `parentBackground` | `#FAF8FF` | Parent, Home and PIN screens |
 | `card` | `#FFFFFF` | Cards on any background |
@@ -70,17 +76,25 @@ Urdu rules:
 
 | Component | Rules |
 |---|---|
-| Child tile button | Pill, 72 to 88dp tall, icon + one short label, whole tile tappable |
+| Child tile button | Illustrated card, 24dp corners, full surface tappable, minimum height 88dp |
 | Speech bubble | White, 24px radius, tail points at the Doctor; tail flips in Urdu |
-| Doctor | The same character on every child screen, transparent background, no box behind him |
-| Star counter | One star icon + number (e.g. ★ 12) |
-| Progress dots | Blue `primary`; filled = done |
+| Doctor | The same character throughout play with the name and backdrop chosen by the parent |
+| Star counter | One illustrated gold star and the total |
+| Round progress | A number and a teal segment for each completed prompt |
 | Listening indicator | Mic + waveform + "Listening…" only while the app is listening (UI-3) |
 | Exit control | Only "Grown-ups: hold to exit" on child screens; no bottom navigation |
 | PIN keypad | 4-digit PIN, 72dp round keys, numbers only (UC-23, BR-34) |
 | Input field | `field` background, no border, 16px radius, 56dp tall; error = red "!" marker in the field and beside the message |
 | Option chips | Equal width in one row, 56dp tall, 16px radius, `field` background; selected = `primary` with white text |
 | Parent card | White, 32px radius, card shadow |
+
+## Child Mode artwork and layout
+
+The profile picker shows only names, game languages and illustrations. The games screen uses a two-column grid, switching to horizontal cards in one column when text or screen size calls for more room. Urdu reverses the order within each row. A parent can hold the exit control for 1.5 seconds. The child's game language also controls hints, replay labels and results.
+
+`StoryPicture.js` selects a square from a bundled image by name. The grid order is independent of the order of the questions. The app uses the ten pictures in `images/baseline.png` and six additional objects in `child/play.png`. The latter also contains game covers, rewards and calming choices. `child/speech.png` shows the three vowel examples and a listening pose. The colour game uses the exact swatch from its content. `child/meadow.png` is the background for greetings, the balloon game and celebration screens. All illustrations are available offline.
+
+`ChildArtwork.test.js` checks pictures and labels in both languages, the compact layout and the selection cue in the calming break. For device review, try a long name, enlarged text and an Urdu hint. Check that the microphone control and the exit hold remain reachable after scrolling. The calming sound picker highlights the selection. Ambient audio playback is still pending.
 
 ## Content rules (from the SRS)
 

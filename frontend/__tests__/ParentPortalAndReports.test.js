@@ -154,6 +154,26 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => tree.unmount());
   });
 
+  test('offline reports show local progress and keep PDF disabled without fetching', async () => {
+    const fetch = jest.spyOn(reportsApi, 'fetchReports');
+    let tree;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <LanguageProvider>
+          <ChildProfileProvider>
+            <ReportsScreen childId="c1" language="ur" offline />
+          </ChildProfileProvider>
+        </LanguageProvider>,
+      );
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(tree.root.findByProps({ testID: 'export-pdf' }).props.disabled).toBe(true);
+    expect(tree.root.findByProps({ testID: 'share-report' }).props.disabled).toBe(false);
+    await act(async () => tree.root.findByProps({ testID: 'option-30d' }).props.onPress());
+    expect(tree.root.findAllByType(Text).some((node) => node.props.children === 'پچھلے 30 دنوں کا خلاصہ')).toBe(true);
+    await act(async () => tree.unmount());
+  });
+
   test('ReportsScreen loads merged data, switches period, and exports server PDF', async () => {
     jest.spyOn(reportsApi, 'fetchReports').mockResolvedValue({
       data: {
@@ -189,11 +209,14 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
 
     const texts = () => tree.root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
     expect(texts()).toContain('3/3 (100%)');
+    await act(async () => tree.root.findByProps({ testID: 'metric-minutes' }).props.onPress());
 
     await act(async () => {
       tree.root.findByProps({ testID: 'option-14d' }).props.onPress();
     });
     expect(texts()).toContain('Last 14 Days Summary');
+    expect(tree.root.findByProps({ testID: 'metric-minutes' }).props.accessibilityState.selected).toBe(true);
+    expect(reportsApi.fetchReports).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await tree.root.findByProps({ testID: 'export-pdf' }).props.onPress();

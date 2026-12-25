@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Keyboard, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import ActionButton from '../../components/ActionButton';
-import ScreenHeader from '../../components/ScreenHeader';
 import TextField from '../../components/TextField';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import { colors, radius, spacing, textStyle } from '../../theme';
 import { PIN } from '../../utils/constants';
+import { AuthIcon, PasswordToggle } from './AuthControls';
+import PinHeader from './PinHeader';
 import { isPinComplete } from './pinLock';
 import { isOffline } from './pinStore';
 import { PIN_TEXT } from './pinText';
@@ -14,19 +15,21 @@ import { PIN_TEXT } from './pinText';
 const RESET_PIN_TEXT = {
   en: {
     title: 'Reset Parent PIN',
-    intro: 'You need an internet connection and your account password to set a new 4-digit PIN.',
+    intro: 'Use your account password to set a new PIN.',
+    connection: 'Internet connection required',
     passwordLabel: 'Account password',
-    passwordPlaceholder: 'Enter your login password',
+    passwordPlaceholder: 'Enter your password',
     newPinLabel: 'New 4-digit PIN',
     newPinPlaceholder: 'Enter 4 digits',
     confirmPinLabel: 'Confirm new PIN',
-    confirmPinPlaceholder: 'Re-enter 4-digit PIN',
+    confirmPinPlaceholder: 'Enter the same PIN again',
     submit: 'Update PIN',
     submitting: 'Updating…',
     errors: {
       passwordRequired: 'Please enter your account password.',
       wrongPassword: 'Incorrect account password.',
       pinInvalid: `PIN must be ${PIN.LENGTH} digits.`,
+      confirmRequired: 'Please re-enter your new PIN.',
       pinMismatch: 'PINs do not match.',
     },
     apiErrors: {
@@ -38,19 +41,21 @@ const RESET_PIN_TEXT = {
   },
   ur: {
     title: 'والدین کا پن تبدیل کریں',
-    intro: 'نیا 4 ہندسوں کا پن بنانے کے لیے انٹرنیٹ کنکشن اور آپ کے اکاؤنٹ کا پاس ورڈ ضروری ہیں۔',
-    passwordLabel: 'اکاؤنٹ پاس ورڈ',
-    passwordPlaceholder: 'اپنا لاگ اِن پاس ورڈ درج کریں',
+    intro: 'نیا پن بنانے کے لیے اپنے اکاؤنٹ کا پاس ورڈ درج کریں۔',
+    connection: 'انٹرنیٹ کنکشن ضروری ہے',
+    passwordLabel: 'اکاؤنٹ کا پاس ورڈ',
+    passwordPlaceholder: 'اپنا پاس ورڈ درج کریں',
     newPinLabel: 'نیا 4 ہندسوں کا پن',
     newPinPlaceholder: '4 ہندسے درج کریں',
     confirmPinLabel: 'نئے پن کی تصدیق',
-    confirmPinPlaceholder: 'وہی 4 ہندسے دوبارہ درج کریں',
+    confirmPinPlaceholder: 'وہی پن دوبارہ درج کریں',
     submit: 'پن تبدیل کریں',
     submitting: 'پن تبدیل ہو رہا ہے…',
     errors: {
       passwordRequired: 'براہ کرم اپنا اکاؤنٹ پاس ورڈ درج کریں۔',
       wrongPassword: 'اکاؤنٹ کا پاس ورڈ غلط ہے۔',
       pinInvalid: `پن ${PIN.LENGTH} ہندسوں کا ہونا چاہیے۔`,
+      confirmRequired: 'اپنا نیا پن دوبارہ درج کریں۔',
       pinMismatch: 'دونوں پن ایک جیسے نہیں ہیں۔',
     },
     apiErrors: {
@@ -68,6 +73,11 @@ const RESET_PIN_TEXT = {
 export default function ResetPinScreen({ store, onBack, onResetSuccess, language: languageProp }) {
   const lang = useScreenLanguage(languageProp);
   const t = RESET_PIN_TEXT[lang];
+  const { height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const rtl = lang === 'ur';
+  const compact = height - insets.top - insets.bottom < (rtl ? 780 : 690) || fontScale > 1.1;
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -75,22 +85,33 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
   const [serverError, setServerError] = useState(null);
   const [saving, setSaving] = useState(false);
   const busyRef = useRef(false);
+  const scroll = useRef(null);
+  const nextPin = useRef(null);
+  const confirmation = useRef(null);
 
   const clearError = (field) => {
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    if (field === 'newPin' && errors.confirmPin === 'pinMismatch') {
+      setErrors((prev) => ({ ...prev, newPin: undefined, confirmPin: undefined }));
+    } else if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
     if (serverError) setServerError(null);
   };
 
   const submit = async () => {
     if (busyRef.current) return;
+    Keyboard.dismiss();
+    setShowPassword(false);
     const nextErrors = {};
     if (!password) nextErrors.password = 'passwordRequired';
     if (!isPinComplete(newPin)) nextErrors.newPin = 'pinInvalid';
-    if (confirmPin !== newPin) nextErrors.confirmPin = 'pinMismatch';
+    if (!confirmPin) nextErrors.confirmPin = 'confirmRequired';
+    else if (confirmPin !== newPin) nextErrors.confirmPin = 'pinMismatch';
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       setServerError(null);
+      if (nextErrors.password) scroll.current?.scrollTo({ y: 0 });
       return;
     }
 
@@ -104,8 +125,10 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
       onResetSuccess?.();
     } catch (error) {
       const status = error?.response?.status;
-      if (status === 401) setErrors({ password: 'wrongPassword' });
-      else if (status === 429) setServerError('rateLimited');
+      if (status === 401) {
+        setErrors({ password: 'wrongPassword' });
+        scroll.current?.scrollTo({ y: 0 });
+      } else if (status === 429) setServerError('rateLimited');
       else if (status === 409) setServerError('changed');
       else setServerError(isOffline(error) ? 'network' : 'failed');
     } finally {
@@ -116,12 +139,20 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
 
   return (
     <SafeAreaView style={styles.screen}>
-      <ScreenHeader title={t.title} onBack={onBack} language={lang} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[textStyle('body', lang), styles.intro]}>{t.intro}</Text>
-        <View style={styles.card}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+        <PinHeader onBack={onBack} backID="reset-pin-back" language={lang} compact={compact} disabled={saving} />
+        <View style={styles.heading}>
+          <Text accessibilityRole="header" style={[textStyle('headlineLg', lang), styles.title]}>{t.title}</Text>
+          <Text style={[textStyle('body', lang), styles.intro]}>{t.intro}</Text>
+        </View>
+        <View style={[styles.form, compact && styles.compact]}>
           <TextField
             testID="reset-password"
+            outlined
+            leading={<AuthIcon name="lock" />}
+            trailing={<PasswordToggle buttonID="reset-toggle-password" language={lang} visible={showPassword}
+              disabled={saving} onPress={() => setShowPassword((visible) => !visible)} />}
             label={t.passwordLabel}
             placeholder={t.passwordPlaceholder}
             value={password}
@@ -129,11 +160,18 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             error={t.errors[errors.password]}
             editable={!saving}
             language={lang}
-            secureTextEntry
+            secureTextEntry={!showPassword}
             autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="current-password"
+            returnKeyType="next"
+            onSubmitEditing={() => nextPin.current?.focus()}
           />
           <TextField
+            ref={nextPin}
             testID="reset-new-pin"
+            outlined
+            leading={<AuthIcon name="keypad" />}
             label={t.newPinLabel}
             placeholder={t.newPinPlaceholder}
             value={newPin}
@@ -143,10 +181,16 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             language={lang}
             keyboardType="number-pad"
             maxLength={PIN.LENGTH}
+            autoComplete="off"
+            returnKeyType="next"
+            onSubmitEditing={() => confirmation.current?.focus()}
             secureTextEntry
           />
           <TextField
+            ref={confirmation}
             testID="reset-confirm-pin"
+            outlined
+            leading={<AuthIcon name="code" />}
             label={t.confirmPinLabel}
             placeholder={t.confirmPinPlaceholder}
             value={confirmPin}
@@ -156,17 +200,28 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
             language={lang}
             keyboardType="number-pad"
             maxLength={PIN.LENGTH}
+            autoComplete="off"
+            returnKeyType="done"
+            onSubmitEditing={submit}
             secureTextEntry
           />
 
-          {serverError && (
-            <View testID="reset-error-banner" style={styles.banner} accessibilityLiveRegion="polite">
-              <Text style={[textStyle('label', lang), styles.bannerText]}>{t.apiErrors[serverError]}</Text>
+          {serverError ? (
+            <View testID="reset-error-banner" style={styles.banner} onLayout={() => scroll.current?.scrollToEnd()}>
+              <Text accessibilityLiveRegion="polite" style={[textStyle('label', lang), styles.bannerText]}>
+                {t.apiErrors[serverError]}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.connection, rtl && styles.reverse]}>
+              <AuthIcon name="wifi" color={colors.brand} />
+              <Text style={[textStyle('label', lang), styles.note]}>{t.connection}</Text>
             </View>
           )}
 
           <ActionButton
             testID="reset-pin-submit"
+            variant="brand"
             title={saving ? t.submitting : serverError === 'network' ? PIN_TEXT[lang].retry : t.submit}
             disabled={saving}
             onPress={submit}
@@ -179,20 +234,17 @@ export default function ResetPinScreen({ store, onBack, onResetSuccess, language
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.lg },
-  intro: { color: colors.textMuted },
-  card: {
-    backgroundColor: colors.card,
-    borderRadius: radius.card,
-    padding: spacing.lg,
-    gap: spacing.md,
-    ...shadows.card,
-  },
-  banner: {
-    padding: spacing.md,
-    borderRadius: radius.input,
-    backgroundColor: colors.errorLight,
-  },
-  bannerText: { color: colors.error },
+  screen: { flex: 1, backgroundColor: colors.card },
+  content: { flexGrow: 1, width: '100%', maxWidth: 460, alignSelf: 'center',
+    paddingHorizontal: spacing.screen, paddingBottom: spacing.lg },
+  heading: { gap: spacing.sm },
+  title: { color: colors.brandInk, textAlign: 'center' },
+  intro: { color: colors.welcomeBody, textAlign: 'center' },
+  form: { marginTop: spacing.lg, gap: spacing.screen },
+  compact: { marginTop: spacing.md, gap: 12 },
+  connection: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
+  reverse: { flexDirection: 'row-reverse' },
+  note: { color: colors.welcomeBody, flexShrink: 1 },
+  banner: { padding: spacing.md, borderRadius: radius.input, backgroundColor: colors.pinError },
+  bannerText: { color: colors.error, textAlign: 'center' },
 });

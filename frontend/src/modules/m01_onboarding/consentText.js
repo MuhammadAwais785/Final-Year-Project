@@ -1,9 +1,9 @@
 /** Consent and permissions wording in English and Urdu (UI-03, FR-10, FR-16, BR-24, UI-8). */
 export const CONSENT_TEXT = {
   en: {
-    title: 'Consent',
+    title: 'Consent & permissions',
     verification: 'Parental Verification',
-    heading: 'Consent and permissions',
+    heading: 'Selected child',
     intro: 'Choose permissions for this child. Enter your Parent PIN to save changes.',
     confirmPin: 'Enter your Parent PIN to save this child’s permissions.',
     checking: 'Checking permissions…',
@@ -30,7 +30,7 @@ export const CONSENT_TEXT = {
     messages: {
       micOff: 'Saving with the microphone off pauses games and turns off camera monitoring and sharing for this child.',
       unavailable: 'Return to Parent Portal, select a child and try again.',
-      readFailed: 'Could not read this child’s permissions. Go back and try again.',
+      readFailed: 'Could not read this child’s permissions. Please try again.',
       micDenied: 'Microphone permission was not allowed. Please allow it to play the speech games.',
       micBlocked: 'The microphone is blocked. Allow it in the phone Settings, then save again.',
       cameraDenied: 'Camera permission was not allowed, so mood monitoring stays off. Tap Save to continue.',
@@ -38,9 +38,9 @@ export const CONSENT_TEXT = {
     },
   },
   ur: {
-    title: 'اجازتیں',
+    title: 'رضامندی اور اجازتیں',
     verification: 'والدین کی توثیق',
-    heading: 'رضامندی اور اجازتیں',
+    heading: 'منتخب بچہ',
     intro: 'اس بچے کے لیے اجازتیں منتخب کریں۔ تبدیلیاں محفوظ کرنے کے لیے والدین کا پن درج کریں۔',
     confirmPin: 'اس بچے کی اجازتیں محفوظ کرنے کے لیے والدین کا پن درج کریں۔',
     checking: 'اجازتیں چیک ہو رہی ہیں…',
@@ -67,7 +67,7 @@ export const CONSENT_TEXT = {
     messages: {
       micOff: 'مائیکروفون بند کر کے محفوظ کرنے سے اس بچے کے کھیل، کیمرے کی نگرانی اور موڈ کے خلاصے شیئر کرنا بند ہو جائے گا۔',
       unavailable: 'والدین پورٹل میں واپس جائیں، بچہ منتخب کریں اور دوبارہ کوشش کریں۔',
-      readFailed: 'اس بچے کی اجازتیں پڑھی نہیں جا سکیں۔ واپس جائیں اور دوبارہ کوشش کریں۔',
+      readFailed: 'اس بچے کی اجازتیں پڑھی نہیں جا سکیں۔ دوبارہ کوشش کریں۔',
       micDenied: 'مائیکروفون کی اجازت نہیں دی گئی۔ بولنے کے کھیل کھیلنے کے لیے براہ کرم اجازت دیں۔',
       micBlocked: 'مائیکروفون بلاک ہے۔ فون کی ترتیبات میں اجازت دیں، پھر دوبارہ محفوظ کریں۔',
       cameraDenied: 'کیمرے کی اجازت نہیں دی گئی، اس لیے موڈ کا مشاہدہ بند رہے گا۔ جاری رکھنے کے لیے محفوظ کریں پر ٹیپ کریں۔',

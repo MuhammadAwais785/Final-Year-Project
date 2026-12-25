@@ -21,12 +21,12 @@ export default function ToggleSwitch({ value, onValueChange, label, testID, disa
 
 const styles = StyleSheet.create({
   track: { width: 56, height: 32, padding: 4, borderRadius: radius.pill, justifyContent: 'center' },
-  trackOn: { backgroundColor: colors.primary },
-  trackOff: { backgroundColor: colors.border },
+  trackOn: { backgroundColor: colors.brand },
+  trackOff: { backgroundColor: colors.pinOutline },
   disabled: { opacity: 0.5 },
   knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center', ...shadows.card },
   knobOn: { transform: [{ translateX: 24 }] },
   mark: { fontSize: 12, fontWeight: '700' },
-  markOn: { color: colors.primary },
+  markOn: { color: colors.brand },
   markOff: { color: colors.textMuted },
 });

@@ -34,7 +34,7 @@ function render(props = {}) {
   });
   const button = () => root.findByType(PrimaryButton);
   const texts = () => root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
-  return { root, fillValidForm, button, texts, getActiveChild: () => activeChild };
+  return { root, fillValidForm, button, texts, unmount: () => tree.unmount(), getActiveChild: () => activeChild };
 }
 
 beforeEach(() => createProfile.mockReset());
@@ -100,6 +100,21 @@ describe('ChildProfileScreen (FR-1)', () => {
     fillValidForm();
     await ReactTestRenderer.act(async () => button().props.onPress());
     expect(texts()).toContain('Your session has ended. Please log in again.');
+  });
+
+  test('an in-flight save locks fields and cannot navigate after the screen closes', async () => {
+    let finish;
+    createProfile.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const onSaved = jest.fn();
+    const { root, button, fillValidForm, unmount } = render({ onSaved });
+    fillValidForm();
+    await ReactTestRenderer.act(async () => { button().props.onPress(); });
+    expect(button().props.disabled).toBe(true);
+    expect(root.findByProps({ testID: 'child-name' }).props.editable).toBe(false);
+    expect(root.findByProps({ testID: 'option-5' }).props.disabled).toBe(true);
+    await ReactTestRenderer.act(async () => unmount());
+    await ReactTestRenderer.act(async () => finish({ data: SAVED }));
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
   test('back button calls onBack', () => {

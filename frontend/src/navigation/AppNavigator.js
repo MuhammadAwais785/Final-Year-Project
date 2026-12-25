@@ -335,6 +335,11 @@ export default function AppNavigator() {
   const runSync = useCallback(() => syncChild(child?._id, true), [syncChild, child?._id]);
   const selectedStatus = statuses[child?._id];
 
+  const finishChildEdit = (navigation, kind) => {
+    runSync();
+    navigation.popTo('ParentPortal', { savedNotice: { childId: child?._id, kind } });
+  };
+
   if (hidden) return <View testID="parent-privacy-cover" style={styles.bootScreen} />;
 
   if (initializing || (!guardian && !entry)) {
@@ -410,6 +415,7 @@ export default function AppNavigator() {
                 <ParentPortalScreen
                   pinNotice={route.params?.pinNotice}
                   consentNotice={route.params?.consentNotice}
+                  savedNotice={route.params?.savedNotice}
                   onBack={() => navigation.popTo('Home')}
                   onNavigate={(screen) => navigation.navigate(screen)}
                   onSyncNow={syncChild}
@@ -424,13 +430,17 @@ export default function AppNavigator() {
                   offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
                   onOpenReports={() => navigation.navigate('Reports')}
+                  onOpenBaseline={() => navigation.navigate('Baseline')}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="Reports">
               {({ navigation }) => (
-                <ReportsScreen onBack={() => navigation.goBack()} />
+                <ReportsScreen
+                  offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
 
@@ -471,14 +481,8 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <BaselineScreen
                   onBack={() => navigation.goBack()}
-                  onExit={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
-                  onComplete={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onExit={() => finishChildEdit(navigation, 'paused')}
+                  onComplete={runSync}
                 />
               )}
             </Stack.Screen>
@@ -487,10 +491,7 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <GoalsScreen
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onSaved={() => finishChildEdit(navigation, 'goals')}
                 />
               )}
             </Stack.Screen>
@@ -499,10 +500,7 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <AvatarSettingsScreen
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onSaved={() => finishChildEdit(navigation, 'doctor')}
                 />
               )}
             </Stack.Screen>

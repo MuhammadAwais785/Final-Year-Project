@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { loadInProgress, loadLastCompleted } from '../m01_onboarding/baselineStore';
+import { loadCompletedHistory, loadInProgress } from '../m01_onboarding/baselineStore';
 import { loadConsent } from '../m01_onboarding/consentStore';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import { loadSavedAvatar } from '../m02_avatar/avatarStore';
@@ -27,6 +27,12 @@ export const fingerprint = {
   inProgress: (b) => `${b.baselineId}:${b.responses?.length || 0}:${b.attempts}`,
   avatar: (a) => `${a.name || ''}:${a.background || 'none'}`,
 };
+
+// Upload oldest first. The last confirmed record is also the boundary for restored history.
+export function pendingCompletions(history, meta) {
+  const index = history.findIndex((item) => fingerprint.completed(item) === meta.completedBaselineFingerprint);
+  return history.slice(0, index < 0 ? history.length : index).reverse();
+}
 
 export async function readPendingProgress(childId, {
   sessionStore = sessions,
@@ -56,15 +62,14 @@ export async function getPendingCount(childId) {
   if (!childId) return 0;
   const [progress, meta, consent, goals, completed, inProgress, avatar] = await Promise.all([
     readPendingProgress(childId), readSyncMeta(childId), loadConsent(childId), getGoals(childId, { strict: true }),
-    loadLastCompleted(childId), loadInProgress(childId), loadSavedAvatar(childId),
+    loadCompletedHistory(childId), loadInProgress(childId), loadSavedAvatar(childId),
   ]);
   const changes = [
     consent && fingerprint.consent(consent) !== meta.consentFingerprint,
     goals && fingerprint.goals(goals) !== meta.goalsFingerprint,
-    completed && fingerprint.completed(completed) !== meta.completedBaselineFingerprint,
-    inProgress && fingerprint.inProgress(inProgress) !== meta.inProgressBaselineFingerprint,
+    inProgress && !completed.some((b) => b.baselineId === inProgress.baselineId) && fingerprint.inProgress(inProgress) !== meta.inProgressBaselineFingerprint,
     avatar && fingerprint.avatar(avatar) !== meta.avatarFingerprint,
   ];
   return progress.sessions.length + progress.attempts.length + progress.stressSummaries.length +
-    progress.breakEvents.length + changes.filter(Boolean).length;
+    progress.breakEvents.length + changes.filter(Boolean).length + pendingCompletions(completed, meta).length;
 }

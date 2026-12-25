@@ -172,6 +172,36 @@ test('a late successful reset does not open the portal or bring back the passwor
   expect(find('pin-key-1')).toBeTruthy();
 });
 
+test('saving settings and pausing a screening return to the portal and lock with it', async () => {
+  await unlock();
+  for (const [route, action] of [['nav-goals', 'save-goals'], ['nav-avatar', 'save-avatar'], ['nav-baseline', 'save-later']]) {
+    await press(route);
+    await press(action);
+    expect(find('parent-edit-success')).toBeTruthy();
+    expect(find('nav-account')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(6000); });
+    absent('parent-edit-success');
+  }
+  await change('background', 'active');
+  absent('nav-account');
+  expect(find('pin-key-1')).toBeTruthy();
+});
+
+test('a completed baseline stays readable from the portal and dashboard, then locks in the background', async () => {
+  await unlock();
+  await press('nav-baseline');
+  for (let i = 0; i < 10; i++) await press(i < 7 ? 'said' : 'skip');
+  expect(find('baseline-score').props.children).toBe('100%');
+  await press('close-baseline-results');
+  await press('nav-dashboard');
+  await press('open-baseline-results');
+  expect(find('baseline-score').props.children).toBe('100%');
+  absent('start-baseline');
+  await change('background', 'active');
+  absent('baseline-score');
+  expect(find('pin-key-1')).toBeTruthy();
+});
+
 test('report requests completed after lock cannot open a share sheet or PDF viewer', async () => {
   let resolveSummary;
   let resolvePdf;
