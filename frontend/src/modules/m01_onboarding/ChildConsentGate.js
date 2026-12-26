@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ActionButton from '../../components/ActionButton';
+import StoryPicture from '../../components/StoryPicture';
+import ParentIcon from '../../components/ParentIcon';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { subscribeConsent } from './consentStore';
@@ -46,16 +48,18 @@ function AccessCheck({ child, navigation, children }) {
   return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.content}>
       <View style={styles.card} testID="child-permission-notice">
-        {checking ? <ActivityIndicator color={colors.primary} /> :
+        <View style={styles.picture}><StoryPicture name="microphone" size={112} /></View>
+        {checking ? <ActivityIndicator color={colors.brand} /> :
           <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.title]}>{t.permissionNeeded}</Text>}
         <Text accessibilityLiveRegion="polite" style={[textStyle('body', lang), styles.message]}>{message}</Text>
         {!checking && <>
-          <ActionButton testID="child-permission-portal" title={t.portal} language={lang}
+          <ActionButton testID="child-permission-portal" title={t.portal} language={lang} variant="brand"
+            leading={<ParentIcon name="lock" color={colors.card} />}
             onPress={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] })} />
-          <ActionButton testID="child-permission-retry" title={t.retry} language={lang} variant="secondary"
+          <ActionButton testID="child-permission-retry" title={t.retry} language={lang} variant="soft" leading={<ParentIcon name="retry" />}
             onPress={() => { setStatus('checking'); setRetry((n) => n + 1); }} />
         </>}
-        <ActionButton testID="child-permission-home" title={t.backHome} language={lang} variant="tertiary"
+        <ActionButton testID="child-permission-home" title={t.backHome} language={lang} variant="quiet"
           onPress={() => navigation.popTo('Home')} />
       </View>
     </ScrollView>
@@ -63,9 +67,10 @@ function AccessCheck({ child, navigation, children }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
+  screen: { flex: 1, backgroundColor: colors.playCalm },
   content: { flexGrow: 1, justifyContent: 'center', padding: spacing.screen },
-  card: { backgroundColor: colors.card, padding: spacing.lg, borderRadius: radius.card, gap: spacing.md },
-  title: { color: colors.text, textAlign: 'center' },
+  picture: { alignSelf: 'center' },
+  card: { width: '100%', maxWidth: 480, alignSelf: 'center', borderWidth: 1, borderColor: colors.playLine, backgroundColor: colors.card, padding: spacing.lg, borderRadius: radius.card, gap: spacing.md },
+  title: { color: colors.childText, textAlign: 'center' },
   message: { color: colors.textMuted, textAlign: 'center' },
 });

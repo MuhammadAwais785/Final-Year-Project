@@ -1,20 +1,24 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-import { colors, radius, spacing } from '../../theme';
+import { StyleSheet, Text, View } from 'react-native';
+import { colors, radius, spacing, textStyle } from '../../theme';
 
-/** One dot per word; filled up to and including the current one. */
 export default function RoundProgress({ total, done, language = 'en' }) {
-  return <View
-    accessible
-    accessibilityLabel={language === 'ur' ? `${done} / ${total}` : `${done} of ${total}`}
-    style={[styles.row, language === 'ur' && styles.rtl]}>
-    {Array.from({ length: total }, (_, i) => <View key={i} style={[styles.dot, i < done && styles.dotDone]} />)}
+  const rtl = language === 'ur';
+  return <View accessible accessibilityRole="progressbar"
+    accessibilityLabel={rtl ? `${done} / ${total}` : `${done} of ${total}`}
+    style={[styles.group, rtl && styles.reverse]}>
+    <Text style={[textStyle('label'), styles.count]}>{done} / {total}</Text>
+    <View style={[styles.track, rtl && styles.reverse]}>
+      {Array.from({ length: total }, (_, i) => <View key={i} style={[styles.step, i < done && styles.complete]} />)}
+    </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.pill, backgroundColor: colors.card },
-  rtl: { flexDirection: 'row-reverse' },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.sky },
-  dotDone: { backgroundColor: colors.primary },
+  group: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, maxWidth: 270 },
+  track: { flex: 1, flexDirection: 'row', gap: spacing.xs },
+  reverse: { flexDirection: 'row-reverse' },
+  count: { color: colors.brandInk, fontVariant: ['tabular-nums'] },
+  step: { height: 9, flex: 1, borderRadius: radius.pill, backgroundColor: colors.welcomeDot },
+  complete: { backgroundColor: colors.chartTeal },
 });

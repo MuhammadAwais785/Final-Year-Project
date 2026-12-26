@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
 import OptionPicker from '../../components/OptionPicker';
-import ScreenHeader from '../../components/ScreenHeader';
+import ParentPage, { ParentCard, ParentLoading } from '../../components/ParentPage';
+import ParentIcon from '../../components/ParentIcon';
 import TextField from '../../components/TextField';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
@@ -24,7 +24,15 @@ export default function AvatarSettingsScreen({ language: languageProp, onSaved, 
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile() || {};
   const childId = child?._id;
+  return <ParentPage title={AVATAR_TEXT[language].title} language={language} onBack={onBack}>
+    <AvatarEditor key={childId} childId={childId} store={store} language={language} onSaved={onSaved} />
+  </ParentPage>;
+}
+
+function AvatarEditor({ childId, language, store, onSaved }) {
   const t = AVATAR_TEXT[language];
+  const [phase, setPhase] = useState('loading');
+  const [reload, setReload] = useState(0);
   const [name, setName] = useState('');
   const [background, setBackground] = useState(AVATAR.BACKGROUNDS[0]);
   const [errors, setErrors] = useState({});
@@ -32,21 +40,21 @@ export default function AvatarSettingsScreen({ language: languageProp, onSaved, 
   const [saveError, setSaveError] = useState(false);
   const busy = useRef(false);
   const mounted = useRef(true);
-  const touched = useRef(false); // do not overwrite what the parent already typed with a late load
-
-  useEffect(() => () => { mounted.current = false; }, []);
-
   useEffect(() => {
     let active = true;
-    Promise.resolve(store.getAvatar(childId)).then((saved) => {
-      if (!active || touched.current || !saved) return;
-      setName(saved.name || '');
-      setBackground(saved.background);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [childId, store]);
+    mounted.current = true;
+    setPhase('loading');
+    const read = store.loadSavedAvatar || store.getAvatar;
+    read(childId).then((saved) => {
+      if (!active) return;
+      setName(saved?.name || '');
+      setBackground(saved?.background || AVATAR.BACKGROUNDS[0]);
+      setPhase('ready');
+    }).catch(() => { if (active) setPhase('error'); });
+    return () => { active = false; mounted.current = false; };
+  }, [childId, store, reload]);
 
-  const edit = (setter) => (value) => { touched.current = true; setter(value); setErrors({}); setSaveError(false); };
+  const edit = (setter) => (value) => { setter(value); setErrors({}); setSaveError(false); };
 
   const save = async () => {
     if (busy.current) return; // a second tap before React re-renders
@@ -54,6 +62,7 @@ export default function AvatarSettingsScreen({ language: languageProp, onSaved, 
     if (!result.ok) { setErrors(result.errors); return; }
     busy.current = true;
     setSaving(true);
+    setSaveError(false);
     try {
       const saved = await store.saveAvatar(childId, result.value);
       if (mounted.current) onSaved?.(saved);
@@ -65,29 +74,33 @@ export default function AvatarSettingsScreen({ language: languageProp, onSaved, 
     }
   };
 
-  const options = AVATAR.BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value] }));
-  const previewName = doctorName({ name: name.trim() }, language);
+  if (phase !== 'ready') return <ParentLoading language={language} error={phase === 'error' && t.loadFailed}
+    onRetry={() => setReload((n) => n + 1)} />;
 
-  return <SafeAreaView style={styles.screen}>
-    <ScreenHeader title={t.title} onBack={onBack} language={language} />
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={[textStyle('body', language), styles.muted]}>{t.intro}</Text>
-      <View testID="avatar-preview" style={styles.preview}>
-        <DoctorAvatar size={160} language={language} name={previewName} background={background} />
+  const options = AVATAR.BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value], swatch: colors[value] }));
+  const previewName = doctorName({ name: name.trim() }, language);
+  return <>
+    <ParentCard style={styles.preview}>
+      <View testID="avatar-preview" style={styles.stage}>
+        <DoctorAvatar size={140} language={language} name={previewName} background={background} />
       </View>
-      <TextField testID="avatar-name-input" label={t.name} language={language} value={name} onChangeText={edit(setName)}
-        placeholder={t.namePlaceholder} maxLength={AVATAR.NAME_MAX + 10} autoCorrect={false} error={errors.name} />
-      <OptionPicker label={t.background} language={language} options={options} value={background}
+      <Text style={[textStyle('label', language), styles.muted]}>{t.intro}</Text>
+    </ParentCard>
+    <ParentCard>
+      <TextField outlined editable={!saving} leading={<ParentIcon name="doctor" />} testID="avatar-name-input"
+        label={t.name} language={language} value={name} onChangeText={edit(setName)} placeholder={t.namePlaceholder}
+        maxLength={AVATAR.NAME_MAX + 10} autoCorrect={false} error={errors.name} />
+      <OptionPicker label={t.background} language={language} options={options} value={background} disabled={saving}
         onChange={edit(setBackground)} error={errors.background} wrap />
       <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
-      <ActionButton testID="save-avatar" language={language} title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
-    </ScrollView>
-  </SafeAreaView>;
+      <ActionButton testID="save-avatar" language={language} variant="brand"
+        title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
+    </ParentCard>
+  </>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.md },
-  muted: { color: colors.textMuted },
-  preview: { alignItems: 'center', paddingVertical: spacing.sm },
+  preview: { backgroundColor: colors.portalSky, gap: spacing.sm },
+  stage: { alignItems: 'center' },
+  muted: { color: colors.welcomeBody, textAlign: 'center' },
 });

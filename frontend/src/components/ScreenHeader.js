@@ -1,21 +1,19 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { colors, spacing, textStyle, touch } from '../theme';
+import BackButton from './BackButton';
 
 /** Top bar for Parent Portal screens: back button, title and an optional right-side slot. */
-export default function ScreenHeader({ title, onBack, right, language = 'en' }) {
+export default function ScreenHeader({ title, onBack, right, language = 'en', portal = false }) {
   const rtl = language === 'ur';
-  return <View style={[styles.bar, rtl && styles.barRtl]}>
-    {onBack && <Pressable
-      onPress={onBack}
-      accessibilityRole="button"
-      accessibilityLabel={rtl ? 'واپس' : 'Back'}
-      hitSlop={spacing.sm}
-      style={styles.back}>
-      <Text style={styles.arrow}>{rtl ? '→' : '←'}</Text>
-    </Pressable>}
-    <Text accessibilityRole="header" numberOfLines={1} style={[textStyle('headlineSm', language), styles.title]}>{title}</Text>
-    {right}
+  const { width, fontScale } = useWindowDimensions();
+  const tight = portal && Boolean(right) && width / fontScale < 340;
+  return <View style={[styles.bar, portal && styles.portal, rtl && styles.barRtl, tight && styles.wrap]}>
+    {onBack && <BackButton onPress={onBack} language={language} />}
+    {tight && right}
+    <Text accessibilityRole="header" numberOfLines={portal ? undefined : 1}
+      style={[textStyle('headlineSm', language), styles.title, portal && styles.portalTitle, tight && styles.fullTitle]}>{title}</Text>
+    {!tight && right}
   </View>;
 }
 
@@ -29,7 +27,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.parentBackground,
   },
   barRtl: { flexDirection: 'row-reverse' },
-  back: { width: touch.parent, height: touch.parent, alignItems: 'center', justifyContent: 'center' },
-  arrow: { fontSize: 24, color: colors.text },
+  portal: { backgroundColor: 'transparent', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  portalTitle: { color: colors.brandInk },
+  wrap: { flexWrap: 'wrap', justifyContent: 'space-between' },
+  fullTitle: { flexBasis: '100%', flexGrow: 0 },
   title: { flex: 1, color: colors.text },
 });

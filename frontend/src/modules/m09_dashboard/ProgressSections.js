@@ -1,0 +1,78 @@
+import React from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import ActionButton from '../../components/ActionButton';
+import { ParentCard } from '../../components/ParentPage';
+import { colors, radius, spacing, textStyle } from '../../theme';
+import { GOAL_TYPES } from '../m01_onboarding/goals';
+import { DASHBOARD_TEXT } from './dashboardText';
+
+export function Detail({ label, value, language }) {
+  return (
+    <View style={[styles.pair, language === 'ur' && styles.reverse]}>
+      <Text style={[textStyle('label', language), styles.label]}>{label}</Text>
+      <Text style={[textStyle('label', language), styles.body]}>{value}</Text>
+    </View>
+  );
+}
+
+function Goal({ item, language }) {
+  const t = DASHBOARD_TEXT[language];
+  const { goal, target, current, percent } = item;
+  if (goal.type === GOAL_TYPES.SKILL) {
+    return <Detail label={t.skillFocus} value={t.skills[goal.skill] || goal.skill} language={language} />;
+  }
+  const minutes = goal.type === GOAL_TYPES.DAILY_MINUTES;
+  const label = minutes ? t.dailyMinutes : t.weeklyWords;
+  const value = `${current} / ${target}${minutes ? ' ' + t.minuteUnit : ''}`;
+  return (
+    <View style={styles.goal} accessible accessibilityRole="progressbar"
+      accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: percent, text: value }}>
+      <Detail label={label} value={value} language={language} />
+      <View style={[styles.track, language === 'ur' && styles.reverse]}>
+        <View style={[styles.fill, minutes && styles.minutes, { width: `${percent}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+export function CurrentGoals({ items, title, language }) {
+  const t = DASHBOARD_TEXT[language];
+  return <ParentCard icon="target" title={title || t.goalsHeading} language={language}>
+    {items.length === 0 && <Text style={[textStyle('body', language), styles.body]}>{t.noGoals}</Text>}
+    {items.map((item) => <Goal key={item.goal.id} item={item} language={language} />)}
+  </ParentCard>;
+}
+
+export function ProgressStatus({ phase, language, retry }) {
+  const t = DASHBOARD_TEXT[language];
+  const busy = phase === 'loading' || phase === 'refreshing';
+  if (phase === 'ready') return null;
+  return (
+    <View style={styles.status}>
+      <View style={[styles.heading, language === 'ur' && styles.reverse]}>
+        {busy && <ActivityIndicator color={colors.brand} />}
+        <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.body, styles.message]}>
+          {t[phase]}
+        </Text>
+      </View>
+      {(phase === 'local' || phase === 'error') && (
+        <ActionButton testID="retry-dashboard" variant="brand" title={t.retry} language={language} onPress={retry} />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  status: { backgroundColor: colors.welcomeSky, padding: spacing.md, gap: spacing.sm, borderRadius: radius.input },
+  message: { flex: 1 },
+  heading: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
+    rowGap: spacing.xs, columnGap: spacing.sm },
+  label: { color: colors.brandInk },
+  body: { color: colors.welcomeBody },
+  goal: { gap: spacing.sm },
+  track: { flexDirection: 'row', height: 9, borderRadius: radius.pill, backgroundColor: colors.authSurface },
+  reverse: { flexDirection: 'row-reverse' },
+  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.brand },
+  minutes: { backgroundColor: colors.portalViolet },
+});

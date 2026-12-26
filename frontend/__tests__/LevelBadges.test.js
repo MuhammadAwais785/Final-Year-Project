@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
+import ParentIcon from '../src/components/ParentIcon';
+import StoryPicture from '../src/components/StoryPicture';
 import GameTile, { TONES } from '../src/components/GameTile';
 import { colors } from '../src/theme';
 import LevelBadges from '../src/modules/m03_games/LevelBadges';
@@ -28,7 +30,8 @@ describe('LevelBadges (FR-9)', () => {
     expect(flat(pill(root, 2)).backgroundColor).toBe(colors.onSky);
     expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
     expect(flat(pill(root, 3)).backgroundColor).toBe(colors.exitBackground);
-    expect(textsOf(pill(root, 3))).toEqual([3, '\u{1F512}']);
+    expect(textsOf(pill(root, 3))).toEqual([3]);
+    expect(pill(root, 3).findByType(ParentIcon).props.name).toBe('lock');
     expect(textsOf(pill(root, 1))).toEqual([1]);
     expect(textsOf(pill(root, 2))).toEqual([2]);
   });
@@ -60,7 +63,8 @@ describe('LevelBadges (FR-9)', () => {
     const root = await render(<LevelBadges level={3} unlocked={[1]} language="en" />);
     expect(flat(pill(root, 3)).backgroundColor).toBe(colors.onSky);
     expect(textsOf(pill(root, 3))).toEqual([3]);
-    expect(textsOf(pill(root, 2))).toEqual([2, '\u{1F512}']);
+    expect(textsOf(pill(root, 2))).toEqual([2]);
+    expect(pill(root, 2).findByType(ParentIcon).props.name).toBe('lock');
     expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
   });
 
@@ -80,7 +84,8 @@ describe('LevelBadges (FR-9)', () => {
     expect(root.findAll((n) => n.props.testID?.startsWith('level-') && typeof n.type === 'string')).toHaveLength(3);
     ReactTestRenderer.act(() => tree.unmount());
     root = await render(<LevelBadges level={1} unlocked="oops" />);
-    expect(textsOf(pill(root, 2))).toEqual([2, '\u{1F512}']);
+    expect(textsOf(pill(root, 2))).toEqual([2]);
+    expect(pill(root, 2).findByType(ParentIcon).props.name).toBe('lock');
   });
 });
 
@@ -97,23 +102,25 @@ describe('levelSummary', () => {
 
 describe('GameTile badge', () => {
   test('shows the badge under the title and keeps the title as its label', async () => {
-    const root = await render(<GameTile title="Colours" icon="x" testID="t" badge={<Text>BADGE</Text>} />);
+    const root = await render(<GameTile title="Colours" icon="palette" testID="t" badge={<Text>BADGE</Text>} />);
     expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('Colours');
     expect(textsOf(root)).toContain('BADGE');
   });
 
   test('adds the level to the tile label in English', async () => {
-    const root = await render(<GameTile title="Colours" icon="x" testID="t" badgeLabel="Level 2" badge={<Text>BADGE</Text>} />);
+    const root = await render(<GameTile title="Colours" icon="palette" testID="t" badgeLabel="Level 2" badge={<Text>BADGE</Text>} />);
     expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('Colours, Level 2');
   });
 
   test('adds the level to the tile label in Urdu', async () => {
-    const root = await render(<GameTile title="رنگ" icon="x" testID="t" language="ur" badgeLabel="لیول 2" />);
+    const root = await render(<GameTile title="رنگ" icon="palette" testID="t" language="ur" badgeLabel="لیول 2" />);
     expect(root.findAll((n) => n.props.testID === 't' && n.props.accessibilityLabel)[0].props.accessibilityLabel).toBe('رنگ، لیول 2');
   });
 
-  test('looks the same without a badge', async () => {
-    const root = await render(<GameTile title="Colours" icon="x" />);
-    expect(textsOf(root)).toEqual(['x', 'Colours', '→']);
+  test('shows artwork and a chevron with the title when there is no badge', async () => {
+    const root = await render(<GameTile title="Colours" icon="palette" />);
+    expect(textsOf(root)).toEqual(['Colours']);
+    expect(root.findByType(StoryPicture).props.name).toBe('palette');
+    expect(root.findByType(ParentIcon).props.name).toBe('chevron');
   });
 });

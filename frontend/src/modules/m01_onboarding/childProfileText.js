@@ -5,9 +5,10 @@ export const CHILD_PROFILE_TEXT = {
   en: {
     title: 'Add a child',
     intro: 'New Profile Setup',
+    hint: 'Choose the language your child will use in games.',
     name: "Child's name",
     namePlaceholder: 'e.g. Ali',
-    age: 'Age',
+    age: 'Age in years',
     language: 'Language',
     save: 'Save profile',
     saving: 'Saving…',
@@ -23,6 +24,7 @@ export const CHILD_PROFILE_TEXT = {
   ur: {
     title: 'بچہ شامل کریں',
     intro: 'پروفائل کا نیا اندراج',
+    hint: 'وہ زبان منتخب کریں جس میں بچہ کھیل کھیلے گا۔',
     name: 'بچے کا نام',
     namePlaceholder: 'مثلاً علی',
     age: 'عمر (سال)',

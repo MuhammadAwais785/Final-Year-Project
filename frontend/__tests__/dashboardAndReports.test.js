@@ -97,6 +97,14 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
     });
   });
 
+  test.each([14, 30])('a %i-day summary retains the actual daily and weekly goal windows', (periodDays) => {
+    const report = buildWeeklyReport({ child: { name: 'Ali' }, sessions, goals, periodDays, now });
+    expect(report.correct).toBe(7);
+    expect(report.goalProgress.map(({ current }) => current)).toEqual([5, 5]);
+    expect(formatWeeklyReportText(report, 'en')).toContain(`${periodDays}-Day Progress Report`);
+    expect(formatWeeklyReportText(report, 'ur')).toContain(`پچھلے ${periodDays} دنوں`);
+  });
+
   test('builds and formats weekly report in English and Urdu', () => {
     const report = buildWeeklyReport({
       child: { name: 'Ali' },

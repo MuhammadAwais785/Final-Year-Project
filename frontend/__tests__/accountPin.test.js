@@ -200,6 +200,78 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     expect(onResetSuccess).toHaveBeenCalledTimes(1);
   });
 
+  test('Urdu reset keeps both PINs hidden and clears a mismatch when the new PIN changes', async () => {
+    const resetWithPassword = jest.fn();
+    let tree;
+    await act(async () => {
+      tree = ReactTestRenderer.create(<ResetPinScreen language="ur" store={{ resetWithPassword }} />);
+    });
+    const props = (testID) => tree.root.findByProps({ testID }).props;
+    const toggle = () => props('reset-toggle-password');
+    try {
+      expect(toggle().accessibilityLabel).toBe('پاس ورڈ دکھائیں');
+      await act(async () => { toggle().onPress(); });
+      expect(toggle().accessibilityLabel).toBe('پاس ورڈ چھپائیں');
+      expect(props('reset-password').secureTextEntry).toBe(false);
+      for (const field of ['reset-new-pin', 'reset-confirm-pin']) {
+        expect(props(field)).toMatchObject({ secureTextEntry: true, keyboardType: 'number-pad', maxLength: 4 });
+      }
+      await act(async () => {
+        props('reset-password').onChangeText('sample');
+        props('reset-new-pin').onChangeText('1x2345');
+        props('reset-confirm-pin').onChangeText('5678');
+      });
+      expect(props('reset-new-pin').value).toBe('1234');
+      await act(async () => props('reset-pin-submit').onPress());
+      expect(props('reset-password').secureTextEntry).toBe(true);
+      expect(props('reset-confirm-pin').error).toBe('دونوں پن ایک جیسے نہیں ہیں۔');
+      await act(async () => { props('reset-new-pin').onChangeText('5678'); });
+      expect(props('reset-confirm-pin').error).toBeUndefined();
+      expect(resetWithPassword).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => tree.unmount());
+    }
+  });
+
+  test('the keyboard and Update PIN button share one pending request and show the rate limit', async () => {
+    let rejectRequest;
+    const resetWithPassword = jest.fn(() => new Promise((resolve, reject) => { rejectRequest = reject; }));
+    const onResetSuccess = jest.fn();
+    let tree;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <ResetPinScreen store={{ resetWithPassword }} onResetSuccess={onResetSuccess} />,
+      );
+    });
+    const props = (testID) => tree.root.findByProps({ testID }).props;
+    try {
+      await act(async () => {
+        props('reset-password').onChangeText('sample');
+        props('reset-new-pin').onChangeText('5678');
+        props('reset-confirm-pin').onChangeText('5678');
+      });
+      let request;
+      await act(async () => {
+        request = props('reset-confirm-pin').onSubmitEditing();
+        props('reset-pin-submit').onPress();
+      });
+      expect(resetWithPassword).toHaveBeenCalledTimes(1);
+      expect(props('reset-password').editable).toBe(false);
+      expect(props('reset-toggle-password').disabled).toBe(true);
+      expect(props('reset-pin-submit')).toMatchObject({ disabled: true, title: 'Updating…' });
+      await act(async () => {
+        rejectRequest({ response: { status: 429 } });
+        await request;
+      });
+      expect(tree.root.findAllByType(Text).map((node) => node.props.children))
+        .toContain('Too many attempts. Please wait a few minutes and try again.');
+      expect(props('reset-pin-submit').disabled).toBe(false);
+      expect(onResetSuccess).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => tree.unmount());
+    }
+  });
+
   test('a server 429 saves the lock locally and the check fails (audit F50)', async () => {
     const until = new Date(Date.now() + 600000).toISOString();
     const verifyRemotePin = jest.fn().mockRejectedValue({ response: { status: 429, data: { lockedUntil: until } } });

@@ -1,6 +1,5 @@
-import { computeDashboardStats, evaluateGoalsProgress, summarizeHintHotspots } from '../m09_dashboard/dashboardStats';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { computeDashboardStats } from '../m09_dashboard/dashboardStats';
+import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
 
 /**
  * Builds a single-child period report (M-10, BR-19).
@@ -15,51 +14,23 @@ export function buildWeeklyReport({
   periodDays = 7,
   now = Date.now(),
 }) {
-  if (periodDays === 7) {
-    const stats = computeDashboardStats({ sessions, attempts, goals, rewards, now });
-    const accuracyPercent = stats.weeklyPracticed > 0
-      ? Math.round((stats.weeklyCorrect / stats.weeklyPracticed) * 100)
-      : 0;
-
-    return {
-      childName: child?.name || '',
-      generatedAt: now,
-      periodDays: 7,
-      sessionsCount: stats.weeklySessionsCount,
-      minutes: stats.weeklyMinutes,
-      practiced: stats.weeklyPracticed,
-      correct: stats.weeklyCorrect,
-      accuracyPercent,
-      starsEarned: stats.weeklyStars,
-      totalStars: stats.totalStars,
-      goalProgress: stats.goalProgress,
-      topHintedPrompts: stats.topHintedPrompts,
-    };
-  }
-
-  const cutoff = now - periodDays * DAY_MS;
-  const inRange = sessions.filter((s) => (s.endedAt || s.startedAt || 0) >= cutoff);
-  const practiced = inRange.reduce((sum, s) => sum + (s.practiced || 0), 0);
-  const correct = inRange.reduce((sum, s) => sum + (s.correct || 0), 0);
-  const minutes = Math.round(
-    inRange.reduce((sum, s) => sum + Math.max(0, (s.endedAt || 0) - (s.startedAt || 0)), 0) / 60000,
-  );
-  const starsEarned = inRange.reduce((sum, s) => sum + (s.stars || 0), 0);
-  const accuracyPercent = practiced > 0 ? Math.round((correct / practiced) * 100) : 0;
-
+  // Daily and weekly targets keep their own windows when the summary period changes.
+  const stats = computeDashboardStats({ sessions, attempts, goals, rewards, now });
+  const practice = periodDays === 7 ? stats.practice : practicePeriod(sessions, periodDays, now).practice;
   return {
     childName: child?.name || '',
     generatedAt: now,
     periodDays,
-    sessionsCount: inRange.length,
-    minutes,
-    practiced,
-    correct,
-    accuracyPercent,
-    starsEarned,
-    totalStars: rewards?.totalStars ?? 0,
-    goalProgress: evaluateGoalsProgress({ goals, weeklySessions: inRange, todayMinutes: 0 }),
-    topHintedPrompts: summarizeHintHotspots(attempts),
+    practice,
+    sessionsCount: practice.sessions,
+    minutes: practice.minutes,
+    practiced: practice.practiced,
+    correct: practice.correct,
+    accuracyPercent: accuracy(practice) ?? 0,
+    starsEarned: practice.stars,
+    totalStars: stats.totalStars,
+    goalProgress: stats.goalProgress,
+    topHintedPrompts: stats.topHintedPrompts,
   };
 }
 
@@ -67,24 +38,25 @@ export function buildWeeklyReport({
  * Formats a report as a plain-text summary for Share.share() (CON-6 non-diagnostic note included).
  */
 export function formatWeeklyReportText(report, language = 'en') {
+  const days = report.periodDays || 7;
   if (language === 'ur') {
     return [
-      `ہفتہ وار رپورٹ — ${report.childName}`,
+      days === 7 ? `ہفتہ وار رپورٹ — ${report.childName}` : `پچھلے ${days} دنوں کی رپورٹ — ${report.childName}`,
       `سیشن: ${report.sessionsCount}`,
       `کل وقت: ${report.minutes} منٹ`,
       `درست الفاظ: ${report.correct}/${report.practiced} (${report.accuracyPercent}%)`,
-      `ہفتہ وار ستارے: ${report.starsEarned} (کل: ${report.totalStars})`,
+      `حاصل کردہ ستارے: ${report.starsEarned} (کل: ${report.totalStars})`,
       '',
       'یہ خلاصہ صرف مشق کی پیش رفت دکھاتا ہے — یہ طبی تشخیص نہیں ہے۔',
     ].join('\n');
   }
 
   return [
-    `Weekly Progress Report — ${report.childName}`,
+    days === 7 ? `Weekly Progress Report — ${report.childName}` : `${days}-Day Progress Report — ${report.childName}`,
     `Sessions: ${report.sessionsCount}`,
     `Practice time: ${report.minutes} min`,
     `Correct words: ${report.correct}/${report.practiced} (${report.accuracyPercent}%)`,
-    `Stars earned this week: ${report.starsEarned} (Total: ${report.totalStars})`,
+    `Stars earned: ${report.starsEarned} (Total: ${report.totalStars})`,
     '',
     'This report shows practice progress only — it is not a medical diagnosis.',
   ].join('\n');

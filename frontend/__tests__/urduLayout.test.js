@@ -66,16 +66,19 @@ describe('OptionPicker wrap mode', () => {
   });
 });
 
-describe('Home card title can shrink beside its icon', () => {
-  test('Urdu title wrapper shrinks inside the right-to-left card row, so the last word is not pushed off the card', () => {
+describe('Home cards in Urdu', () => {
+  test('both titles can wrap on the right beside the mirrored illustration', () => {
     const root = render(<HomeScreen language="ur" />);
-    const title = root.findAllByType(Text).find((t) => t.props.children === 'بچوں کا موڈ');
-    const up = (node, test) => (test(node) ? node : up(node.parent, test));
-    const wrapper = up(title.parent, (n) => n.props.style && flat(n).flexShrink !== undefined);
-    const row = up(wrapper.parent, (n) => n.props.style && flat(n).flexDirection !== undefined);
-    expect(flat(wrapper).flexShrink).toBe(1);
-    expect(flat(row).flexDirection).toBe('row-reverse');
-    expect(flat(title).paddingHorizontal).toBe(URDU_GLYPH_PAD);
+    for (const id of ['child-mode', 'parent-portal']) {
+      const card = root.findByProps({ testID: id });
+      const title = card.findAllByType(Text)[0];
+      expect(flat(title.parent).alignSelf).toBe('flex-end');
+      expect(flat(title).flexShrink).toBe(1);
+      expect(flat(title).writingDirection).toBe('rtl');
+      expect(flat(title).paddingHorizontal).toBe(URDU_GLYPH_PAD);
+      expect(title.props.numberOfLines).toBeUndefined();
+      expect(flat(card.findByProps({ testID: `${id}-art` })).transform).toContainEqual({ scaleX: -1 });
+    }
   });
 });
 

@@ -1,4 +1,10 @@
 /* eslint-env jest */
+jest.mock('@react-native-community/netinfo', () => ({
+  configure: jest.fn(),
+  addEventListener: jest.fn(() => jest.fn()),
+  refresh: jest.fn(async () => ({ isConnected: true, isInternetReachable: true })),
+}));
+
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
   setItem: jest.fn(async () => {}),

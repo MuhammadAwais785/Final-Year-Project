@@ -1,18 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GOAL_TYPES, validateGoals } from './goals';
 
-/** Goals on the phone, per child (FR-3). Sync comes with M-08. */
+/** Goals on the phone, per child (FR-3). */
 const key = (childId) => `@silent_screen/goals/${childId}`;
 
 /** Saved goals, or null when none are saved or the record is unreadable. */
-export async function getGoals(childId) {
+export async function getGoals(childId, { strict = false } = {}) {
   if (!childId) return null;
   const raw = await AsyncStorage.getItem(key(childId));
   if (!raw) return null;
   try {
     const goals = JSON.parse(raw);
-    return Array.isArray(goals) ? goals.filter((g) => g && typeof g === 'object' && g.id && Object.values(GOAL_TYPES).includes(g.type)) : null;
-  } catch {
+    const valid = Array.isArray(goals)
+      ? goals.filter((g) => g?.id && Object.values(GOAL_TYPES).includes(g.type))
+      : null;
+    // A damaged list must never look like an intentional deletion to the uploader.
+    if (strict && (!valid || valid.length !== goals.length || !validateGoals(valid).valid)) {
+      throw new Error('Invalid saved goals');
+    }
+    return valid;
+  } catch (error) {
+    if (strict) throw error;
     return null;
   }
 }

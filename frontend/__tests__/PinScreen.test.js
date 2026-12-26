@@ -177,6 +177,19 @@ describe('PinScreen verify (UC-23, BR-34)', () => {
     expect(store.checkPin).not.toHaveBeenCalled();
   });
 
+  test('a retry clears the warning and announces only the entered digit count', async () => {
+    const { root, type, texts } = await render(fakeStore({ pin: '2468' }));
+    await type('1111');
+    expect(root.findByProps({ testID: 'pin-message' }).props.accessibilityLiveRegion).toBe('polite');
+    await type('24');
+    expect(root.findAllByProps({ testID: 'pin-message' })).toHaveLength(0);
+    expect(root.findByProps({ testID: 'pin-instructions' }).props.children).toBe(PIN_TEXT.en.subtitle);
+    expect(root.findByProps({ testID: 'pin-progress' }).props.accessibilityLabel).toBe('2 of 4 digits entered');
+    expect(texts()).not.toContain('24');
+    const dots = root.findAll((node) => typeof node.type === 'string' && node.props.testID === 'pin-dot');
+    expect(dots).toHaveLength(PIN.LENGTH);
+  });
+
   test('Forgot PIN and Back call their handlers', async () => {
     const onForgotPin = jest.fn();
     const onBack = jest.fn();

@@ -1,19 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
-import ScreenHeader from '../../components/ScreenHeader';
+import { FieldError } from '../../components/FieldText';
+import ParentIcon from '../../components/ParentIcon';
+import ParentPage, { ParentCard, ParentLoading } from '../../components/ParentPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import { colors, radius, spacing, textStyle } from '../../theme';
 import {
   canStartNewBaseline, createBaseline, currentTaskId, MAX_ATTEMPTS, progressPercent, recordSaid, recordSkip, recordTryAgain,
 } from './baseline';
+import BaselinePicture from './BaselinePicture';
 import { BASELINE_CHECKLIST } from './baselineChecklist';
-import { BASELINE_TEXT, formatDate } from './baselineText';
-import { loadInProgress, loadLastCompleted, saveBaseline } from './baselineStore';
-
-const nextAllowedDate = (last, language) => formatDate(new Date(Date.parse(last.completedAt) + 30 * 24 * 60 * 60 * 1000), language);
+import { BASELINE_TEXT } from './baselineText';
+import { loadInProgress, saveBaseline } from './baselineStore';
+import { RESULT_TEXT } from './baselineResultText';
+import BaselineResults from './BaselineResultView';
+import useBaselineHistory from './useBaselineHistory';
 
 /**
  * Baseline check (UI-04, FR-2, BR-5, BR-6; design: baseline_screening).
@@ -24,102 +27,147 @@ export default function BaselineScreen({ childId, checklist = BASELINE_CHECKLIST
   const ui = useScreenLanguage(uiLanguage); // the parent's screen language
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
+  const profile = child?._id === id ? child : null;
+  return <Screening key={id} id={id} name={profile?.name} checklist={checklist} now={now} ui={ui}
+    language={profile?.language === 'ur' ? 'ur' : 'en'} onBack={onBack} onComplete={onComplete} onExit={onExit} />;
+}
+
+function Screening({ id, name, checklist, now, language, ui, onComplete, onExit, onBack }) {
   const t = BASELINE_TEXT[ui];
-  const urdu = ui === 'ur';
-  const flip = urdu && styles.flip;
-  const language = child?.language === 'ur' ? 'ur' : 'en'; // the child's language, for the answer words
+  const flip = ui === 'ur' && styles.flip;
+  const { history, error, retry } = useBaselineHistory(id);
   const [baseline, setBaseline] = useState(null);
-  const [blockedBy, setBlockedBy] = useState(null); // last completed baseline, when within 30 days
+  const [open, setOpen] = useState(undefined);
+  const [reload, setReload] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(false);
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadInProgress(id), loadLastCompleted(id)]).then(([open, last]) => {
-      if (!active) return;
-      if (open && open.checklistVersion === checklist.version) setBaseline(open);
-      else if (!canStartNewBaseline(last, now())) setBlockedBy(last);
-      else setBaseline(createBaseline(id, checklist, now()));
-    });
-    return () => { active = false; };
-  }, [id, checklist, now]);
+    mounted.current = true;
+    setLoadError(false);
+    loadInProgress(id).then((record) => {
+      if (active) setOpen(record?.checklistVersion === checklist.version ? record : null);
+    }).catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; mounted.current = false; };
+  }, [id, checklist.version, reload]);
+
+  const latest = history?.[0];
+  const eligible = canStartNewBaseline(latest, now());
+  const draft = open && eligible && !history?.some((item) => item.baselineId === open.baselineId) &&
+    (!latest || Date.parse(open.startedAt) > Date.parse(latest.completedAt)) ? open : null;
+
+  // The first visit opens the activity immediately. Later visits keep results available
+  // even when the next screening is due or the parent has a saved draft.
+  useEffect(() => {
+    if (id && history?.length === 0 && open !== undefined && !baseline) {
+      setBaseline(draft || createBaseline(id, checklist, now()));
+    }
+  }, [id, history, open, draft, baseline, checklist, now]);
 
   const apply = async (step) => {
-    const next = step(baseline, now());
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setSaveFailed(false);
+    const next = step ? step(baseline, now()) : baseline;
+    try {
+      await saveBaseline(next);
+    } catch {
+      if (mounted.current) setSaveFailed(true);
+      return;
+    } finally {
+      busy.current = false;
+      if (mounted.current) setSaving(false);
+    }
+    if (!mounted.current) return;
+    if (!step) return onExit?.();
     setBaseline(next);
-    await saveBaseline(next);
     if (next.status === 'complete') onComplete?.(next);
   };
 
-  const saveAndExit = async () => {
-    await saveBaseline(baseline);
-    onExit?.();
-  };
+  const page = { title: t.title, language: ui, onBack };
+  const retryLoad = () => { retry(); setReload((n) => n + 1); };
+  if (!history || open === undefined || loadError || !id) return <ParentPage {...page}>
+    <ParentLoading language={ui} error={(error || loadError || !id) && t.loadFailed} onRetry={retryLoad} />
+  </ParentPage>;
 
-  if (blockedBy) {
-    return <SafeAreaView style={styles.screen}>
-      <ScreenHeader title={t.title} onBack={onBack} language={ui} />
-      <View style={styles.content}>
-        <Text style={[textStyle('body', ui), styles.text]}>{t.blocked(nextAllowedDate(blockedBy, ui))}</Text>
-      </View>
-    </SafeAreaView>;
+  if (latest && (!baseline || !eligible || baseline.status === 'complete')) {
+    return <ParentPage key="results" title={RESULT_TEXT[ui].title} language={ui} onBack={onBack}>
+      <BaselineResults history={history} name={name} language={ui} wordLanguage={language} checklist={checklist}
+        resume={!!draft} onDone={onBack}
+        onStart={eligible ? () => setBaseline(draft || createBaseline(id, checklist, now())) : undefined} />
+    </ParentPage>;
   }
-  if (!baseline) return <SafeAreaView style={styles.screen} />;
 
-  const task = checklist.tasks.find((x) => x.id === currentTaskId(baseline));
+  const task = baseline && checklist.tasks.find((x) => x.id === currentTaskId(baseline));
+  if (!task) return <ParentPage {...page}>
+    <ParentLoading language={ui} error={baseline && t.loadFailed} onRetry={retryLoad} />
+  </ParentPage>;
+
   const percent = progressPercent(baseline);
-
-  return <SafeAreaView style={styles.screen}>
-    <ScreenHeader title={t.title} onBack={onBack} language={ui} />
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={[styles.progressRow, flip]}>
-        <View>
-          <Text style={[textStyle('label', ui), styles.accent]}>{t.task(baseline.responses.length + 1, baseline.taskIds.length)}</Text>
-          <Text style={[textStyle('labelSm', ui), styles.text]}>{t.attempt(baseline.attempts, MAX_ATTEMPTS)}</Text>
+  const taskLabel = t.task(baseline.responses.length + 1, baseline.taskIds.length);
+  const retryLabel = baseline.attempts === MAX_ATTEMPTS ? t.lastAttempt : t.tryAgain;
+  return <ParentPage key="questions" {...page}>
+    <View style={styles.progress}>
+      <View style={[styles.row, flip]}>
+        <View style={styles.copy}>
+          <Text accessibilityLiveRegion="polite" style={[textStyle('labelLg', ui), styles.title]}>{taskLabel}</Text>
+          <Text style={[textStyle('label', ui), styles.muted]}>{t.attempt(baseline.attempts, MAX_ATTEMPTS)}</Text>
         </View>
-        <Text style={[textStyle('labelSm'), styles.percent]}>{percent}%</Text>
+        <Text style={[textStyle('label'), styles.percent]}>{percent}%</Text>
       </View>
-      <View style={[styles.bar, flip]} accessible accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-        <View style={[styles.barFill, { width: `${percent}%` }]} />
+      <View style={[styles.bar, flip]} accessible accessibilityRole="progressbar"
+        accessibilityLabel={taskLabel} accessibilityValue={{ min: 0, max: 100, now: percent }}>
+        <View style={[styles.fill, { width: `${percent}%` }]} />
       </View>
-
-      {task && <View style={styles.card}>
-        <View style={styles.picture}><Text style={styles.icon}>{task.icon}</Text></View>
-        <Text style={[textStyle('headlineSm', ui), styles.text, styles.centred]}>{t.ask}</Text>
-        {/* Label in the parent's language, then only the word the child should say, each script in its own Text. */}
-        <View style={[styles.answer, flip]}>
-          <Text style={[textStyle('label', ui), styles.muted]}>{t.answer}:</Text>
-          <Text style={[textStyle('label', language), styles.muted]}>{task.word[language]}</Text>
+    </View>
+    <ParentCard style={styles.question}>
+      <BaselinePicture task={task} />
+      <Text style={[textStyle('labelLg', ui), styles.title, styles.center]}>{t.ask}</Text>
+      <View style={[styles.row, styles.answer, flip]}>
+        <Text style={[textStyle('label', ui), styles.muted]}>{t.answer}:</Text>
+        <Text style={[textStyle('labelLg', language), styles.title]}>{task.word[language]}</Text>
+      </View>
+    </ParentCard>
+    <View style={styles.actions}>
+      <FieldError language={ui}>{saveFailed && t.saveFailed}</FieldError>
+      <ActionButton testID="said" title={t.said} language={ui} variant="brand" disabled={saving}
+        leading={<ParentIcon name="check" color={colors.card} />} onPress={() => apply(recordSaid)} />
+      <View style={[styles.row, styles.wrap, flip]}>
+        <View style={styles.choice}>
+          <ActionButton testID="try-again" title={retryLabel} variant="soft" language={ui} disabled={saving}
+            leading={<ParentIcon name="retry" size={18} />} onPress={() => apply(recordTryAgain)} />
         </View>
-      </View>}
-
-      <View style={styles.actions}>
-        <ActionButton testID="said" title={t.said} icon="✓" language={ui} onPress={() => apply(recordSaid)} />
-        <ActionButton testID="try-again" title={t.tryAgain} icon="↻" variant="secondary" language={ui} onPress={() => apply(recordTryAgain)} />
-        <ActionButton testID="skip" title={t.skip} icon="⏭" variant="tertiary" language={ui} onPress={() => apply(recordSkip)} />
+        <View style={styles.choice}>
+          <ActionButton testID="skip" title={t.skip} variant="soft" language={ui} disabled={saving}
+            leading={<ParentIcon name="skip" size={18} />} onPress={() => apply(recordSkip)} />
+        </View>
       </View>
-
-      <Pressable testID="save-later" onPress={saveAndExit} accessibilityRole="button" style={styles.later}>
-        <Text style={[textStyle('label', ui), styles.accent]}>‖  {t.later}</Text>
-      </Pressable>
-    </ScrollView>
-  </SafeAreaView>;
+      <ActionButton testID="save-later" title={t.later} variant="quiet" language={ui} disabled={saving}
+        leading={<ParentIcon name="pause" size={18} />} onPress={() => apply()} />
+    </View>
+  </ParentPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.md },
-  text: { color: colors.text },
-  muted: { color: colors.textMuted },
-  accent: { color: colors.primary },
+  progress: { gap: 12, paddingHorizontal: spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flip: { flexDirection: 'row-reverse' },
-  centred: { textAlign: 'center' },
-  progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  percent: { color: colors.textMuted, backgroundColor: colors.surface, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.pill },
-  bar: { height: 10, borderRadius: radius.pill, backgroundColor: colors.parentCard, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary },
-  card: { alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.card, ...shadows.card },
-  picture: { width: 220, height: 220, borderRadius: radius.input, backgroundColor: colors.field, alignItems: 'center', justifyContent: 'center' },
-  icon: { fontSize: 110 },
-  answer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  actions: { gap: spacing.sm },
-  later: { alignSelf: 'center', paddingVertical: spacing.md },
+  copy: { flex: 1, gap: spacing.xs },
+  title: { color: colors.brandInk },
+  muted: { color: colors.welcomeBody },
+  center: { textAlign: 'center' },
+  percent: { color: colors.brand, backgroundColor: colors.portalSky, paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },
+  bar: { flexDirection: 'row', height: 8, borderRadius: radius.pill, backgroundColor: colors.portalLine, overflow: 'hidden' },
+  fill: { borderRadius: radius.pill, backgroundColor: colors.brand },
+  question: { gap: 12 },
+  answer: { alignSelf: 'center', backgroundColor: colors.portalSun, flexWrap: 'wrap', borderRadius: radius.input,
+    paddingVertical: spacing.xs, paddingHorizontal: 12 },
+  actions: { gap: 10 },
+  wrap: { flexWrap: 'wrap' },
+  choice: { flexBasis: 124, flexGrow: 1 },
 });

@@ -1,21 +1,34 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { forgotPassword, resetPassword, verifyEmail } from '../../api/auth';
 import ActionButton from '../../components/ActionButton';
-import LanguageToggle from '../../components/LanguageToggle';
-import OptionPicker from '../../components/OptionPicker';
 import TextField from '../../components/TextField';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
-import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import { useScreenLanguage } from '../../context/LanguageContext';
+import { colors, radius, spacing, textStyle, touch } from '../../theme';
+import { AuthIcon, AuthTabs, PasswordToggle } from './AuthControls';
+import AuthHeader, { AUTH_MAX_WIDTH } from './AuthHeader';
 import { AUTH_TEXT } from './authText';
+import useRegistrationKeyboard from './useRegistrationKeyboard';
+import { WELCOME_TEXT } from './welcomeText';
 import {
   validateEmailOnly,
   validateLogin,
   validateRegister,
   validateResetPassword,
 } from './validateAuth';
+
+// Keep the keyboard boundary outside the safe area so the top inset is counted once.
+function AuthFrame({ avoidKeyboard, children }) {
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" enabled={avoidKeyboard}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        {children}
+      </SafeAreaView>
+    </KeyboardAvoidingView>
+  );
+}
 
 function mapApiError(error, apiErrors, { isForgotConfirm = false, isVerify = false, isRegister = false } = {}) {
   const status = error?.response?.status;
@@ -36,13 +49,13 @@ function mapApiError(error, apiErrors, { isForgotConfirm = false, isVerify = fal
  * Guardian Login, Registration, and Forgot-Password screen (DESIGN.md, UI-8).
  * Supports single-language English / Urdu switching and inline field validation.
  */
-export default function LoginScreen({ language: languageProp }) {
+export default function LoginScreen({ language: languageProp, initialMode = 'login', onViewIntro }) {
   const lang = useScreenLanguage(languageProp);
-  const { setLanguage } = useLanguage();
+  const insets = useSafeAreaInsets();
   const t = AUTH_TEXT[lang];
   const { login, register } = useAuth();
 
-  const [mode, setMode] = useState('login'); // 'login' | 'register' | 'verify' | 'forgot'
+  const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify' | 'forgot'
   const [registrationId, setRegistrationId] = useState(null);
   const [forgotStage, setForgotStage] = useState('request'); // 'request' | 'confirm'
   const [name, setName] = useState('');
@@ -58,6 +71,7 @@ export default function LoginScreen({ language: languageProp }) {
   const busyRef = useRef(false);
 
   const switchMode = (nextMode) => {
+    Keyboard.dismiss();
     setMode(nextMode);
     setRegistrationId(null);
     setForgotStage('request');
@@ -217,6 +231,8 @@ export default function LoginScreen({ language: languageProp }) {
   const isForgot = mode === 'forgot';
   const isVerify = mode === 'verify';
   const rtl = lang === 'ur';
+  const keyboard = useRegistrationKeyboard(isRegister);
+  const avoidKeyboard = isRegister || Platform.OS === 'android';
 
   let submitLabel = submitting ? t.signingIn : t.signIn;
   if (isVerify) {
@@ -230,29 +246,16 @@ export default function LoginScreen({ language: languageProp }) {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <LanguageToggle style={styles.toggle} language={lang} onChange={setLanguage} />
-
-        <View style={styles.brand}>
-          <View style={styles.brandIcon}><Text style={styles.brandIconText}>{'\u{1F5E3}︎'}</Text></View>
-          <Text accessibilityRole="header" style={[textStyle('headlineMd', lang), styles.title]}>{t.appName}</Text>
-          <Text style={[textStyle('body', lang), styles.subtitle]}>{t.subtitle}</Text>
-        </View>
-
-        {!isForgot && !isVerify && (
-          <OptionPicker
-            options={[
-              { label: t.modes.login, value: 'login' },
-              { label: t.modes.register, value: 'register' },
-            ]}
-            value={mode}
-            onChange={(value) => { if (!busyRef.current) switchMode(value); }}
-            language={lang}
-          />
-        )}
-
-        <View style={styles.card}>
+    <AuthFrame avoidKeyboard={avoidKeyboard}>
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={!avoidKeyboard} showsVerticalScrollIndicator={false}>
+        <AuthHeader mode={mode} language={lang} disabled={submitting}
+          onBack={() => switchMode(isVerify ? 'register' : 'login')} />
+        <View onLayout={keyboard.onCardLayout} style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+          {!isForgot && !isVerify && (
+            <AuthTabs mode={mode} language={lang} disabled={submitting}
+              onChange={(value) => { if (!busyRef.current) switchMode(value); }} />
+          )}
           {isForgot && (
             <View style={styles.forgotHeader}>
               <Text style={[textStyle('headlineSm', lang), styles.forgotTitle]}>{t.forgotHeading}</Text>
@@ -271,6 +274,8 @@ export default function LoginScreen({ language: languageProp }) {
 
           {isRegister && (
             <TextField
+              {...keyboard.name}
+              outlined leading={<AuthIcon name="person" />}
               testID="auth-name"
               editable={!submitting}
               label={t.nameLabel}
@@ -284,6 +289,8 @@ export default function LoginScreen({ language: languageProp }) {
           )}
 
           <TextField
+            {...keyboard.email}
+            outlined leading={<AuthIcon name="mail" />}
             testID="auth-email"
             editable={!isVerify && !submitting}
             label={t.emailLabel}
@@ -305,6 +312,7 @@ export default function LoginScreen({ language: languageProp }) {
 
           {(isVerify || (isForgot && forgotStage === 'confirm')) && (
             <TextField
+              outlined leading={<AuthIcon name="code" />}
               testID={isVerify ? 'auth-verification-code' : 'auth-reset-code'}
               editable={!submitting}
               label={isVerify ? t.verificationCodeLabel : t.resetCodeLabel}
@@ -329,33 +337,36 @@ export default function LoginScreen({ language: languageProp }) {
           )}
 
           {(!isForgot || forgotStage === 'confirm') && !isVerify && (
-            <View>
-              <TextField
-                testID="auth-password"
-                editable={!submitting}
-                label={isForgot ? t.newPasswordLabel : t.passwordLabel}
-                placeholder={t.passwordPlaceholder}
-                value={password}
-                onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
-                error={errors.password}
-                language={lang}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-              />
-              <Pressable
-                testID="toggle-password"
-                onPress={() => setShowPassword((s) => !s)}
-                accessibilityRole="button"
-                style={[styles.showToggle, rtl && styles.showToggleRtl]}>
-                <Text style={[textStyle('label', lang), styles.link]}>
-                  {showPassword ? t.hide : t.show}
-                </Text>
-              </Pressable>
-            </View>
+            <TextField
+              {...keyboard.password}
+              outlined
+              leading={<AuthIcon name="lock" />}
+              trailing={<PasswordToggle buttonID="toggle-password" language={lang} visible={showPassword}
+                disabled={submitting} onPress={() => setShowPassword((show) => !show)} />}
+              testID="auth-password"
+              editable={!submitting}
+              label={isForgot ? t.newPasswordLabel : t.passwordLabel}
+              placeholder={mode === 'login' ? t.loginPasswordPlaceholder : t.passwordPlaceholder}
+              value={password}
+              onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
+              error={errors.password}
+              language={lang}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+            />
+          )}
+          {mode === 'login' && (
+            <Pressable testID="forgot-password-link" disabled={submitting}
+              onPress={() => switchMode('forgot')} accessibilityRole="button"
+              style={[styles.forgotLink, rtl && styles.forgotLinkRtl]}>
+              <Text style={[textStyle('label', lang), styles.link]}>{t.forgotLink}</Text>
+            </Pressable>
           )}
 
           {isRegister && (
             <TextField
+              {...keyboard.confirm}
+              outlined leading={<AuthIcon name="lock" />}
               testID="auth-confirm-password"
               editable={!submitting}
               label={t.confirmPasswordLabel}
@@ -382,23 +393,13 @@ export default function LoginScreen({ language: languageProp }) {
           )}
 
           <ActionButton
+            variant="brand"
             testID="auth-submit"
             title={submitLabel}
             disabled={submitting}
             onPress={submit}
             language={lang}
           />
-
-          {mode === 'login' && (
-            <Pressable
-              testID="forgot-password-link"
-              disabled={submitting}
-              onPress={() => switchMode('forgot')}
-              accessibilityRole="button"
-              style={styles.centerLink}>
-              <Text style={[textStyle('label', lang), styles.link]}>{t.forgotLink}</Text>
-            </Pressable>
-          )}
 
           {isForgot && (
             <Pressable
@@ -416,45 +417,48 @@ export default function LoginScreen({ language: languageProp }) {
               <Text style={[textStyle('label', lang), styles.link]}>{t.backToSignIn}</Text>
             </Pressable>
           )}
+          {onViewIntro && mode === 'login' && (
+            <Pressable testID="view-intro" onPress={onViewIntro} accessibilityRole="button"
+              disabled={submitting} style={[styles.introLink, rtl && styles.introRtl]}>
+              <AuthIcon name="play" color={colors.brand} />
+              <Text style={[textStyle('label', lang), styles.link]}>{WELCOME_TEXT[lang].replay}</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </AuthFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.lg },
-  toggle: { alignSelf: 'flex-end' },
-  brand: { alignItems: 'center', gap: spacing.xs },
-  brandIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandIconText: { fontSize: 22, color: colors.primary },
-  title: { color: colors.text, textAlign: 'center' },
-  subtitle: { color: colors.textMuted, textAlign: 'center' },
-  forgotHeader: { gap: spacing.xs, alignItems: 'center' },
-  forgotTitle: { color: colors.text, textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: colors.authSky },
+  content: { flexGrow: 1, width: '100%', alignSelf: 'center', maxWidth: AUTH_MAX_WIDTH },
   card: {
+    flexGrow: 1,
+    marginTop: -24,
+    paddingTop: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
     backgroundColor: colors.card,
-    borderRadius: radius.card,
-    padding: spacing.lg,
     gap: spacing.md,
-    ...shadows.card,
   },
-  showToggle: { alignSelf: 'flex-end', marginTop: spacing.xs, paddingVertical: spacing.xs },
-  showToggleRtl: { alignSelf: 'flex-start' },
-  centerLink: { alignSelf: 'center', paddingVertical: spacing.xs },
-  link: { color: colors.primary },
+  forgotLink: { alignSelf: 'flex-end', minHeight: touch.parent, justifyContent: 'center', marginTop: -spacing.md, marginBottom: -spacing.sm },
+  forgotLinkRtl: { alignSelf: 'flex-start' },
+  forgotHeader: { gap: spacing.xs },
+  forgotTitle: { color: colors.brandInk },
+  subtitle: { color: colors.welcomeBody },
+  centerLink: { alignSelf: 'center', minHeight: touch.parent, justifyContent: 'center' },
+  link: { color: colors.brand, flexShrink: 1 },
+  introLink: {
+    minHeight: touch.parent, alignSelf: 'center', alignItems: 'center',
+    flexDirection: 'row', gap: spacing.sm, justifyContent: 'center',
+  },
+  introRtl: { flexDirection: 'row-reverse' },
   infoBanner: {
     padding: spacing.md,
     borderRadius: radius.input,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.authSurface,
   },
   infoText: { color: colors.success },
   banner: {

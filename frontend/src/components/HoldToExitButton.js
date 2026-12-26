@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, textStyle } from '../theme';
+import ParentIcon from './ParentIcon';
 
 export const HOLD_MS = 1500;
 
@@ -44,7 +45,7 @@ export default function HoldToExitButton({ label, onExit, language = 'en', holdM
     style={styles.button}>
     <Animated.View style={[styles.fill, rtl ? styles.fillRtl : styles.fillLtr, { width: fillWidth }]} />
     <View style={[styles.row, rtl && styles.rowRtl]}>
-      <Text style={styles.lock}>{'\u{1F512}'}</Text>
+      <ParentIcon name={hint ? 'time' : 'lock'} color={colors.welcomeBody} size={17} />
       <Text style={[textStyle('label', language), styles.label]}>{label}</Text>
     </View>
   </Pressable>;
@@ -55,11 +56,13 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     minHeight: 50,
     justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
+    maxWidth: '100%',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.exitBorder,
-    backgroundColor: colors.exitBackground,
+    backgroundColor: colors.card,
     overflow: 'hidden',
   },
   fill: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.exitBorder },
@@ -67,6 +70,5 @@ const styles = StyleSheet.create({
   fillRtl: { right: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowRtl: { flexDirection: 'row-reverse' },
-  lock: { fontSize: 14 },
-  label: { color: colors.childText },
+  label: { flexShrink: 1, textAlign: 'center', color: colors.welcomeBody },
 });

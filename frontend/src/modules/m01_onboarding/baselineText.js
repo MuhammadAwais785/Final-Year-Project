@@ -1,7 +1,11 @@
 /** Baseline check wording in English and Urdu (UI-04, FR-2, UI-8). */
 export const BASELINE_TEXT = {
   en: {
-    title: 'Baseline check',
+    title: 'Baseline screening',
+    loadFailed: 'Could not load the screening. Try again to resume.',
+    saveFailed: 'Your response could not be saved. Please try the same step again.',
+    complete: 'Screening saved',
+    lastAttempt: 'Not yet',
     task: (n, total) => `Task ${n} of ${total}`,
     attempt: (n, max) => `Attempt ${n} of ${max}`,
     ask: 'Ask child to name the object',
@@ -14,6 +18,10 @@ export const BASELINE_TEXT = {
   },
   ur: {
     title: 'ابتدائی جائزہ',
+    loadFailed: 'جائزہ نہیں کھل سکا۔ دوبارہ کوشش کریں۔',
+    saveFailed: 'جواب محفوظ نہیں ہو سکا۔ اسی مرحلے پر دوبارہ کوشش کریں۔',
+    complete: 'جائزہ محفوظ ہو گیا',
+    lastAttempt: 'ابھی نہیں',
     task: (n, total) => `ٹاسک ${n} از ${total}`,
     attempt: (n, max) => `کوشش ${n} از ${max}`,
     ask: 'بچے سے کہیں کہ وہ چیز کا نام بتائے',

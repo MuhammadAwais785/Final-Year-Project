@@ -71,6 +71,33 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
     expect(s.root.findAllByProps({ testID: 'add-skill' }).length).toBeGreaterThan(0);
   });
 
+  test('target controls support direct input and stop at the allowed limits', async () => {
+    await saveGoals('kid', [
+      { id: 'words', type: 'weekly_words', target: 1 },
+      { id: 'time', type: 'daily_minutes', target: 30 },
+    ]);
+    const s = await render();
+    expect(s.find('decrease-0').props.disabled).toBe(true);
+    expect(s.find('increase-1').props.disabled).toBe(true);
+    await s.press('increase-0');
+    await s.press('decrease-1');
+    expect(s.find('target-0').props.value).toBe('2');
+    expect(s.find('target-1').props.value).toBe('29');
+    await ReactTestRenderer.act(async () => s.find('target-1').props.onChangeText(''));
+    await s.press('increase-1');
+    expect(s.find('target-1').props.value).toBe('5');
+  });
+
+  test('a read failure offers retry without replacing saved goals with defaults', async () => {
+    await saveGoals('kid', [{ id: 'words', type: 'weekly_words', target: 18 }]);
+    AsyncStorage.getItem.mockRejectedValueOnce(new Error('read failed'));
+    const s = await render();
+    expect(s.count()).toBe(0);
+    expect(s.find('save-goals')).toBeUndefined();
+    await ReactTestRenderer.act(async () => s.root.findByProps({ accessibilityLabel: 'Try again' }).props.onPress());
+    expect(s.find('target-0').props.value).toBe('18');
+  });
+
   test('shows validation errors inline and does not save', async () => {
     const s = await render();
     await ReactTestRenderer.act(async () => s.find('target-0').props.onChangeText('999'));
@@ -107,6 +134,8 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
   test('renders Urdu text in its own right-to-left Text', async () => {
     const s = await render({ language: 'ur' });
     expect(s.texts()).toContain('اہداف');
+    await ReactTestRenderer.act(async () => s.find('target-0').props.onChangeText('۱۲'));
+    expect(s.find('target-0').props.value).toBe('12');
     const title = s.root.findAllByType(Text).find((t) => t.props.children === 'ہفتہ وار الفاظ کا ہدف');
     expect(title.props.style.flat ? title.props.style.flat() : title.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ writingDirection: 'rtl' })]));
     expect(s.texts().some((x) => /[a-z]/i.test(x) && /[؀-ۿ]/.test(x))).toBe(false);

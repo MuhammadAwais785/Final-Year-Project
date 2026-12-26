@@ -1,7 +1,7 @@
 /**
  * Baseline screening checklist (FR-2): everyday objects the parent asks the child to name.
  * The version is saved with every baseline so results stay comparable when the list changes.
- * Emoji stand in for pictures until the admin-managed images arrive (UC-30).
+ * BaselinePicture maps IDs to the bundled artwork. Icons are available as fallbacks.
  */
 export const BASELINE_CHECKLIST = {
   version: 'v1',
@@ -18,3 +18,11 @@ export const BASELINE_CHECKLIST = {
     { id: 'house', icon: '\u{1F3E0}', word: { en: 'house', ur: 'گھر' } },
   ],
 };
+
+// Shared by the result breakdown and the suggested focus skill.
+export const AREA_OF_TASK = {
+  cat: 'naming_animals', dog: 'naming_animals', fish: 'naming_animals',
+  apple: 'naming_food', milk: 'naming_food',
+  ball: 'naming_objects', car: 'naming_objects', book: 'naming_objects', sun: 'naming_objects', house: 'naming_objects',
+};
+export const NAMING_AREAS = ['naming_objects', 'naming_animals', 'naming_food'];
