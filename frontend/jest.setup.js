@@ -104,3 +104,32 @@ jest.mock('./src/modules/m04_speech_ai/appRecognizer', () => ({
 jest.mock('./src/modules/m04_speech_ai/micStream', () => ({
   micStream: { start: jest.fn(async () => {}), stop: jest.fn() },
 }));
+
+// No test may open the real phone camera or native frame processor worklets (BR-25).
+jest.mock('react-native-worklets-core', () => ({
+  Worklets: {
+    defaultContext: { createRunAsync: (fn) => fn },
+    createRunOnJS: (fn) => fn,
+  },
+  useSharedValue: (v) => ({ value: v }),
+}));
+
+jest.mock('react-native-vision-camera', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    Camera: (props) => React.createElement(View, props),
+    useCameraDevice: jest.fn(() => ({ id: 'front', position: 'front' })),
+    useFrameProcessor: jest.fn(() => jest.fn()),
+    useSkiaFrameProcessor: jest.fn(() => jest.fn()),
+    VisionCameraProxy: { initFrameProcessorPlugin: jest.fn(() => ({ call: jest.fn(() => []) })) },
+  };
+});
+
+jest.mock('react-native-vision-camera-face-detector', () => {
+  const React = require('react');
+  return {
+    Camera: (props) => React.createElement('VisionFaceCamera', { testID: 'vision-face-camera', ...props }),
+    useFaceDetector: jest.fn(() => ({ detectFaces: jest.fn(() => []), stopListeners: jest.fn() })),
+  };
+});

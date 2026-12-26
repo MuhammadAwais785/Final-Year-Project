@@ -1,17 +1,19 @@
 /**
  * M05 — Vision AI: public entry point
  *
- * Exports `subscribeIndicators`, `visionMonitor`, and `buildStressSummary`.
- * Currently backed by a consent-gated mock stream until the on-device
- * VisionCamera + TFLite/MediaPipe model is integrated.
+ * Exports consent-gated attention & vision monitoring (`subscribeIndicators`,
+ * `visionMonitor`, `CameraAttentionSensor`, `buildStressSummary`),
+ * ML Kit face-angle attention calculation (`computeAttentionFromFace`), and
+ * VisionCamera adapter (`createCameraAttentionHandler`).
  *
  * Privacy (BR-24, BR-25):
- *   - Only runs when `consent.cameraAllowed === true` (via `loadConsent(childId)`).
+ *   - Only runs when `consent.cameraAllowed === true` and OS camera permission is granted.
  *   - Stress summary events are only generated when both `cameraAllowed` and
  *     `derivedSyncAllowed` are true.
  *   - Camera frames/images are never saved, logged, or uploaded.
  */
 
 export { visionMonitor, subscribeIndicators, buildStressSummary } from './visionMonitor';
-export { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
-export { createCameraStressHandler } from './cameraAdapter';
+export { computeAttentionFromFace, computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
+export { createCameraStressHandler, createCameraAttentionHandler, extractFaceAngles } from './cameraAdapter';
+export { default as CameraAttentionSensor } from './CameraAttentionSensor';

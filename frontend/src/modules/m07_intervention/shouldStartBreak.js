@@ -1,38 +1,50 @@
 /**
  * M07 — Trigger: shouldStartBreak
  *
- * Decides whether the child needs a calming break based on recent
- * stress/frustration indicators from M05 vision (BR-27, FR-15).
+ * Decides whether the child needs a calming break based on:
+ *   1. Sustained vision stress indicators from M05 (BR-27, FR-15), OR
+ *   2. Game attempt frustration signals when camera is off (proposed SRS CR for FR-19):
+ *      - `BREAK.NO_RESPONSE_STREAK` (3) consecutive `no_response` attempts, OR
+ *      - `BREAK.WRONG_STREAK` (4) consecutive `incorrect` attempts.
  *
- * Rules:
- *   • Only trigger when stress stays at or above the threshold for a
- *     SUSTAINED window — not on a single spike (BR-27).
- *   • The samples must also span most (80%) of the window, so a burst of
- *     readings close together in time is not treated as sustained.
- *   • The window size and threshold live in constants.js (TBD-04).
- *   • When a break is needed, also record WHICH activity caused the
- *     stress so CalmingBreakScreen can route to an easier game after.
- *
- * Usage (called by the game screens, not by M07 UI):
- *   const { startBreak, stressedActivity } = shouldStartBreak(recentIndicators, currentActivity);
+ * Usage (called by AppNavigator / game screens):
+ *   const { startBreak, stressedActivity } = shouldStartBreak(recentIndicators, currentActivity, recentAttempts);
  *   if (startBreak) navigate('CalmingBreak', { stressedActivity });
  *
- * @param {object[]} recentIndicators
- *   Array of indicator snapshots from subscribeIndicators() (M05).
- *   Each: { stress: 0–1, frustration: 0–1, boredom: 0–1, confidence: 0–1, at: number }
- *   Must be sorted oldest-first. Pass the last N seconds only (see BREAK.WINDOW_MS).
- *
- * @param {string} currentActivity
- *   The game id currently being played (one of the ACTIVITIES values, e.g. ACTIVITIES.OBJECT_NAMING).
- *   Stored as stressedActivity so the post-break routing can avoid it.
- *
+ * @param {object[]} recentIndicators - [{ stress, at, ... }]
+ * @param {string}   currentActivity  - ACTIVITIES id (e.g. ACTIVITIES.OBJECT_NAMING)
+ * @param {object[]} [recentAttempts] - attemptLog entries [{ status, ... }], oldest first
  * @returns {{ startBreak: boolean, stressedActivity: string|null }}
  */
 
 import { BREAK } from '../../utils/constants';
 
-export function shouldStartBreak(recentIndicators = [], currentActivity = null) {
-  // No data yet
+function trailingStatusCount(attempts, targetStatus) {
+  let count = 0;
+  for (let i = attempts.length - 1; i >= 0; i--) {
+    const status = attempts[i]?.status;
+    if (status === 'inconclusive') continue; // BR-22: inconclusive never breaks or counts as wrong
+    if (status !== targetStatus) break;
+    count += 1;
+  }
+  return count;
+}
+
+/** True when recent game attempts show sustained silence (3x) or consecutive wrong answers (4x). */
+export function hasAttemptBreakTrigger(recentAttempts = []) {
+  if (!Array.isArray(recentAttempts) || recentAttempts.length === 0) return false;
+  return (
+    trailingStatusCount(recentAttempts, 'no_response') >= BREAK.NO_RESPONSE_STREAK ||
+    trailingStatusCount(recentAttempts, 'incorrect') >= BREAK.WRONG_STREAK
+  );
+}
+
+export function shouldStartBreak(recentIndicators = [], currentActivity = null, recentAttempts = []) {
+  if (hasAttemptBreakTrigger(recentAttempts)) {
+    return { startBreak: true, stressedActivity: currentActivity };
+  }
+
+  // No indicator data yet
   if (!recentIndicators || recentIndicators.length === 0) {
     return { startBreak: false, stressedActivity: null };
   }

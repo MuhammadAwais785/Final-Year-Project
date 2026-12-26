@@ -6,6 +6,12 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.2.0"
+        VisionCameraFaceDetector_buildToolsVersion = "37.0.0"
+        VisionCameraFaceDetector_minSdkVersion = 24
+        VisionCameraFaceDetector_compileSdkVersion = 37
+        VisionCameraFaceDetector_targetSdkVersion = 36
+        VisionCameraFaceDetector_ndkVersion = "27.1.12297006"
+        VisionCameraFaceDetector_kotlinVersion = "2.2.0"
     }
     repositories {
         google()
@@ -15,6 +21,16 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+subprojects { subproject ->
+    subproject.plugins.withId("com.android.library") {
+        if (rootProject.ext.has("ndkVersion")) {
+            subproject.android {
+                ndkVersion rootProject.ext.ndkVersion
+            }
+        }
     }
 }
 

@@ -2,7 +2,7 @@
  * M07 — Trigger: shouldStartBreak tests (BR-27)
  */
 
-const { shouldStartBreak } = require('../src/modules/m07_intervention/shouldStartBreak');
+const { hasAttemptBreakTrigger, shouldStartBreak } = require('../src/modules/m07_intervention/shouldStartBreak');
 const { ACTIVITIES, BREAK } = require('../src/utils/constants');
 
 /** Samples spread evenly over the whole window, ending at "now". */
@@ -90,4 +90,57 @@ test('unsorted samples are sorted before checking the window', () => {
   const sorted = makeIndicators([0.9, 0.9, 0.9, 0.9]);
   const shuffled = [sorted[2], sorted[0], sorted[3], sorted[1]];
   expect(shouldStartBreak(shuffled, ACTIVITIES.OBJECT_NAMING)).toEqual(shouldStartBreak(sorted, ACTIVITIES.OBJECT_NAMING));
+});
+
+describe('shouldStartBreak — game attempt triggers without camera (KAAM 4)', () => {
+  test('triggers break after 3 consecutive no_response attempts', () => {
+    const attempts = [
+      { status: 'recognized' },
+      { status: 'no_response' },
+      { status: 'no_response' },
+      { status: 'no_response' },
+    ];
+    expect(hasAttemptBreakTrigger(attempts)).toBe(true);
+    expect(shouldStartBreak([], ACTIVITIES.OBJECT_NAMING, attempts)).toEqual({
+      startBreak: true,
+      stressedActivity: ACTIVITIES.OBJECT_NAMING,
+    });
+  });
+
+  test('does not trigger on 2 no_response attempts', () => {
+    const attempts = [{ status: 'no_response' }, { status: 'no_response' }];
+    expect(shouldStartBreak([], ACTIVITIES.OBJECT_NAMING, attempts).startBreak).toBe(false);
+  });
+
+  test('triggers break after 4 consecutive incorrect attempts', () => {
+    const attempts = Array.from({ length: BREAK.WRONG_STREAK }, () => ({ status: 'incorrect' }));
+    expect(shouldStartBreak([], ACTIVITIES.COLOUR_MATCHING, attempts)).toEqual({
+      startBreak: true,
+      stressedActivity: ACTIVITIES.COLOUR_MATCHING,
+    });
+  });
+
+  test('inconclusive attempts do not reset or falsely create wrong streaks (BR-22)', () => {
+    const threeWrongWithUnclear = [
+      { status: 'incorrect' },
+      { status: 'inconclusive' },
+      { status: 'incorrect' },
+      { status: 'incorrect' },
+    ];
+    expect(hasAttemptBreakTrigger(threeWrongWithUnclear)).toBe(false);
+
+    const fourWrongWithUnclear = [...threeWrongWithUnclear, { status: 'incorrect' }];
+    expect(hasAttemptBreakTrigger(fourWrongWithUnclear)).toBe(true);
+  });
+
+  test('a recognized answer resets previous streaks', () => {
+    const attempts = [
+      { status: 'incorrect' },
+      { status: 'incorrect' },
+      { status: 'incorrect' },
+      { status: 'recognized' },
+      { status: 'incorrect' },
+    ];
+    expect(shouldStartBreak([], ACTIVITIES.SOUND_IMITATION, attempts).startBreak).toBe(false);
+  });
 });

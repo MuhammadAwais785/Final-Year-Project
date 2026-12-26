@@ -40,7 +40,12 @@ export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7, DEM
 // Break trigger (M07, BR-27, TBD-04). WINDOW_MS: sustained-stress window. STRESS_THRESHOLD: 0–1.
 // MIN_SAMPLES: minimum indicator snapshots in the window before we can trigger.
 // MIN_SPAN_RATIO: the samples must cover this share of the window (sustained, not a spike).
-export const BREAK = { WINDOW_MS: 10000, STRESS_THRESHOLD: 0.65, MIN_SAMPLES: 3, MIN_SPAN_RATIO: 0.8 };
+// NO_RESPONSE_STREAK / WRONG_STREAK: game-based break triggers when camera is off (proposed SRS CR for FR-19; supervisor to confirm).
+export const BREAK = { WINDOW_MS: 10000, STRESS_THRESHOLD: 0.65, MIN_SAMPLES: 3, MIN_SPAN_RATIO: 0.8, NO_RESPONSE_STREAK: 3, WRONG_STREAK: 4 };
+// Attention / gaze monitoring (M05, FR-4). LOOKED_AWAY_MS: continuous looking-away / face-missing duration before
+// the Doctor recalls attention. MAX_HEAD_ANGLE_DEG: head turn/tilt beyond which the child is looking away.
+// SAMPLE_INTERVAL_MS: 250 ms = 4 fps (within the 2-5 fps camera target).
+export const ATTENTION = { LOOKED_AWAY_MS: 5000, MAX_HEAD_ANGLE_DEG: 20, SAMPLE_INTERVAL_MS: 250 };
 // Goals (FR-3): at most MAX goals per child (BR-7). BR-8 is not described in DESIGN.md or next-tasks.md, so no rule is built on it yet.
 // The word and minute ranges are our own guesses: to confirm with supervisor.
 export const GOALS = { MAX: 5, WORDS_MIN: 1, WORDS_MAX: 50, MINUTES_MIN: 5, MINUTES_MAX: 30 };
