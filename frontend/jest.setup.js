@@ -69,7 +69,7 @@ jest.mock('react-native-safe-area-context', () => {
 jest.mock('@mhpdev/react-native-speech', () => require('@mhpdev/react-native-speech/jest'));
 jest.mock('./src/modules/m02_avatar/doctorVoice', () => {
   const actual = jest.requireActual('./src/modules/m02_avatar/doctorVoice');
-  const fake = { speakLine: async () => {}, stopSpeaking: async () => {}, hasVoice: async () => false };
+  const fake = { speakLine: async () => {}, speakPrompt: async () => true, stopSpeaking: async () => {}, hasVoice: async () => false };
   return { ...actual, ...fake, __esModule: true, default: fake };
 });
 

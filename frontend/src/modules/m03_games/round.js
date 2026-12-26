@@ -11,10 +11,11 @@ function shuffle(items, random) {
 }
 
 // BR-15: every id is used once before any repeats; a new cycle never starts with the id that just ended the last one.
-export function pickPrompts(ids, count, random = Math.random, avoid) {
+export function pickPrompts(ids, count, random = Math.random, avoid, order) {
   const picked = [];
   while (picked.length < count && ids.length > 0) {
-    const cycle = shuffle(ids, random);
+    const shuffled = shuffle(ids, random);
+    const cycle = order ? order(shuffled, count - picked.length) : shuffled;
     const last = picked.length ? picked[picked.length - 1] : avoid; // first pick avoids the previous round's last prompt
     if (cycle.length > 1 && cycle[0] === last) {
       [cycle[0], cycle[1]] = [cycle[1], cycle[0]];

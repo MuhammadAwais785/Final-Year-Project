@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../theme';
@@ -8,11 +8,15 @@ import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
+import { loadLastCompleted } from '../modules/m01_onboarding/baselineStore';
+import { speechMap } from '../modules/m01_onboarding/speechMap';
 import ChildConsentGate from '../modules/m01_onboarding/ChildConsentGate';
-import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
-import { loadConsent } from '../modules/m01_onboarding/consentStore';
+import GuidedSetupScreen from '../modules/m01_onboarding/GuidedSetupScreen';
+import ManageChildScreen from '../modules/m01_onboarding/ManageChildScreen';
+import useSetupEntry from '../modules/m01_onboarding/useSetupEntry';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
 import GoalsScreen from '../modules/m01_onboarding/GoalsScreen';
+import { getGoals } from '../modules/m01_onboarding/goalsStore';
 import HomeScreen from '../modules/m01_onboarding/HomeScreen';
 import LoginScreen from '../modules/m01_onboarding/LoginScreen';
 import WelcomeScreen from '../modules/m01_onboarding/WelcomeScreen';
@@ -26,12 +30,13 @@ import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
 import { easyRoundFor } from '../modules/m03_games/easyRound';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
+import { practiceFocus, screeningReview } from '../modules/m03_games/practiceFocus';
 import { getRewards } from '../modules/m03_games/rewardStore';
 import { getSessions } from '../modules/m03_games/sessionStore';
 import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
 import { saveStressSummary } from '../modules/m05_vision_ai/stressStore';
-import { nextDifficulty, sessionsToHistory } from '../modules/m06_difficulty/nextDifficulty';
+import { summarizeActivityLevels } from '../modules/m06_difficulty/nextDifficulty';
 import { pickActivityAfterBreak } from '../modules/m07_intervention/afterBreak';
 import { saveBreakEvent } from '../modules/m07_intervention/breakStore';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
@@ -44,34 +49,11 @@ import useParentAutoLock from './useParentAutoLock';
 
 const Stack = createNativeStackNavigator();
 
-const ACTIVITY_ORDER = [
-  ACTIVITIES.OBJECT_NAMING,
-  ACTIVITIES.COLOUR_MATCHING,
-  ACTIVITIES.SOUND_IMITATION,
-];
-
 function screenForActivity(activityId) {
   if (activityId === ACTIVITIES.OBJECT_NAMING) return 'ObjectNaming';
   if (activityId === ACTIVITIES.COLOUR_MATCHING) return 'ColourMatching';
   if (activityId === ACTIVITIES.SOUND_IMITATION) return 'SoundImitation';
   return null;
-}
-
-function buildActivitiesState(childId, sessions) {
-  return ACTIVITY_ORDER.map((id) => {
-    const history = sessionsToHistory(sessions, id);
-    const { level, unlocked } = nextDifficulty(childId, id, history);
-    return { id, available: true, level, unlocked };
-  });
-}
-
-function defaultLevelsMap() {
-  const initial = { level: LEVELS[0], unlocked: [LEVELS[0]] };
-  return {
-    [ACTIVITIES.OBJECT_NAMING]: initial,
-    [ACTIVITIES.COLOUR_MATCHING]: initial,
-    [ACTIVITIES.SOUND_IMITATION]: initial,
-  };
 }
 
 /**
@@ -95,38 +77,40 @@ function ChildHomeRoute({ navigation }) {
 
 function ChildHomeContent({ navigation }) {
   const { child } = useChildProfile();
-  const [stars, setStars] = useState(0);
-  const [levels, setLevels] = useState(defaultLevelsMap);
+  const childId = child?._id;
+  const [snapshot, setSnapshot] = useState(null);
 
-  const loadChildState = useCallback(() => {
-    if (!child?._id) {
-      setStars(0);
-      setLevels(defaultLevelsMap());
-      return;
-    }
-    Promise.all([getRewards(child._id), getSessions(child._id)])
-      .then(([rewards, sessions]) => {
-        setStars(rewards?.totalStars ?? 0);
-        const computed = {};
-        for (const entry of buildActivitiesState(child._id, sessions)) {
-          computed[entry.id] = { level: entry.level, unlocked: entry.unlocked };
+  useFocusEffect(useCallback(() => {
+    if (!childId) return undefined;
+    let active = true;
+    Promise.all([getRewards(childId).catch(() => null), getSessions(childId).catch(() => []),
+      getGoals(childId).catch(() => null), loadLastCompleted(childId).catch(() => null)])
+      .then(([rewards, sessions, goals, baseline]) => {
+        if (!active) return;
+        const result = speechMap(baseline);
+        const map = result?.language === child?.language ? result : null;
+        const review = screeningReview(map, sessions);
+        const levels = {};
+        for (const { activity, level, unlocked } of summarizeActivityLevels(childId, sessions, map)) {
+          levels[activity] = { level, unlocked };
         }
-        setLevels(computed);
-      })
-      .catch(() => {});
-  }, [child?._id]);
+        setSnapshot({ childId, stars: rewards?.totalStars ?? 0, levels, focus: practiceFocus(goals), sessions, review });
+      });
+    return () => { active = false; };
+  }, [childId, child?.language]));
 
-  useEffect(() => {
-    loadChildState();
-    return navigation.addListener('focus', loadChildState);
-  }, [navigation, loadChildState]);
-
+  if (!snapshot || snapshot.childId !== childId) {
+    return <View style={styles.bootScreen}><ActivityIndicator color={colors.brand} /></View>;
+  }
+  const { stars, levels, focus, sessions, review } = snapshot;
   const selectGame = (activityId) => {
     const routeName = screenForActivity(activityId);
     if (!routeName) return;
     navigation.navigate(routeName, {
       startStars: stars,
-      level: levels[activityId]?.level ?? LEVELS[0],
+      level: levels?.[activityId]?.level ?? LEVELS[0],
+      focusSkills: focus[activityId],
+      reviewIds: review[activityId],
     });
   };
 
@@ -134,6 +118,8 @@ function ChildHomeContent({ navigation }) {
     <ChildHomeScreen
       stars={stars}
       levels={levels}
+      focus={focus}
+      sessions={sessions}
       onSelectGame={selectGame}
       onExit={() => navigation.popTo('Home')}
     />
@@ -150,7 +136,7 @@ function ChildGameRoute(props) {
 function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved }) {
   const { child } = useChildProfile();
   const childId = child?._id;
-  const { itemIds, roundSize, startStars = 0, level = LEVELS[0] } = route.params || {};
+  const { itemIds, roundSize, focusSkills, reviewIds, startStars = 0, level = LEVELS[0] } = route.params || {};
 
   const indicatorsRef = useRef([]);
   const flushedRef = useRef(false);
@@ -204,6 +190,8 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved 
   return (
     <Screen
       itemIds={itemIds}
+      focusSkills={focusSkills}
+      reviewIds={reviewIds}
       roundSize={roundSize}
       startStars={startStars}
       level={level}
@@ -243,7 +231,8 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
   const handleDone = async () => {
     await persistBreak(true);
     const sessions = child?._id ? await getSessions(child._id).catch(() => []) : [];
-    const activities = buildActivitiesState(child?._id, sessions);
+    const activities = summarizeActivityLevels(child?._id, sessions)
+      .map(({ activity, ...entry }) => ({ ...entry, id: activity, available: true }));
     const nextActivity = pickActivityAfterBreak({ stressedActivity, activities });
     const nextScreen = screenForActivity(nextActivity);
     const easy = nextActivity ? easyRoundFor(nextActivity) : null;
@@ -271,10 +260,33 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
   );
 }
 
+function HomeRoute({ navigation }) {
+  const { child } = useChildProfile();
+  useSetupEntry(navigation, 'Pin');
+  return <HomeScreen childModeAvailable={Boolean(child)}
+    onChildMode={() => navigation.popTo('ChildHome')}
+    onParentPortal={() => navigation.navigate('Pin')} />;
+}
+
+function PortalRoute({ navigation, route, syncChild, syncStatus }) {
+  const removed = ['removed', 'cleanup'].includes(route.params?.savedNotice?.kind);
+  const pending = useSetupEntry(navigation, 'GuidedSetup', !removed);
+  const { child } = useChildProfile();
+  return <ParentPortalScreen
+    pinNotice={route.params?.pinNotice}
+    consentNotice={route.params?.consentNotice}
+    savedNotice={route.params?.savedNotice}
+    onBack={() => navigation.popTo('Home')}
+    onNavigate={(screen, params) => navigation.navigate(screen === 'ChildProfile' ? 'GuidedSetup' : screen, params)}
+    onResumeSetup={pending ? () => navigation.navigate('GuidedSetup', { resumeId: child._id }) : undefined}
+    onSyncNow={syncChild}
+    syncStatus={syncStatus} />;
+}
+
 export default function AppNavigator() {
-  const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
+  const { guardian, profiles, initializing, markPinConfigured } = useAuth();
   const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
-  const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
+  const { child, clearChildren } = useChildProfile();
   const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
   const [pinState, setPinState] = useState(null);
   const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
@@ -312,24 +324,13 @@ export default function AppNavigator() {
     }
   }, [navigationRef, pinStatus]);
 
-  const childIds = useMemo(() => {
-    const belongsToAccount = (profile) => !profile.guardian || profile.guardian === guardian?.id;
-    const ids = (profiles || []).filter(belongsToAccount).map((p) => p._id);
-    // A newly created child can be selected before refreshProfiles returns.
-    if (child?._id && belongsToAccount(child) && !ids.includes(child._id)) ids.push(child._id);
-    return ids;
-  }, [profiles, child, guardian?.id]);
+  const childIds = useMemo(() => (profiles || [])
+    .filter((profile) => !profile.guardian || profile.guardian === guardian?.id)
+    .map((profile) => profile._id), [profiles, guardian?.id]);
 
-  // Keep an active child selected whenever the guardian's profile list loads.
   useEffect(() => {
-    if (!guardian) {
-      clearChildren();
-      return;
-    }
-    if (!child && profiles?.length > 0) {
-      setChild(profiles[0]);
-    }
-  }, [guardian, profiles, child, setChild, clearChildren]);
+    if (!guardian) clearChildren();
+  }, [guardian, clearChildren]);
 
   const { syncChild, statuses } = useOfflineSync(guardian?.id, childIds);
   const runSync = useCallback(() => syncChild(child?._id, true), [syncChild, child?._id]);
@@ -368,15 +369,7 @@ export default function AppNavigator() {
           </Stack.Screen>
         ) : (
           <>
-            <Stack.Screen name="Home">
-              {({ navigation }) => (
-                <HomeScreen
-                  childModeAvailable={Boolean(child)}
-                  onChildMode={() => navigation.popTo('ChildHome')}
-                  onParentPortal={() => navigation.navigate('Pin')}
-                />
-              )}
-            </Stack.Screen>
+            <Stack.Screen name="Home" component={HomeRoute} />
 
             <Stack.Screen name="Pin">
               {({ navigation, route }) => (
@@ -411,16 +404,9 @@ export default function AppNavigator() {
             </Stack.Screen>
 
             <Stack.Screen name="ParentPortal">
-              {({ navigation, route }) => (
-                <ParentPortalScreen
-                  pinNotice={route.params?.pinNotice}
-                  consentNotice={route.params?.consentNotice}
-                  savedNotice={route.params?.savedNotice}
-                  onBack={() => navigation.popTo('Home')}
-                  onNavigate={(screen) => navigation.navigate(screen)}
-                  onSyncNow={syncChild}
-                  syncStatus={selectedStatus?.guardianId === guardian?.id ? selectedStatus : undefined}
-                />
+              {(props) => (
+                <PortalRoute {...props} syncChild={syncChild}
+                  syncStatus={selectedStatus?.guardianId === guardian?.id ? selectedStatus : undefined} />
               )}
             </Stack.Screen>
 
@@ -444,20 +430,30 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
-            <Stack.Screen name="ChildProfile">
-              {({ navigation }) => (
-                <ChildProfileScreen
+            <Stack.Screen name="ManageChild">
+              {({ navigation, route }) => (
+                <ManageChildScreen key={route.params.childId} childId={route.params.childId} pinStore={pinStore}
+                  offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
-                  onSaved={async (profile) => {
-                    addOrSelectChild(profile);
-                    refreshProfiles().catch(() => {});
-                    const consent = await loadConsent(profile._id).catch(() => null);
-                    if (!consent) {
-                      navigation.replace('Consent');
-                    } else {
-                      navigation.goBack();
-                    }
-                  }}
+                  onDone={(kind) => {
+                    if (navigationRef.current?.getCurrentRoute()?.key !== route.key) return;
+                    navigation.popTo('ParentPortal', { savedNotice: { kind, childId: route.params.childId } });
+                  }} />
+              )}
+            </Stack.Screen>
+
+            <Stack.Screen name="GuidedSetup">
+              {({ navigation, route }) => (
+                <GuidedSetupScreen
+                  pinStore={pinStore}
+                  syncChild={syncChild}
+                  resumeId={route.params?.resumeId}
+                  onBack={() => navigation.goBack()}
+                  onPause={(consent) => consent
+                    ? navigation.popTo('ParentPortal', { consentNotice: { childId: consent.childId, enabled: false } })
+                    : finishChildEdit(navigation, 'paused')}
+                  onDashboard={() => navigation.replace('Dashboard')}
+                  onPlay={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'ChildHome' }] })}
                 />
               )}
             </Stack.Screen>
@@ -483,6 +479,7 @@ export default function AppNavigator() {
                   onBack={() => navigation.goBack()}
                   onExit={() => finishChildEdit(navigation, 'paused')}
                   onComplete={runSync}
+                  onContinue={() => navigation.navigate('Goals')}
                 />
               )}
             </Stack.Screen>

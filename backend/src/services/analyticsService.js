@@ -1,4 +1,5 @@
 const GameProgress = require('../models/GameProgress');
+const { namedBySkill } = require('./practiceSkills');
 const { badRequest } = require('../utils/httpError');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -68,8 +69,9 @@ function resolvePeriod({ period = '7d', from, to, now = Date.now() } = {}) {
   };
 }
 
-function evaluateGoalsProgress({ goals = [], periodSessions = [], todayMinutes = 0 }) {
+function evaluateGoalsProgress({ goals = [], periodSessions = [], attempts = [], todayMinutes = 0 }) {
   const wordsCorrect = periodSessions.reduce((sum, s) => sum + (s.correct || 0), 0);
+  const named = namedBySkill(periodSessions, attempts);
 
   return goals.map((goal) => {
     if (goal.type === 'weekly_words') {
@@ -92,9 +94,9 @@ function evaluateGoalsProgress({ goals = [], periodSessions = [], todayMinutes =
     }
     return {
       goal,
-      current: periodSessions.length,
+      current: named.get(goal.skill)?.size ?? 0,
       target: null,
-      percent: periodSessions.length > 0 ? 100 : 0
+      percent: null
     };
   });
 }
@@ -167,16 +169,17 @@ function computeDashboardStats({
   now = Date.now(),
   tzOffsetMinutes = 0
 }) {
-  const progress = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes });
+  const progress = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes, latestBaseline, language: child?.language });
   const weekCutoff = now - WEEK_MS;
   const dayStart = GameProgress.startOfDayWithOffset(now, tzOffsetMinutes);
 
-  const sorted = [...sessions].sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+  const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
+    .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   const weekly = sorted.filter((s) => (s.endedAt || s.startedAt || 0) >= weekCutoff);
   const today = sorted.filter((s) => (s.endedAt || s.startedAt || 0) >= dayStart);
 
   const weeklyMinutes = Math.round(weekly.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-  const todayMinutes = Math.round(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
+  const todayMinutes = Math.floor(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
   const weeklyPracticed = weekly.reduce((sum, s) => sum + (s.practiced || 0), 0);
   const weeklyCorrect = weekly.reduce((sum, s) => sum + (s.correct || 0), 0);
   const weeklyStars = weekly.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0);
@@ -206,7 +209,7 @@ function computeDashboardStats({
       stars: weeklyStars
     },
     todayMinutes,
-    goalProgress: evaluateGoalsProgress({ goals, periodSessions: weekly, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, periodSessions: weekly, attempts: weeklyAttempts, todayMinutes }),
     activityLevels: progress.activities,
     vocabularyGrowth: computeVocabularyGrowth(sorted, now, 8),
     topHintedPrompts: summarizeHintHotspots(weeklyAttempts.length > 0 ? weeklyAttempts : attempts),
@@ -255,6 +258,7 @@ function formatReportText(report, lang = 'en') {
  */
 function buildPeriodReport({
   child,
+  latestBaseline = null,
   sessions = [],
   attempts = [],
   goals = [],
@@ -279,14 +283,21 @@ function buildPeriodReport({
     const ts = s.endedAt || s.startedAt || 0;
     return ts >= range.prevStartAt && ts < range.prevEndAt;
   });
-  const today = sessions.filter((s) => (s.endedAt || s.startedAt || 0) >= dayStart);
+  // Current goals keep their own time windows, even on a longer report.
+  const weekly = sessions.filter((s) => {
+    const at = s.endedAt || s.startedAt;
+    return at >= now - WEEK_MS && at <= now;
+  });
+  const today = weekly.filter((s) => (s.endedAt || s.startedAt || 0) >= dayStart);
 
-  const totalStars = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes }).totalStars;
+  const { totalStars, levels } = GameProgress.computeChildProgress(sessions, now, {
+    tzOffsetMinutes, latestBaseline, language: child?.language
+  });
   const practiced = inRange.reduce((sum, s) => sum + (s.practiced || 0), 0);
   const correct = inRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const prevCorrect = inPrevRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const minutes = Math.round(inRange.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-  const todayMinutes = Math.round(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
+  const todayMinutes = Math.floor(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
   const starsEarned = inRange.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0);
   const accuracyPercent = practiced > 0 ? Math.round((correct / practiced) * 100) : 0;
 
@@ -295,7 +306,9 @@ function buildPeriodReport({
   const rangeStress = stressSummaries.filter((s) => (s.at || 0) >= range.startAt && (s.at || 0) <= range.endAt);
   const rangeBreaks = breakEvents.filter((b) => (b.startedAt || 0) >= range.startAt && (b.startedAt || 0) <= range.endAt);
 
-  const activityProgress = GameProgress.computeChildProgress(inRange, now, { tzOffsetMinutes }).activities;
+  // Counts belong to the report period. Current levels reflect the full play history.
+  const activityProgress = GameProgress.computeChildProgress(inRange, now, { tzOffsetMinutes }).activities
+    .map((row) => ({ ...row, currentLevel: levels[row.activity].level, unlockedLevels: levels[row.activity].unlocked }));
   const topActivity = [...activityProgress].sort((a, b) => b.sessionsCount - a.sessionsCount)[0];
 
   const report = {
@@ -323,7 +336,7 @@ function buildPeriodReport({
     },
     primaryFocusActivity: topActivity && topActivity.sessionsCount > 0 ? topActivity.activity : null,
     activityBreakdown: activityProgress,
-    goalProgress: evaluateGoalsProgress({ goals, periodSessions: inRange, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, periodSessions: weekly, attempts, todayMinutes }),
     topHintedPrompts: summarizeHintHotspots(rangeAttempts),
     stressOverview: summarizeStressEvents(rangeStress, range.startAt),
     breaksCount: rangeBreaks.length,

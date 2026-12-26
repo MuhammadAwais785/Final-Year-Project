@@ -790,6 +790,62 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(fetched.body.goals).toEqual(validGoals);
     });
 
+    test('speech screening keeps measurements, scores only clear answers and rejects extra fields', async () => {
+      const taskIds = require('../src/models/speechTasks.json');
+      const responses = taskIds.map((taskId, index) => {
+        if (index === 0) return { taskId, result: 'said', attempts: 2, clarity: 85, responseMs: 420 };
+        if (index === 1) return { taskId, result: 'incorrect', attempts: 3, clarity: 0, responseMs: 1240 };
+        return { taskId, result: index % 2 ? 'skipped' : 'inconclusive', attempts: 3 };
+      });
+      const base = {
+        baselineId: 'spoken-1', childId, checklistVersion: 'speech-v2-ur', speechSchema: 2, taskIds, responses,
+        attempts: 1, status: 'complete', baselineScore: 50, startedAt: '2026-12-01T10:00:00.000Z',
+        completedAt: '2026-12-01T10:08:00.000Z'
+      };
+      const post = (body) => request(app).post(`/api/profiles/${childId}/baselines`)
+        .set('Authorization', `Bearer ${token}`).send(body);
+      const draft = await post({ ...base, responses: responses.slice(0, 1), status: 'incomplete', baselineScore: null, completedAt: null });
+      expect(draft.status).toBe(201);
+      expect(draft.body.baseline.responses[0]).toEqual(responses[0]);
+      for (const change of [{ heard: 'private' }, { audio: 'private' }, { responseMs: 6001 }, { clarity: -1 }]) {
+        expect((await post({ ...base, responses: [{ ...responses[0], ...change }, ...responses.slice(1)] })).status).toBe(400);
+      }
+      expect((await post({ ...base, baselineScore: 5 })).status).toBe(400);
+      expect((await post({ ...base, responses: responses.slice(1) })).status).toBe(400);
+      expect((await post({ ...base, taskIds: [...taskIds].reverse() })).status).toBe(400);
+      const saved = await post(base);
+      expect(saved.status).toBe(201);
+      expect(saved.body.baseline.responses).toEqual(responses);
+      const loaded = await request(app).get(`/api/profiles/${childId}/baselines`).set('Authorization', `Bearer ${token}`);
+      expect(loaded.body.latestCompleted).toMatchObject({ baselineScore: 50, responses });
+      const savedGoals = await request(app).put(`/api/profiles/${childId}/goals`).set('Authorization', `Bearer ${token}`)
+        .send({ goals: [{ id: 'speech', type: 'skill', skill: 'sounds' }] });
+      expect(savedGoals.body.goals).toContainEqual(expect.objectContaining({ skill: 'sounds' }));
+    });
+
+    test('the first sound level agrees across games and reports, independent of report language', async () => {
+      const taskIds = require('../src/models/speechTasks.json');
+      const answers = taskIds.map((taskId, i) => {
+        if (i < 5) return { taskId, result: 'skipped', attempts: 1 };
+        if (i < 8) return { taskId, result: 'incorrect', attempts: 3, clarity: 0 };
+        return { taskId, result: 'said', attempts: 1, clarity: 90 };
+      });
+      const auth = `Bearer ${token}`;
+      const result = await request(app).post(`/api/profiles/${childId}/baselines`).set('Authorization', auth).send({
+        baselineId: 'starting-level', childId, checklistVersion: 'speech-v2-en', speechSchema: 2, taskIds, responses: answers,
+        attempts: 1, status: 'complete', baselineScore: 80, startedAt: '2026-12-01T10:00:00.000Z',
+        completedAt: '2026-12-01T10:08:00.000Z'
+      });
+      expect(result.status).toBe(201);
+      for (const path of ['games/levels', 'games/progress', 'reports/dashboard']) {
+        const response = await request(app).get(`/api/${path}/${childId}`).set('Authorization', auth);
+        expect(response.body.levels.sound_imitation).toEqual({ level: 2, unlocked: [1, 2] });
+        expect(response.body.levels.object_naming.level).toBe(1);
+      }
+      const summary = await request(app).get(`/api/reports/summary/${childId}?lang=ur`).set('Authorization', auth);
+      expect(summary.body.activityBreakdown.find((a) => a.activity === 'sound_imitation').currentLevel).toBe(2);
+    });
+
     test('saves baseline screening, enforces 30-day rule (BR-6), and blocks extra fields (BR-20)', async () => {
       const base = {
         baselineId: 'b-1',

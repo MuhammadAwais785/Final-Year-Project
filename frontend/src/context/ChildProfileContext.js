@@ -1,31 +1,21 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useAuth } from './AuthContext';
 
 const ChildProfileContext = createContext(null);
 
 export function ChildProfileProvider({ children }) {
-  const [child, setChild] = useState(null);
-  const [childrenList, setChildrenList] = useState([]);
+  const { profiles } = useAuth();
+  const [selectedId, setSelectedId] = useState(null);
+  // The account's current list owns profile data. A rename, language change or
+  // removal takes effect everywhere without keeping stale copies of a child.
+  const child = profiles.find((profile) => profile._id === selectedId) ?? profiles[0] ?? null;
+  const setChild = useCallback((profile) => setSelectedId(profile?._id ?? null), []);
+  const clearChildren = useCallback(() => setSelectedId(null), []);
+  const value = useMemo(() => ({
+    child, setChild, childrenList: profiles, addOrSelectChild: setChild, clearChildren,
+  }), [child, profiles, setChild, clearChildren]);
 
-  const addOrSelectChild = useCallback((profile) => {
-    if (!profile) return;
-    setChild(profile);
-    setChildrenList((prev) => {
-      const exists = prev.some((p) => p._id === profile._id);
-      return exists ? prev.map((p) => (p._id === profile._id ? profile : p)) : [...prev, profile];
-    });
-  }, []);
-
-  const clearChildren = useCallback(() => {
-    setChild(null);
-    setChildrenList([]);
-  }, []);
-
-  return (
-    <ChildProfileContext.Provider
-      value={{ child, setChild, childrenList, setChildrenList, addOrSelectChild, clearChildren }}>
-      {children}
-    </ChildProfileContext.Provider>
-  );
+  return <ChildProfileContext.Provider value={value}>{children}</ChildProfileContext.Provider>;
 }
 
 export const useChildProfile = () => useContext(ChildProfileContext);

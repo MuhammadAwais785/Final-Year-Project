@@ -30,6 +30,37 @@ describe('Backend domain services', () => {
   });
 
   describe('analyticsService & pdfGenerator (M-09 / M-10 / CON-6)', () => {
+    test('current goals in dashboard and exports use the same week, verified prompts and complete daily minutes', () => {
+      const now = Date.UTC(2026, 11, 4, 12);
+      const ago = now - 9 * 86400000;
+      const data = {
+        now,
+        sessions: [
+          { clientId: 's', activity: 'object_naming', startedAt: now - 599999, endedAt: now, correct: 2 },
+          { clientId: 'older', activity: 'object_naming', startedAt: ago - 50000, endedAt: ago, correct: 1 }
+        ],
+        attempts: [
+          { sessionClientId: 's', promptId: 'cat', status: 'recognized' },
+          { sessionClientId: 's', promptId: 'cat', status: 'recognized' },
+          { sessionClientId: 's', promptId: 'dog', status: 'incorrect' },
+          { sessionClientId: 'older', promptId: 'bird', status: 'recognized' }
+        ],
+        goals: [
+          { type: 'skill', skill: 'naming_animals' }, { type: 'skill', skill: 'colours' },
+          { type: 'daily_minutes', target: 10 }, { type: 'weekly_words', target: 10 }
+        ]
+      };
+      const dashboard = computeDashboardStats(data);
+      const report = buildPeriodReport({ ...data, period: '30d' });
+      expect(report.goalProgress).toEqual(dashboard.goalProgress);
+      expect(report.goalProgress.map((goal) => goal.current)).toEqual([1, 0, 9, 2]);
+      expect(report.goalProgress[0].percent).toBeNull();
+      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('Animals - 1 different name said correctly in 7 days');
+      const html = buildReportHtml({ ...report, language: 'ur' });
+      expect(html).toContain('جانور');
+      expect(html).not.toContain('null%');
+    });
+
     test('computes previous-period deltas, goal progress, and valid multi-page PDF binary', () => {
       const now = Date.UTC(2026, 11, 4, 12, 0, 0);
       const dayMs = 24 * 60 * 60 * 1000;

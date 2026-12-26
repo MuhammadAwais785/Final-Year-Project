@@ -114,6 +114,39 @@ function deferred() {
 }
 
 describe('createWhisperRecognizer', () => {
+  test('screening measures onset in frames and signals the actual recording window', async () => {
+    const phases = [];
+    const { recognizer } = build({ stream: {
+      start(chunk) { chunk(toneB64(420, 0)); chunk(toneB64(500, 0.3)); },
+      stop() {},
+    } });
+    const result = await recognizer.recognize({ screening: true, acceptedAnswers: ['apple'], onPhase: (p) => phases.push(p) });
+    expect(result).toMatchObject({ status: 'recognized', responseMs: 420 });
+    expect(phases).toEqual(['listening', 'processing']);
+    expect(recognizer.bufferedChunks()).toBe(0);
+  });
+
+  test('Urdu screening keeps the profile language even on single sounds', async () => {
+    const { recognizer, context } = build({ context: fakeContext({ text: 'ما' }) });
+    await recognizer.recognize({ screening: true, language: 'ur', level: 1, acceptedAnswers: ['ما', 'ma'] });
+    const options = context.transcribeData.mock.calls[0][1];
+    expect(options.language).toBe('ur');
+    expect(options).not.toHaveProperty('prompt');
+  });
+
+  test('a blank sound transcript cannot pass by energy or be primed with the expected sound in screening', async () => {
+    const { recognizer, context } = build({ context: fakeContext({ text: '' }) });
+    const result = await recognizer.recognize({ screening: true, level: 1, acceptedAnswers: ['aa'] });
+    expect(result.status).toBe('inconclusive');
+    expect(context.transcribeData.mock.calls[0][1]).not.toHaveProperty('prompt');
+  });
+
+  test('no microphone frames is a capture error for screening, separate from silence', async () => {
+    const { recognizer } = build({ stream: { start() {}, stop() {} } });
+    expect(await recognizer.recognize({ screening: true })).toMatchObject({ error: 'engine' });
+    expect(await build({ mic: 'consentNeeded' }).recognizer.recognize({ screening: true }))
+      .toMatchObject({ error: 'consentNeeded' });
+  });
   test('forces language, never tells the model the answer, never saves audio', async () => {
     const { recognizer, context } = build({ context: fakeContext({ text: 'بلی۔' }) });
     const res = await recognizer.recognize({ acceptedAnswers: ['بلی', 'بلّی'], language: 'ur', listenMs: 2000 });

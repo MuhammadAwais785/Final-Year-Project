@@ -1,11 +1,11 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { validateAvatarInput } = require('../services/avatarValidator');
-const { badRequest } = require('../utils/httpError');
-const Attempt = require('./Attempt');
+const { badRequest, httpError } = require('../utils/httpError');
 
 const MIN_AGE = 3;
 const MAX_AGE = 7;
 const MAX_NAME_LENGTH = 30;
+const MAX_PROFILES = 5;
 const LANGUAGES = new Set(['en', 'ur']);
 
 /**
@@ -15,7 +15,7 @@ function validateProfileFields({ name, age, language }, { partial = false } = {}
   const payload = {};
 
   if (!partial || name !== undefined) {
-    const trimmed = String(name || '').trim();
+    const trimmed = typeof name === 'string' ? name.trim() : '';
     if (!trimmed) throw badRequest('Child name is required');
     if (trimmed.length > MAX_NAME_LENGTH) {
       throw badRequest(`Child name must be ${MAX_NAME_LENGTH} characters or fewer`);
@@ -24,7 +24,7 @@ function validateProfileFields({ name, age, language }, { partial = false } = {}
   }
 
   if (!partial || age !== undefined) {
-    const parsedAge = Number(age);
+    const parsedAge = typeof age === 'number' || typeof age === 'string' ? Number(age) : NaN;
     if (!Number.isInteger(parsedAge) || parsedAge < MIN_AGE || parsedAge > MAX_AGE) {
       throw badRequest(`Child age must be an integer between ${MIN_AGE} and ${MAX_AGE} (BR-1)`);
     }
@@ -32,11 +32,10 @@ function validateProfileFields({ name, age, language }, { partial = false } = {}
   }
 
   if (!partial || language !== undefined) {
-    const lang = language === undefined ? 'en' : language;
-    if (!LANGUAGES.has(lang)) {
+    if (!LANGUAGES.has(language)) {
       throw badRequest("Language must be 'en' or 'ur'");
     }
-    payload.language = lang;
+    payload.language = language;
   }
 
   return payload;
@@ -87,7 +86,13 @@ async function findByIdForGuardian(id, guardianId) {
 
 async function create({ guardianId, name, age, language }) {
   const fields = validateProfileFields({ name, age, language });
-  const { data, error } = await getSupabase()
+  const db = getSupabase();
+  const limitReached = () => httpError(409, `A parent can have up to ${MAX_PROFILES} child profiles`);
+  const existing = await db.from('child_profiles').select('id').eq('guardian_id', guardianId).limit(MAX_PROFILES);
+  throwIfSupabaseError(existing.error);
+  if (existing.data?.length >= MAX_PROFILES) throw limitReached();
+
+  const { data, error } = await db
     .from('child_profiles')
     .insert({
       guardian_id: guardianId,
@@ -98,8 +103,21 @@ async function create({ guardianId, name, age, language }) {
     .select('*')
     .single();
 
+  // The database serializes competing creates from different phones.
+  if (error?.code === 'PT409' && error.message === 'child_profile_limit') throw limitReached();
   throwIfSupabaseError(error);
   return toResponse(data);
+}
+
+// Match the exact version shown to the parent. A stale phone should never
+// overwrite a newly edited profile or remove one after its details changed.
+function ownedVersion(query, id, guardianId, version) {
+  const owned = query.eq('id', id).eq('guardian_id', guardianId);
+  if (version === undefined) return owned;
+  if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) {
+    throw badRequest('Invalid profile version');
+  }
+  return owned.eq('updated_at', version);
 }
 
 async function updateForGuardian(id, guardianId, updates) {
@@ -108,15 +126,13 @@ async function updateForGuardian(id, guardianId, updates) {
     throw badRequest('At least one profile field (name, age, language) is required');
   }
 
-  const { data, error } = await getSupabase()
-    .from('child_profiles')
-    .update({ ...fields, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('guardian_id', guardianId)
-    .select('*')
-    .maybeSingle();
+  const query = getSupabase().from('child_profiles').update({ ...fields, updated_at: new Date().toISOString() });
+  const { data, error } = await ownedVersion(query, id, guardianId, updates.expectedUpdatedAt).select('*').maybeSingle();
 
   throwIfSupabaseError(error);
+  if (!data && updates.expectedUpdatedAt && await findByIdForGuardian(id, guardianId)) {
+    throw httpError(409, 'Child profile has changed');
+  }
   return data ? toResponse(data) : null;
 }
 
@@ -142,30 +158,18 @@ async function updateAvatarForGuardian(id, guardianId, avatarInput) {
 }
 
 /**
- * Permanently removes a child profile and cleans up attempts belonging to its sessions.
+ * Foreign keys cascade through sessions to attempts in the same transaction (migration v8).
  */
-async function removeForGuardian(id, guardianId) {
-  const { data: childSessions, error: sessionsErr } = await getSupabase()
-    .from('sessions')
-    .select('client_id')
-    .eq('guardian_id', guardianId)
-    .eq('child_id', id);
-
-  throwIfSupabaseError(sessionsErr);
-  const sessionClientIds = (childSessions || []).map((s) => s.client_id).filter(Boolean);
-
-  const { data, error } = await getSupabase()
-    .from('child_profiles')
-    .delete()
-    .eq('id', id)
-    .eq('guardian_id', guardianId)
-    .select('id')
-    .maybeSingle();
+async function removeForGuardian(id, guardianId, version) {
+  const query = getSupabase().from('child_profiles').delete();
+  const { data, error } = await ownedVersion(query, id, guardianId, version).select('id').maybeSingle();
 
   throwIfSupabaseError(error);
+  if (!data && version && await findByIdForGuardian(id, guardianId)) {
+    throw httpError(409, 'Child profile has changed');
+  }
   if (!data) return null;
 
-  await Attempt.removeBySessionClientIds(guardianId, sessionClientIds);
   return { id: data.id, deleted: true };
 }
 

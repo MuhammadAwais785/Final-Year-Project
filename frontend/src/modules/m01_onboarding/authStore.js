@@ -31,13 +31,27 @@ export async function loadCachedProfiles() {
   return Array.isArray(list) ? list : [];
 }
 
-export async function saveCachedProfiles(profiles) {
-  await AsyncStorage.setItem(AUTH_PROFILES_KEY, JSON.stringify(Array.isArray(profiles) ? profiles : []));
+// Preserve the order of refresh, save, deletion and logout, even on slow storage.
+let cacheWrite = Promise.resolve();
+function queueProfiles(operation) {
+  cacheWrite = cacheWrite.then(operation, operation);
+  return cacheWrite;
+}
+
+export function saveCachedProfiles(profiles) {
+  return queueProfiles(async () => {
+    try {
+      await AsyncStorage.setItem(AUTH_PROFILES_KEY, JSON.stringify(Array.isArray(profiles) ? profiles : []));
+    } catch (error) {
+      await AsyncStorage.removeItem(AUTH_PROFILES_KEY);
+      throw error;
+    }
+  });
 }
 
 export async function clearAuthStorage() {
   await Promise.all([
     AsyncStorage.removeItem(AUTH_SESSION_KEY),
-    AsyncStorage.removeItem(AUTH_PROFILES_KEY),
+    queueProfiles(() => AsyncStorage.removeItem(AUTH_PROFILES_KEY)),
   ]);
 }

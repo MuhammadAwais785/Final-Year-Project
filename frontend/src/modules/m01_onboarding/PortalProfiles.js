@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import ParentIcon from '../../components/ParentIcon';
 import { colors, radius, shadows, spacing, textStyle, touch } from '../../theme';
 import { PORTAL_TEXT } from './portalText';
+import { CHILD_PROFILE_TEXT, PROFILE_LIMIT } from './childProfileText';
+import { useAuth } from '../../context/AuthContext';
 
 function ProfileChoice({ profile, selected, onSelect, language }) {
   const rtl = language === 'ur';
@@ -32,18 +34,42 @@ function ProfileChoice({ profile, selected, onSelect, language }) {
   );
 }
 
-export default function PortalProfiles({ profiles, child, onSelect, onAdd, language }) {
+function LimitNotice({ language }) {
+  const { refreshProfiles } = useAuth();
+  const t = CHILD_PROFILE_TEXT[language];
+  const [status, setStatus] = useState('idle');
+  const refresh = async () => {
+    setStatus('loading');
+    try {
+      await refreshProfiles();
+      setStatus('idle');
+    } catch {
+      setStatus('failed');
+    }
+  };
+  return <View style={styles.limit}>
+    <Text style={[textStyle('label', language), styles.detail]}>{t.full}</Text>
+    <ActionButton variant="quiet" testID="refresh-profiles" title={t.refresh} language={language}
+      disabled={status === 'loading'} leading={<ParentIcon name="retry" size={18} />} onPress={refresh} />
+    {status === 'failed' && <Text accessibilityRole="alert" style={[textStyle('label', language), styles.detail]}>{t.refreshFailed}</Text>}
+  </View>;
+}
+
+export default function PortalProfiles({ profiles, child, onSelect, onAdd, onManage, language }) {
   const t = PORTAL_TEXT[language];
   const rtl = language === 'ur';
   const { width, fontScale } = useWindowDimensions();
   const stack = width / fontScale < 335;
   // A newly created profile can be selected before the server list refreshes.
   const options = child?._id && !profiles.some((p) => p._id === child._id) ? [child, ...profiles] : profiles;
+  const full = options.length >= PROFILE_LIMIT;
   return (
     <View style={styles.card}>
       <View style={[styles.row, rtl && styles.reverse, stack && styles.stacked]}>
-        <Text accessibilityRole="header" style={[textStyle('labelLg', language), styles.title]}>{t.activeChild}</Text>
-        {options.length > 0 && (
+        <Text accessibilityRole="header" style={[textStyle('labelLg', language), styles.title]}>
+          {t.activeChild}{options.length ? `  ·  ${options.length}/${PROFILE_LIMIT}` : ''}
+        </Text>
+        {options.length > 0 && !full && (
           <Pressable testID="nav-add-child" accessibilityRole="button" onPress={onAdd}
             style={({ pressed }) => [styles.row, rtl && styles.reverse, styles.add, pressed && styles.pressed]}>
             <ParentIcon name="add" size={18} />
@@ -64,11 +90,18 @@ export default function PortalProfiles({ profiles, child, onSelect, onAdd, langu
           ))}
         </View>
       )}
+      {child?._id && onManage && (
+        <ActionButton testID="manage-child" title={CHILD_PROFILE_TEXT[language].manage}
+          variant="soft" language={language} leading={<ParentIcon name="account" size={20} />}
+          onPress={() => onManage(child._id)} />
+      )}
+      {full && <LimitNotice language={language} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  limit: { paddingTop: spacing.sm },
   card: { backgroundColor: colors.card, borderRadius: radius.bubble, padding: spacing.md,
     paddingTop: spacing.sm, gap: spacing.xs, ...shadows.card },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },

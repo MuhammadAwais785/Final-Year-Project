@@ -65,6 +65,15 @@ afterEach(async () => {
 });
 
 describe('answers (UC-11)', () => {
+  test('saved focus affects the first picture but never changes an explicit easy round', async () => {
+    await render([], { itemIds: undefined, roundSize: 6, focusSkills: ['naming_animals'] });
+    const picture = () => root().findByProps({ testID: 'prompt-picture' }).props.name;
+    expect(['cat', 'dog', 'fish', 'duck', 'bird']).toContain(picture());
+    await act(async () => tree.unmount());
+    await render([], { itemIds: ['ball'], roundSize: 1, focusSkills: ['naming_animals'] });
+    expect(picture()).toBe('ball');
+  });
+
   test('starts by listening with the question and an indicator', async () => {
     await render([]);
     expect(bubble()).toBe('What is this?');

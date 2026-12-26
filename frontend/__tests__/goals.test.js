@@ -1,4 +1,4 @@
-import { addableGoals, suggestGoals, validateGoals, weakestSkill } from '../src/modules/m01_onboarding/goals';
+import { editableGoals, practiceSplit, suggestGoals, toggleSkill, validateGoals, weakestSkill } from '../src/modules/m01_onboarding/goals';
 import { GOALS } from '../src/utils/constants';
 
 const baseline = (results) => ({
@@ -99,12 +99,28 @@ describe('validateGoals', () => {
   });
 });
 
-describe('addableGoals', () => {
-  test('offers only what is missing and nothing at the maximum', () => {
+describe('Practice plan', () => {
+  test('preserves existing targets and adds only missing suggestions', () => {
+    const custom = { id: 'w', type: 'weekly_words', target: 13 };
+    const plan = editableGoals([custom], baseline({ cat: 'inconclusive' }), 3);
+    expect(plan).toEqual([custom, expect.objectContaining({ target: 5 }), expect.objectContaining({ skill: 'naming_animals' })]);
+    expect(editableGoals(plan, null, 7)).toEqual(plan);
+  });
+
+  test('keeps both required numeric goals, toggles skills and refuses a sixth goal', () => {
     const base = suggestGoals(null, 5);
-    expect(addableGoals(base).map((g) => g.type)).toEqual(['skill']);
-    expect(addableGoals([]).map((g) => g.type)).toEqual(['weekly_words', 'daily_minutes', 'skill']);
-    const full = [...base, { id: 'a', type: 'skill', skill: 'colours' }, { id: 'b', type: 'skill', skill: 'naming_food' }];
-    expect(addableGoals(full)).toEqual([]);
+    const full = toggleSkill(toggleSkill(base, 'colours'), 'naming_food');
+    expect(full).toHaveLength(5);
+    expect(toggleSkill(full, 'naming_animals')).toBe(full);
+    expect(toggleSkill(full, 'unknown')).toBe(full);
+    expect(toggleSkill(toggleSkill(full, 'naming_food'), 'colours')).toEqual(base);
+  });
+
+  test('split examples always add up to the selected time and hide for invalid input', () => {
+    expect(practiceSplit(5)).toEqual([2, 3]);
+    expect(practiceSplit(10)).toEqual([5, 5]);
+    expect(practiceSplit(30)).toEqual([15, 15]);
+    expect(practiceSplit(31)).toBeNull();
+    expect(practiceSplit(null)).toBeNull();
   });
 });

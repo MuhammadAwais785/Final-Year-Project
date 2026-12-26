@@ -1,0 +1,8 @@
+{
+  "naming_animals": ["cat", "dog", "fish", "duck", "bird"],
+  "naming_food": ["apple", "milk", "banana", "mango", "egg"],
+  "naming_objects": ["ball", "car", "book", "sun", "house", "tree"],
+  "colours": ["red", "blue", "green", "yellow", "orange", "purple", "pink", "black", "white", "brown"],
+  "sounds": ["aa", "ee", "oo", "ma", "ba", "pa", "ba-ba", "ma-ma", "pa-pa", "ta-ta", "da-da", "na-na",
+    "word_ball", "word_cat", "word_dog", "word_fish", "word_milk", "word_sun"]
+}

@@ -39,14 +39,14 @@ router.get('/content', requireAuth, (req, res) => {
 });
 
 router.get('/levels/:childId', requireAuth, ownedChild, async (req, res) => {
-  const result = await GameProgress.getLevelsForChild(req.guardianId, req.params.childId);
+  const result = await GameProgress.getLevelsForChild(req.guardianId, req.params.childId, req.childProfile.language);
   res.json(result);
 });
 
 router.get('/progress/:childId', requireAuth, ownedChild, async (req, res) => {
   const tzOffsetMinutes = parseTzOffset(req.query.tzOffsetMinutes);
   const progress = await GameProgress.getProgressForChild(req.guardianId, req.params.childId, Date.now(), {
-    tzOffsetMinutes
+    tzOffsetMinutes, language: req.childProfile.language
   });
   res.json(progress);
 });

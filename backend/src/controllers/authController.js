@@ -548,7 +548,8 @@ async function setPin(req, res) {
 /**
  * Verifies a 4-digit parent PIN with per-account 5-attempt / 5-minute lockout (BR-34).
  */
-async function verifyPin(req, res) {
+// A destructive operation must verify the current account PIN in the same request.
+async function requireParentPin(req, res, next) {
   const validPin = validatePin(req.body?.pin);
   const guardian = await Guardian.findByIdWithSecrets(req.guardianId);
   if (!guardian) {
@@ -579,7 +580,12 @@ async function verifyPin(req, res) {
     await Guardian.setPinLockState(guardian.id, { failedAttempts: 0, lockedUntil: null });
   }
 
-  return res.json({ valid: true, pinVersion: pinVersion(guardian.pin_hash) });
+  res.locals.pinVersion = pinVersion(guardian.pin_hash);
+  return next();
+}
+
+function verifyPin(req, res) {
+  return requireParentPin(req, res, () => res.json({ valid: true, pinVersion: res.locals.pinVersion }));
 }
 
 module.exports = {
@@ -599,5 +605,6 @@ module.exports = {
   resetPassword,
   deleteMe,
   setPin,
+  requireParentPin,
   verifyPin
 };

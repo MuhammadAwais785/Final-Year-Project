@@ -10,13 +10,20 @@ import { RESULT_TEXT } from './baselineResultText';
 import { compareBaselines, summariseBaseline } from './baselineAnalysis';
 import { BASELINE_TEXT, formatDate } from './baselineText';
 import { GOALS_TEXT } from './goalsText';
+import { SPEECH_TEXT } from './speechScreeningText';
+import SpeechResultCards from './SpeechResultCards';
 
 function LatestResult({ result, language, name }) {
   const t = RESULT_TEXT[language];
   const rtl = language === 'ur';
   const script = /[\u0600-\u06ff]/.test(name) ? 'ur' : 'en';
   const { named, attempted, notYet, skipped, score } = result;
-  const counts = [[t.named, named], [t.notYet, notYet], [t.skipped, skipped]];
+  const speech = result.sections && SPEECH_TEXT[language];
+  const counts = speech
+    ? [[speech.correct, named], [speech.needsPractice, notYet], [speech.unclear, result.unclear], [t.skipped, skipped]]
+    : [[t.named, named], [t.notYet, notYet], [t.skipped, skipped]];
+  const description = speech ? (attempted ? speech.total(named, attempted) : speech.noData)
+    : !result.responses.length ? t.missing : attempted ? t.score(named, attempted) : t.noAnswers;
   return <View style={styles.summary}>
     <View style={[styles.row, rtl && styles.reverse]}>
       <ParentIcon name="clipboard" color={colors.brand} background={colors.card} />
@@ -31,7 +38,7 @@ function LatestResult({ result, language, name }) {
         {score == null ? t.noScore : `${score}%`}
       </Text>
       <Text style={[textStyle('body', language), styles.white]}>
-        {!result.responses.length ? t.missing : attempted ? t.score(named, attempted) : t.noAnswers}
+        {description}
       </Text>
     </View>
     {!!result.responses.length && <View style={[styles.counts, rtl && styles.reverse]}>
@@ -40,17 +47,21 @@ function LatestResult({ result, language, name }) {
         <Text style={[textStyle('label', language), styles.light]}>{label}</Text>
       </View>)}
     </View>}
-    {skipped > 0 && <Text style={[textStyle('labelSm', language), styles.light]}>{t.scoreHint}</Text>}
+    {(skipped > 0 || result.unclear > 0) && <Text style={[textStyle('labelSm', language), styles.light]}>
+      {speech ? speech.excluded : t.scoreHint}
+    </Text>}
   </View>;
 }
 
 function ResultBreakdown({ result, language, wordLanguage, checklist }) {
   const t = RESULT_TEXT[language];
   const flip = language === 'ur' && styles.reverse;
-  const labels = { said: t.named, inconclusive: t.notYet, skipped: t.skipped };
+  const speech = result.sections && SPEECH_TEXT[language];
+  const labels = speech ? { said: speech.correct, incorrect: speech.needsPractice, inconclusive: speech.unclear, skipped: t.skipped }
+    : { said: t.named, inconclusive: t.notYet, skipped: t.skipped };
   if (!result.responses.length) return null;
   return <>
-    {result.areas.some((area) => area.attempted > 0) &&
+    {!speech && result.areas.some((area) => area.attempted > 0) &&
       <ParentCard title={t.areas} icon="target" language={language}>
         {result.areas.map(({ skill, named, attempted }) => (
           <View key={skill} style={[styles.row, flip]}>
@@ -59,18 +70,20 @@ function ResultBreakdown({ result, language, wordLanguage, checklist }) {
           </View>
         ))}
       </ParentCard>}
-    <ParentCard title={t.byWord} icon="bulb" iconBackground={colors.portalSun} iconColor={colors.portalGold} language={language}>
+    <ParentCard title={speech ? speech.details : t.byWord} icon="bulb" iconBackground={colors.portalSun} iconColor={colors.portalGold} language={language}>
       {result.responses.map(({ taskId, attempts, result: outcome }, index) => {
-        const word = checklist.tasks.find((task) => task.id === taskId)?.word?.[wordLanguage];
+        const task = checklist.tasks.find((entry) => entry.id === taskId);
+        const word = task?.word?.[wordLanguage];
         return <View key={taskId} style={[styles.row, styles.wordRow, flip, index > 0 && styles.divider]}>
           <View style={styles.word}>
+            {speech && <Text style={[textStyle('labelSm', language), styles.muted]}>{speech[task?.section]}</Text>}
             <Text style={[textStyle('labelLg', word ? wordLanguage : language), styles.ink, flip ? styles.right : styles.left]}>
               {word || t.picture(index + 1)}
             </Text>
             {outcome !== 'skipped' && !!attempts &&
               <Text style={[textStyle('labelSm', language), styles.muted]}>{t.attempts(attempts)}</Text>}
           </View>
-          <View style={[styles.tag, outcome === 'said' && styles.success, outcome === 'inconclusive' && styles.practice]}>
+          <View style={[styles.tag, outcome === 'said' && styles.success, outcome === (speech ? 'incorrect' : 'inconclusive') && styles.practice]}>
             <Text style={[textStyle('label', language), styles.ink]}>{labels[outcome]}</Text>
           </View>
         </View>;
@@ -79,7 +92,7 @@ function ResultBreakdown({ result, language, wordLanguage, checklist }) {
   </>;
 }
 
-export default function BaselineResults({ history, name, language, wordLanguage, checklist, onStart, resume, onDone }) {
+export default function BaselineResults({ history, name, language, wordLanguage, checklist, onStart, resume, onDone, doneLabel }) {
   const t = RESULT_TEXT[language];
   const comparison = compareBaselines(history);
   const available = new Date(nextScreeningAt(history[0]));
@@ -87,6 +100,8 @@ export default function BaselineResults({ history, name, language, wordLanguage,
   const next = formatDate(available, language);
   return <>
     <LatestResult result={comparison.latest} name={name} language={language} />
+    {comparison.latest.sections && <SpeechResultCards result={comparison.latest} language={language} />}
+    {doneLabel && onDone && <ActionButton testID="close-baseline-results" variant="brand" title={doneLabel} language={language} onPress={onDone} />}
     {onStart
       ? <ActionButton variant="brand" language={language} testID="start-baseline"
         title={resume ? t.resume : t.start} onPress={onStart} />
@@ -104,8 +119,8 @@ export default function BaselineResults({ history, name, language, wordLanguage,
         </View>;
       })}
     </ParentCard>}
-    <Text style={[textStyle('labelSm', language), styles.muted]}>{t.note}</Text>
-    {onDone && <ActionButton testID="close-baseline-results" variant="brand" title={t.done} language={language} onPress={onDone} />}
+    {!comparison.latest.sections && <Text style={[textStyle('labelSm', language), styles.muted]}>{t.note}</Text>}
+    {!doneLabel && onDone && <ActionButton testID="close-baseline-results" variant="brand" title={t.done} language={language} onPress={onDone} />}
   </>;
 }
 

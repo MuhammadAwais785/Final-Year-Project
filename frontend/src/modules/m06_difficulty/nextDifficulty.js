@@ -5,7 +5,7 @@
  * have been unlocked (BR-14, BR-4, FR-14).
  *
  * Rules:
- *   • Start at level 1, or at the last level played (the baseline is not used here).
+ *   • Start with a supported baseline level, then use completed gameplay history.
  *   • Promote one step after PROMOTE_AFTER_CORRECT correct answers IN A ROW.
  *   • Only promote between rounds, never mid-round (BR-14).
  *   • Never demote — once a level is unlocked it stays unlocked.
@@ -25,7 +25,7 @@
  * @returns {{ level: number, unlocked: number[] }}
  */
 
-import { DIFFICULTY, LEVELS } from '../../utils/constants';
+import { ACTIVITIES, DIFFICULTY, LEVELS } from '../../utils/constants';
 
 /** How many correct-in-a-row before we promote (from constants). */
 const PROMOTE_AFTER = DIFFICULTY.PROMOTE_AFTER_CORRECT; // default 3
@@ -54,13 +54,21 @@ function derivedUnlocked(history, startLevel) {
   return LEVELS.filter((l) => seen.has(l));
 }
 
-export function nextDifficulty(childId, activity, history = []) {
-  // Determine current level from the last history entry, else start at level 1
+// Only imitation has a second content tier. Start with syllables only if the
+// child copied every sound and most of the full screening was scoreable.
+export function startingLevel(activity, map) {
+  if (activity !== ACTIVITIES.SOUND_IMITATION || !map) return LEVELS[0];
+  const sounds = map.sections.find((s) => s.section === 'sound');
+  return sounds?.named === 5 && map.attempted >= 15 && map.score >= 80 ? LEVELS[1] : LEVELS[0];
+}
+
+export function nextDifficulty(childId, activity, history = [], map = null) {
   const lastEntry = history.length > 0 ? history[history.length - 1] : null;
-  const currentLevel = lastEntry?.level ?? LEVELS[0];
+  const currentLevel = lastEntry?.level ?? startingLevel(activity, map);
   const currentIdx   = LEVELS.indexOf(currentLevel);
 
   const unlocked = derivedUnlocked(history, currentLevel);
+  if (!unlocked.includes(LEVELS[0])) unlocked.unshift(LEVELS[0]);
 
   // Check for promotion
   const streak = trailingCorrect(history, currentLevel);
@@ -111,4 +119,13 @@ export function sessionsToHistory(sessions = [], activity = null) {
     });
   }
   return history;
+}
+
+/** The dashboard and Child Mode share the same initial and unlocked levels. */
+export function summarizeActivityLevels(childId, sessions = [], map) {
+  return Object.values(ACTIVITIES).map((activity) => {
+    const history = sessionsToHistory(sessions, activity);
+    const { level, unlocked } = nextDifficulty(childId, activity, history, map);
+    return { activity, level, unlocked };
+  });
 }

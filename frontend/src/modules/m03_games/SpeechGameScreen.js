@@ -38,9 +38,6 @@ const persist = (sessions, childId, activity, level, startedAt, endedAt, state, 
     .catch(() => {});
 };
 
-// `avoid` = the prompt that ended the last round, so Play again never opens with it (BR-15).
-const newRound = (ids, size, avoid) => createRound(pickPrompts(ids, size, Math.random, avoid));
-
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
  * `content` is { itemById(id), itemIds(level), text: { en, ur }, activity, scoreByLevel? }; PromptCard shows an icon or a swatch.
@@ -57,6 +54,8 @@ export default function SpeechGameScreen({
   recognizer = defaultRecognizer,
   voice = defaultVoice,
   itemIds,
+  orderPrompts,
+  reviewIds,
   level,
   roundSize = GAME.ROUND_SIZE,
   startStars = 0,
@@ -72,7 +71,17 @@ export default function SpeechGameScreen({
   const text = content.text[language];
   const ids = itemIds ?? content.itemIds();
 
-  const [round, setRound] = useState(() => newRound(ids, roundSize));
+  const newRound = (avoid) => {
+    // Preserve level and age filters. The first round brings missed words to
+    // the front within each focus category. A replay uses the normal shuffle.
+    const review = !avoid && reviewIds?.length;
+    const order = (shuffled, size) => {
+      if (review) shuffled.sort((a, b) => Number(reviewIds.includes(b)) - Number(reviewIds.includes(a)));
+      return orderPrompts ? orderPrompts(shuffled, size) : shuffled;
+    };
+    return createRound(pickPrompts(ids, roundSize, Math.random, avoid, order));
+  };
+  const [round, setRound] = useState(() => newRound());
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
   const [view, setView] = useState({ feedback: null, earned: 0, heard: null });
@@ -167,7 +176,7 @@ export default function SpeechGameScreen({
   };
 
   const playAgain = () => {
-    const fresh = newRound(ids, roundSize, round.promptIds[round.promptIds.length - 1]);
+    const fresh = newRound(round.promptIds[round.promptIds.length - 1]);
     roundRef.current = fresh;
     startedAtRef.current = now();
     setRound(fresh);

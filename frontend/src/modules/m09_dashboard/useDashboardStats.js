@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
 import { getGoals } from '../m01_onboarding/goalsStore';
+import { speechMap } from '../m01_onboarding/speechMap';
+import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { getRewards } from '../m03_games/rewardStore';
 import { getAttempts, getSessions } from '../m03_games/sessionStore';
 import { getStressSummaries } from '../m05_vision_ai/stressStore';
@@ -97,8 +99,14 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
   };
 }
 
-export default function useDashboardStats(childId, offline) {
+export default function useDashboardStats(childId, offline, language) {
   const { records, phase, retry } = useProgressRecords(childId, offline, true);
-  const stats = useMemo(() => records && computeDashboardStats(records), [records]);
-  return { phase, retry, stats };
+  const baseline = useBaselineHistory(childId);
+  const latest = baseline.history?.[0];
+  const stats = useMemo(() => {
+    if (!records) return null;
+    const map = speechMap(latest);
+    return computeDashboardStats({ ...records, map: map?.language === language ? map : null });
+  }, [records, latest, language]);
+  return { phase, retry, stats, baseline };
 }

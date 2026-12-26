@@ -36,7 +36,7 @@ export const WHISPER_MODELS = {
 };
 
 /**
- * Which model listens. Single sounds and syllables (Sound Imitation levels 1-2) always use the English one:
+ * In the game, single sounds and syllables (Sound Imitation levels 1-2) use the English model:
  * the Urdu model knows whole words only, and "ma" or "ba-ba" sound the same in both languages. The Urdu items
  * also accept Roman spellings ("ma"), so the English text can still be scored.
  */
@@ -224,9 +224,11 @@ export function createWhisperRecognizer({
     if (current) current.abort();
   }
 
-  function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level, childId } = {}) {
+  function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level, childId,
+    screening = false, onPhase } = {}) {
     cancel(); // one listen at a time
-    const listenIn = modelLanguage(language, level);
+    // Baseline measurements use the profile model for every section (BR-21).
+    const listenIn = modelLanguage(language, screening ? undefined : level);
 
     return new Promise((resolve) => {
       const run = { done: false, chunks: [], timer: null, wake: null, streaming: false, job: null };
@@ -262,19 +264,22 @@ export function createWhisperRecognizer({
         resolve(result);
       };
       run.abort = () => finish({ ...NO_RESPONSE });
+      const failed = (reason) => finish(screening ? { ...INCONCLUSIVE, error: reason } : { ...INCONCLUSIVE });
 
       (async () => {
         const mic = await checkMicrophone(childId);
         if (run.done) return undefined;
-        if (mic !== 'granted') return finish({ ...INCONCLUSIVE }); // engine problem, not the child's miss
+        if (mic !== 'granted') return failed(mic);
         const ctx = typeof getContext === 'function' ? await getContext(listenIn) : null;
         if (run.done) return undefined;
-        if (!ctx) return finish({ ...INCONCLUSIVE });
+        if (!ctx) return failed('engine');
 
         // Record into memory only (BR-20, SEC-1): nothing is written to disk.
         // The recording ends at end-of-speech, or at listenMs (the hard cap), whichever comes first.
         const ended = new Promise((wake) => { run.wake = wake; });
+        let responseMs = null;
         const endOfSpeech = createEndOfSpeech({
+          onSpeechStart: (ms) => { responseMs = Math.min(ms, listenMs); },
           voicedRms: SPEECH_AUDIO.VOICED_RMS,
           startFrames: SPEECH_AUDIO.START_FRAMES,
           minSpeechMs: SPEECH_AUDIO.MIN_SPEECH_MS,
@@ -293,13 +298,17 @@ export function createWhisperRecognizer({
           return undefined;
         }
         // The cap counts from when the recorder is really running, not from before it started.
+        onPhase?.('listening');
         run.timer = setTimer(() => run.wake(), listenMs);
         await ended;
         if (run.done) return undefined;
         await stopStream();
+        if (run.done) return undefined;
+        onPhase?.('processing');
 
         let pcm = concatChunks(run.chunks);
         run.chunks.length = 0;
+        if (screening && !pcm.length) return failed('engine');
         const stats = computeAudioStats(pcm);
         // Silence or a click (BR-22: do not guess): skip the model entirely (saves ~3 s and avoids invented words).
         if (stats.durationMs < SPEECH_AUDIO.MIN_VOICED_MS || stats.peakRms < SPEECH_AUDIO.MIN_PEAK_RMS) {
@@ -313,7 +322,7 @@ export function createWhisperRecognizer({
         run.job = ctx.transcribeData(pcm.buffer, {
           language: listenIn,
           // Words get no prompt: told the answer, the model writes it even for a near miss ("eelow" → "yellow").
-          ...(level === 1 || level === 2 ? { prompt: promptFor(acceptedAnswers, listenIn) } : {}),
+          ...(!screening && (level === 1 || level === 2) ? { prompt: promptFor(acceptedAnswers, listenIn) } : {}),
           maxLen: 0,
           maxThreads: MAX_THREADS,
           temperatureInc: 0, // no fallback re-decoding
@@ -323,8 +332,12 @@ export function createWhisperRecognizer({
         pcm = null;
         const res = await run.job.promise;
         if (run.done) return undefined;
-        return finish(resultFromRecording({ raw: res?.result, stats, acceptedAnswers, level }));
-      })().catch(() => finish({ ...INCONCLUSIVE })); // a thrown engine error is not the child's miss
+        const result = resultFromRecording({ raw: res?.result, stats, acceptedAnswers, level });
+        if (!screening) return finish(result);
+        // Loudness alone cannot establish which sound was said in a screening.
+        if (result.status === 'recognized' && !result.heard) return finish({ ...INCONCLUSIVE });
+        return finish({ ...result, responseMs });
+      })().catch(() => failed('engine'));
     });
   }
 

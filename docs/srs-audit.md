@@ -1,0 +1,346 @@
+# Silent Screen | SRS aur maujooda app
+
+**26 December 2026** · Local branch `awais` · Base commit `536a5bd` · Working tree ke changes bhi dekhe gaye.
+
+**27 December 2026 · M-01 update** — Guided setup, practice topics aur voice baseline ka local code update hua. Sections 2 aur 3 mein flow, decisions aur verification ki tafseel hai. Word copy aur section 1 ki ginti 26 December ke audit ka record hain.
+
+**Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
+
+## 1. Seedhi baat
+
+Parent account bana kar bachay ki profile, permissions, baseline aur goals set kar sakta hai. Bacha tasveer ka naam bol sakta hai, rang pehchan sakta hai aur awaaz dohra sakta hai. Phone par speech recognition ka code laga hua hai. Parent ko practice ka record aur bunyadi report milti hai.
+
+**Sab se aham kami** — Live camera se bachay ke expressions game tak nahi aa rahe. Camera aur summary sharing ki ijazat ho to bina live frames ke bhi code fixed stress values save kar sakta hai. In numbers ko bachay ki asal halat samajhna ghalat hoga. Filhal demo mein camera aur mood sharing off rakhna behtar hai.
+
+| Code ki surat-e-haal | Ginti | Matlab |
+| --- | --- | --- |
+| Bunyadi flow bana | 6 | Main kaam shuru se result tak code mein juda hai. Kuch sharaait ya phone par tasdeeq abhi baqi hain. |
+| Adhoora | 20 | Kuch hissa chalta hai ya uska code hai. SRS ka ek aham natija ya connection abhi missing hai. |
+| Baqi | 3 | Requirement ka asal natija app mein nahi mila. Related helper ya doosri screen ho sakti hai. |
+
+Ye **29 functional requirements** ka hisaab hai. 32 use cases mein admin ke 3 alag kaam bhi hain. Ginti ko project completion percentage na samjhein. Is review mein app run, tests, live server, network capture ya bachon ke saath evaluation nahi ki gayi. Koi requirement formally pass declare nahi ki gayi.
+
+**Kis ka kya kaam hai** — App 3–7 saal ke bachon ke liye English aur Urdu mein speech practice deti hai. Parent setup, ijazat, shuru ki practice aur reports sambhalta hai. Bacha sunta, bolta aur dobara koshish karta hai. Therapist sirf parent ki bheji report dekhta hai. Admin content sambhalta hai. Medical diagnosis, treatment, live therapist video call aur raw voice ya face ko cloud par process karna scope se bahar hain.
+
+## 2. Parent pehli dafa app kaise chalaye
+
+1. **Welcome → Create account** — 3 intro screens hain. Parent apna naam, email aur password de. Email par aaya 6-digit code 15 minute mein verify kare. Purana account ho to **Sign in** kare. Account banane ke liye internet chahiye.
+2. **Home → Parent Portal** — Pehli dafa 4-digit PIN online banaye aur confirm kare. Baad mein isi phone par pehle se confirm hua PIN offline check ho sakta hai. 5 ghalat koshishon par 5 minute ka lock hai. **Forgot PIN** mein account password ke saath online naya PIN banta hai.
+3. **Add child** — Naam, umar 3–7 aur English ya Urdu select kare. Nayi profile server par save hoti hai. Parent ki screen ki language aur bachay ki practice language alag settings hain.
+4. **Consent & permissions** — Nayi profile ke baad ye screen khulti hai. Bachay ki local voice practice ke liye ijazat de, PIN se confirm kare aur phone ka microphone allow kare. Camera aur uske results ki sharing alag hain aur shuru mein off hain. Camera deny ho to usay off rakh kar dobara save kare. Mic ke baghair speech games nahi khultin.
+5. **Parent Portal → Baseline screening** — Bachay ke saath neeche wala pehla jaiza le. Baad mein isi option se result ya adhoora jaiza dobara khulta hai.
+6. **Learning goals** — Haftay ke alfaaz, roz ka waqt aur 1 se 3 topics chunein. **Doctor customisation** mein naam aur background badal sakta hai.
+7. **Home → Child Mode** — Agar ek se zyada profiles hain to sahi bachay ko chune. Pehli dafa saath baith kar ek chhota round karwaye. Har game ek hi sitting mein karwana zaroori nahi.
+8. **Parent Portal → Progress dashboard → Weekly reports** — Date, minutes, sahi jawab, hints aur goals dekhe. Sync status check kare. PDF server ke paas pohanch chuke records se banti hai. Offline ya pending data ki wajah se screen aur PDF alag ho sakti hain.
+
+### 27 December · Guided setup ka naya flow
+
+**FR-1 se FR-3, UC-1 se UC-4, BR-4 aur BR-7** — Server confirm kare ke account mein koi child nahi hai to Home se PIN screen khud khulti hai. PIN ke baad **Get started** se chaar steps hain. Pehle se bani profiles ka purana flow barqarar hai. Doosra child add karne ke liye **Parent Portal → Add child** kholein.
+
+1. **Child profile** — Naam, 3–7 saal aur practice language. Profile online save hoti hai. Agar uske baad phone par save fail ho to retry usi profile ko dobara locally save karti hai.
+2. **Permissions** — PIN ke saath permission confirm karein. Mic off save karne se setup rukta hai. Camera optional hai.
+3. **Baseline screening** — Parent bachay ke saath 20 sawal kar sakta hai. **Save and continue later** se adhoora jaiza dobara khulta hai. **Skip screening for now** se parent ka faisla record hota hai aur shuru ke goals milte hain.
+4. **Learning goals** — Weekly words, daily minutes aur focus skill save karein. Phir **Start Child Mode** ya **View progress dashboard** chunein. Child Mode se Back karne par parent screens nahi khultin.
+
+**Resume** — Is phone par ek adhoori profile ho to PIN ke baad setup dobara khulta hai. Kai bachay hon to Parent Portal mein sahi profile chunein aur **Continue setup** dabayein. Har child ke liye setup aur skip ka status isi phone par hai. Naye device ya reinstall par ye flags sync nahi hote. Profile banne se pehle unsaved form aur PIN dobara bharna hoga. Saved baseline answers aur goals apne maujooda stores aur sync ka istemal karte hain.
+
+**Code aur checks** — [GuidedSetupScreen](../frontend/src/modules/m01_onboarding/GuidedSetupScreen.js), [setupStore](../frontend/src/modules/m01_onboarding/setupStore.js), [useGuidedSetup](../frontend/src/modules/m01_onboarding/useGuidedSetup.js), [useSetupEntry](../frontend/src/modules/m01_onboarding/useSetupEntry.js) aur [guided setup tests](../frontend/__tests__/guidedSetup.test.js). Mock API aur storage ke saath flow check hua. Phone par permission dialog, lock, Urdu layout aur actual server ke saath reconnect check baqi hain.
+
+Pehle guided setup ki local verification mein 8 guided setup tests samet 92 frontend suites ke 1,293 tests pass huay. Nayi voice screening ka record section 3 mein hai.
+
+### Child profile management · 27 December 2026
+
+**Parent Portal → Child profiles → Manage profile** — Pehle jis bachay ki details badalni hain usay select karein. Naam, 3–7 saal ki umar aur English ya Urdu badal sakte hain. Add aur edit dono forms mein **Hear a sample** phone ki voice se misaal sunata hai. Voice available na ho to parent ko message milta hai aur zaban save ho sakti hai. Parent Portal ki apni zaban alag hai.
+
+- Owner ne 5 profiles per parent tay ki hain. Phone par ginti dikhti hai. Paanch par **Add child** ki jagah limit aur refresh ka option aata hai. Server bhi limit lagata hai. Database mein ek hi parent ki do concurrent requests ko baari baari check kiya jata hai. Purani extra profiles khud se remove nahi hotin.
+- Online save se selected profile, game prompts aur naye jaizay ki zaban update hoti hai. Adhooray voice jaizay aur purane results apni asal zaban rakhte hain. Doosri zaban ki screening se nayi practice recommendations ya starting level nahi nikala jata. Pehle se saved goals barqarar hain.
+- **Review deletion → Continue to Parent PIN** par pehle bachay ki pehchan aur unsynced kaam ki warning dikhti hai. Server usi request mein account, PIN, lock aur profile version dekhta hai. Offline delete queue nahi hoti. Purani API ko PIN ke baghair delete karne se rokne ke liye nayi app alag confirmed route use karti hai.
+- Server ki tasdeeq ke baad usi profile ke local records aur naye cached PDF reports saaf hote hain. Doosray bachon aur parent account ko nahi chhera jata. Pehle export huay PDF jin ke filename mein child ID nahi thi aur bahar share ki gayi copies khud se delete nahi hotin. Doosray phone par list ka agla successful refresh zaroori hai.
+- FR-1 ki field validation ke mutabiq Add child mein language zaroori rakhi hai. UC-2 aur BR-3 mein default ka zikr hai. UC-1 mein DOB aur gender bhi hain. Filhal FR-1 ke name, age aur language use huay hain. Doctor ki customization apni screen par hai.
+
+**Local code** — [Profile screen](../frontend/src/modules/m01_onboarding/ManageChildScreen.js), [profile actions](../frontend/src/modules/m01_onboarding/useManageChild.js), [language sample](../frontend/src/modules/m01_onboarding/LanguagePreview.js), [cleanup](../frontend/src/modules/m01_onboarding/childDataStore.js) aur [profile API](../backend/src/routes/profileRoutes.js). Owner ki hidayat par sirf code parha gaya. Tests, app aur build nahi chalaye. Neeche pehle ke test results is tabdeeli se pehle ke hain.
+
+**Rollout** — Owner ne v7 par “No rows returned” report kiya. Ab [migration_v8_child_profiles.sql](../backend/supabase/migration_v8_child_profiles.sql) existing Supabase project mein chalayein. Is se 5 ki limit aur session delete hone par related attempts ka cleanup database mein lagta hai. Phir backend aur app update karein. Do phones, ghalat PIN, offline halat, last child removal, reports aur language preview ki device verification baqi hai.
+
+## 3. Bachay se kya karwana hai
+
+### Pehla jaiza parent ke saath
+
+**Parent Portal → Baseline screening → Play first question** kholein. Bachay ki profile wali zaban mein Doctor sawal poochta hai. Jab mic ka nishan aur **Your turn** aaye to bacha bolay. Agla sawal parent khud shuru kare. Agar phone se sawal ki awaaz na aaye to parent sawaal parhay aur **Start listening** dabaye. Camera ki zaroorat nahi.
+
+| Hissa | Bachay se kya karwana hai |
+| --- | --- |
+| 10 tasveerein | Tasveer ko dekh kar naam bolay. Apple, ball, cat, dog, fish, car, book, milk, sun aur house. Urdu profile par pehla jawab سیب hai. |
+| 5 alfaaz | Sun kar dohraye. Milk, book, mango, banana aur ball ya profile ke mutabiq in ke Urdu alfaaz. |
+| 5 awaazein | Aa, ee, oo, ma aur ba ki naqal kare. |
+
+**Koshish aur waqfa** — Har item ki 3 koshishein hain. Mic 6 second tak sunta hai. Permission, mic ya model ki kharabi se koshish kam nahi hoti. Pause, app background ya consent wapas lene par recording rukti hai. Adhoori recording ka late result nazarandaz hota hai. Har koshish ke baad local save hota hai. Save fail ho to **Retry saving** se bacha jawab dohraye baghair dobara save kar sakta hai.
+
+**Score** — Sahi aur yaqeen se pehchane gaye ghalat jawab score mein aate hain. Agar 10 sawalon mein 6 sahi, 2 ghalat aur 2 unclear hon to 6 ÷ 8 = **75%** hai. Skip, kam confidence aur khamoshi score se bahar hain. Sab jawab unclear ya skip hon to koi score ya kamzori report nahi hoti. Mukammal jaizay ke baad 30 din ka rule phir bhi lagta hai. Purane v1 drafts parent marking se mukammal honge. Purane results ka score nahi badla. Tabdeeli ka hisaab sirf ek hi version aur zaban ke jaizon mein hota hai.
+
+**Result** — Teenon hisson ke charts, practice ke alfaaz aur awaazein, bolna shuru karne ka ausat waqt aur clarity ka andaza milta hai. Waqt mic khulne se pehli musalsal awaaz tak hai. Clarity pehchane huay lafz aur mutawaqqa jawab ki mushabihat par hai. Confidence awaaz aur text se lagaya gaya andaza hai. Inhein medical diagnosis ya pronunciation ka pakka saboot na samjhein. Phone par Whisper chalta hai. Record mein task ID, outcome, attempt count aur score ke qabil jawabon ki measurements hoti hain. Audio aur transcript save ya sync nahi hote.
+
+**Goals** — Kam az kam 5 tasveeron ka score milay to naming ki rate ko 10 ke scale par round karte hain. 0–2 par 5 weekly words, 3–5 par 10, 6–8 par 15 aur 9–10 par 20 suggest hote hain. Kam data ho to 10 words. Umar 3–4 par 5, 5–6 par 10 aur 7 par 15 daily minutes. Ghalat jawab wali naming categories aur sounds se 3 tak topics suggest hote hain. Parent ke save kiye huay goals khud nahi badalte.
+
+**Pehla game** — Pehli practice mein mushkil alfaaz aur awaazon ko parent ke topics aur available level ke andar pehle laate hain. **Copy the sound** mein 5/5 sounds sahi, kam az kam 15 score huay tasks aur kul score 80% ya zyada ho to Level 2 se shuru hota hai. Warna Level 1. Baqi games abhi Level 1 par shuru hote hain. Pehle khel chuke bachay ki history ko tarjeeh milti hai. Ye cutoffs aur goal defaults app ke design faislay hain. SRS mein ye exact numbers tay nahi hain.
+
+**Code aur tasdeeq** — [Screening UI](../frontend/src/modules/m01_onboarding/SpeechScreening.js), [mic control](../frontend/src/modules/m01_onboarding/baselineRecognizer.js), [score](../frontend/src/modules/m01_onboarding/baselineScoring.js), [speech map](../frontend/src/modules/m01_onboarding/speechMap.js), [server validation](../backend/src/models/speechBaseline.js) aur [screening checks](../frontend/__tests__/speechScreening.test.js). Simulated speech, PCM timing aur mock storage/API se local checks huay. English aur Urdu mein bachay ki asal awaaz, khaas taur par Urdu ki chhoti sounds, mic timing, airplane mode, doosray device par restore aur live sync ki tasdeeq baqi hai.
+
+**Local checks · 27 December** — 94 frontend suites ke 1,318 tests aur 3 backend suites ke 53 tests pass huay. Badli hui frontend JS files ka ESLint aur Metro se Android development bundle bhi pass huay. Games, dashboard aur report ke test mein 15 mein se 12 sahi jawab aur tamam 5 sounds sahi hon to pehla sound level 2 aaya.
+
+**Screening ki database requirement** — [migration_v7_speech_goals.sql](../backend/supabase/migration_v7_speech_goals.sql) sounds ko allow karti hai. Profile management ke liye section 2 ki v8 bhi lagayein. Fresh database ka schema update hai. Purani API naya speechSchema accept nahi karegi. Us waqt tak naya data local rehta hai.
+
+### Learning goals ka istemal · 27 December 2026
+
+- **Daily practice time** — Parent 5 se 30 minute tak chun sakta hai. 10 minute ke liye subah 5 aur shaam 5 ek misaal hai. Dashboard aaj khatam huay speech games ka record jor kar poore minute dikhata hai. Balloon aur menus ka waqt shamil nahi. Game ka rest rule alag hai.
+- **What to practise** — Objects, animals, food, colours aur sounds mein se 1 se 3 topics chunein. Child Mode mein mutaliqa games par **Try this** aata hai. Sirf Animals chunein to “What is this?” ki 6 mein se 4 tasveerein janwaron ki aur 2 doosri hoti hain. Ye taqseem app ka design faisla hai. Break ke baad asaan round pehle jaisa hai.
+- **Progress** — Har topic mein pichlay 7 din ke alag prompt IDs ginte hain jin par kam az kam ek jawab recognized hai. Hint ke saath sahi jawab bhi shamil hai. Ye mastery ka faisla nahi karta. Weekly word target abhi har sahi jawab ginta hai. Purane adhoore plans mein missing choices sirf save karne par likhi jati hain.
+- **Tasdeeq** — Local mobile aur backend checks mein practice suggestions, prompt selection, progress aur report output dekhe. Owner ne Animals focus par 4/6 tasveerein phone par confirm ki hain. Nayi screening ke saath dono zabanon mein poora flow aur deployed export abhi check karne hain.
+
+### Child Mode ki 4 activities
+
+| Screen par naam | Bachay ka kaam | Aaj ka content |
+| --- | --- | --- |
+| What is this? | Tasveer dekh kar naam bolay. Misal ke taur par apple ya سیب. | 16 items — apple, banana, mango, ball, cat, dog, fish, duck, bird, car, book, milk, egg, sun, tree, house. |
+| Colours | Rang ka patch dekh kar uska naam bolay. Misal ke taur par red ya لال. | 10 rang — red, blue, green, yellow, orange, purple, pink, black, white, brown. Is waqt jawab awaaz se hai. |
+| Copy the sound | Doctor ki awaaz sun kar dohraye. | Level 1 mein aa, ee, oo, ma, ba, pa. Level 2 mein ba-ba, ma-ma, pa-pa, ta-ta, da-da, na-na. Level 3 mein ball, cat, dog, fish, milk, sun. Pa aur pa-pa 4+ ke liye hain. |
+| Blow the balloon | Mic ke paas phoonk se balloon bhare. | 3 balloons, har ek par 2 stars. Ye extra game mic ki awaaz ki shiddat dekhti hai. Speech accuracy ya session minutes mein iski entry nahi banti. |
+
+**Ek speech round** — Doctor pehle bolta hai. Jab listening ki lehar aaye, bacha bolay. Mic ki window 6 seconds tak hai. Dobara koshish ke liye **Tap and say it**, prompt dobara sunne ke liye replay aur aage barhne ke liye **Next word / colour / sound** hai. Aam round mein 6 prompts hain. Sahi jawab par 2 stars aur recorded hint ke baad sahi jawab par 1 star milta hai. 5 attempts ke baad bhi jawab clear na ho to app aage barhne deti hai. Aakhir mein **Play again** ya **Done** hai. Wapas Home ke liye bara shakhs exit button taqreeban 1.5 second daba kar rakhe.
+
+**Ek asaan demo** — Urdu profile mein pehle سیب ki tasveer par “seb” bulwaye. Phir rang par “laal” aur imitation mein “maa” dohrwaye. Ye misaalein hain. App prompts shuffle karti hai. Jo tasveer aaye usi ka naam poochay. Bacha rukna chahe to game se bahar aa jayein. Automatic stress break ka intezar na karein.
+
+**SRS ki mazeed practice** — Game mein nature ya janwaron ki awaaz ki naqal, mushkil alfaaz ki dobara practice, zaroorat par dheemi awaaz aur asaan task milay. Sustained stress par game rukay, Doctor ke saath bina mic saans ki mashq ho, sukoon wali audio chalay aur phir ek asaan game aaye. Ye poora silsila abhi baqi hai.
+
+SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design ke andazay hain. Code mein aaj ke 30 speech minutes par rest screen aur long press se 10 extra minutes ka option hai. Ye timings medical hidayaat nahi hain.
+
+## 4. Har functional requirement ka status
+
+**H** ka matlab SRS mein High priority hai. **M** ka matlab Medium hai. “Bunyadi” ka matlab section 1 wala bunyadi flow hai. Har row ki aakhri column mein khula kaam ya zaroori tasdeeq hai.
+
+### M-01 · Child profile, baseline aur goals
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-1 H | Child profile | Bunyadi | Account se link, naam, 3–7 saal, required language, picker, 5 ki limit, audio sample, edit aur PIN se delete. | v8 migration, deployment aur phone par verification baqi. |
+| FR-2 H | Baseline | Bunyadi | 20 tasks, local voice assessment, timing, clarity ka andaza, pause/resume, history, 30-day rule, chart, speech map aur pehle sound level ka rule. | Live sync, device par Urdu/English bachon ki accuracy aur level thresholds ki tasdeeq baqi. |
+| FR-3 H | Personal goals | Bunyadi | Age aur baseline se suggestions, dono editors mein teeno qisam lazmi, 5 tak goals, game focus, topic ke hisaab se sahi naam aur sync. | Naye result par saved plan ka formal review, deadline, renew/close aur skill mastery ka rule baqi. |
+
+### M-02 · Doctor aur feedback
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-4 H | Doctor avatar | Adhoora | Naam se greeting, bolte waqt halki movement, reduced motion, filtered naam aur background save. | Subah/dopahar/shaam ki greeting, wave, nod, point, outfit/accessories aur nazar hatne par 5 seconds mein attention animation. |
+| FR-5 H | Doctor ki awaaz | Bunyadi | Profile ke mutabiq prompts, greeting mein naam, replay, Urdu clips, phone TTS aur text fallback. | Har phone par offline Urdu aur English speech verify karein. Offline voice ko preference milti hai, network voice ko hard block nahi kiya gaya. Naam wali line bhi check ho. |
+| FR-6 M | Positive reward | Bunyadi | Correct par tick, stars, Doctor ki tareef aur per-child total. Ghalat jawab par retry, stars nahi. | Doctor high-five, dedicated reward animation aur activity map ko poora karna. Feedback 1 second se kam mein aana measure karein. |
+
+### M-03 · Games aur rewards
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-7 H | Speech activities | Adhoora | Objects/food, colours aur sounds ke voice rounds, pictures, hints, retries aur summary. | Nature sounds ki naqal baqi. Har card par Urdu aur English ek saath chahiye. Ab sirf selected language hai. Silence ke baad maximum attempts wala exception document karein. |
+| FR-8 M | Milestones | Adhoora | Har bachay ka alag total aur din ke 10 stars par milestone badge. Partial round ke earned stars bhi local total mein rehte hain. | Har completed game ka alag sticker/gold-star reward, trophy room aur parent ki milestone history. Adhooray round ko completion bonus na milay. |
+| FR-9 H | Level locking | Adhoora | Baseline se sound game ka pehla level, locked badges aur current level khulta hai. | Har lafz ki mastery check nahi hoti. Object aur colour mein level badalne se content mushkil nahi hota. Play again par level dobara calculate karna baqi. |
+
+### M-04 · Phone par speech recognition
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-10 H | Private voice | Bunyadi | Mic permission gate, memory mein audio, silence/noise checks aur phone par Whisper. Sync mein raw recording ka field nahi mila. | Background noise filtering ki effectiveness, airplane mode, mic revoke aur device storage/network par zero raw audio ki tasdeeq. |
+| FR-11 H | Urdu / English recognition | Adhoora | Dono model files hain. Accepted spellings, Roman Urdu variants aur low-confidence state hain. | Baseline profile ka model leti hai. Urdu game ki imitation levels 1–2 English model leti hain. Confidence andazay se hai. Dono languages mein target bachon par kam az kam 85% accuracy ka saboot baqi. |
+| FR-12 H | Clarity score | Adhoora | 0–100 score, attempt log, heard card aur round summary. Aam words ka pass 60 aur imitation ka 40/50/60 hai. | Transcript similarity se asal phonetic clarity prove nahi hoti. Game ka Level 1 kabhi sirf awaaz ki shiddat se pass hota hai. Screening mein ye fallback band hai. Calibration, unscorable par khali score, per-sound dashboard aur PDF baqi. |
+| FR-13 H | Foran feedback | Bunyadi | Listening waveform, limited listening, silence par no-response aur visual/spoken feedback. | Baat khatam hone se feedback tak phone par waqt naapna baqi. FR-13 aur PER-1 ki limits section 8 mein hain. |
+
+**Maujooda speech evidence** — [M-04 README](../frontend/src/modules/m04_speech_ai/README.md) ke purane laptop results mein Urdu game words ke 75 clips par 85.3% aur English game words ke 447 zyada tar adult clips par 88.8% sahi lafz accept huay. Bachon ke English numbers par 82.7% tha. Ye mukhtalif sets par sahi jawab accept karne ki rates hain. Galat pronunciation bhi kabhi pass hui. Urdu bolne walay bachon ka in-game phone evaluation abhi documented nahi.
+
+### M-05 · Camera aur expressions
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-14 H | Expressions | Baqi | Consent, camera permission aur face detector ko jorne ke helpers hain. | Game mein active front camera se frames lene wala connection aur SRS ka TensorFlow.js classifier nahi mila. Happy, confused, frustrated aur looking away ka live result baqi. |
+| FR-15 H | Stress score | Adhoora | Face ki numeric details se score ka formula, time window aur break signal hain. | Live input na ho to fixed stress 0.15 aur confidence 0.85 aa sakta hai. No data state, real inputs, quality checks, boredom suggestion aur validated thresholds chahiye. |
+| FR-16 H | Vision privacy | Adhoora | Camera default off, consent change par monitor rukta hai. Adapter mein sampling limit aur numeric fields hain. | Live integration par frames ko memory mein discard, revoke/background par foran stop aur storage/traffic mein zero image ya video verify karna hai. |
+
+### M-06 · Difficulty aur personal practice
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-17 H | Difficulty badalna | Adhoora | Teen musalsal completed rounds mein har baar kam az kam 70% par ek level upar. Hints aur limited retries hain. | SRS mein 3 sahi jawab hain. Repeated failure par level neeche, musalsal weak words ki review, response time par Doctor ki speed aur adjustment log baqi. |
+| FR-18 M | Personal learning path | Adhoora | Saved topics game aur tasveeron ka intikhab badalte hain. Screening ke baad pehli practice mein mushkil alfaaz aur sounds ko tarjeeh milti hai. | Aane wale rounds ki performance se practice set badalna baqi. |
+
+### M-07 · Break aur parent alert
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-19 H | Automatic break | Adhoora | 10-second window, kam az kam 3 samples, 8-second span aur sab mein score kam az kam 0.65 par break route hai. | Haqeeqi signal se automatic pause prove nahi hua. Route replace karke partial round save hota hai. Progress aur rewards mehfooz rehne aur 3-second trigger ki tasdeeq baqi. |
+| FR-20 H | Guided recovery | Adhoora | Breathing circle mein 4 seconds in, 4 out, 3 cycles, skip, ready aur 3 prompts ka asaan round. | Rain, Birds, Ocean waves select karne se tile highlight hoti hai. Audio playback, automatic start, parent preview aur mazeed calming visuals baqi. |
+| FR-21 M | Parent ko alert | Adhoora | Server par break events aur Parent Portal mein gentle alert dekhne aur dismiss karne ka code. | Break ke dauran bhi stress rehne ka check, silent push, duplicate alerts merge, offline fallback aur channel setup baqi. |
+
+### M-08 · Offline aur sync
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-22 H | Offline play | Adhoora | Pehle se setup profile par local games, bundled speech models, baseline, goals, attempts aur stars ka storage. | Live vision aur soothing audio adhoore hain. Airplane mode mein poora flow aur app band ho jane par mid-round recovery verify karna hai. |
+| FR-23 H | Automatic sync | Adhoora | NetInfo, app active hone aur save par sync. Batches, retry, server response checks, duplicate IDs, pending count, manual retry aur initial restore. | Database SRS se alag hai. Har device ke edits merge karna, critical battery par pause, app band hone ki surat aur reconnect ke 60 seconds mein sync verify karna baqi. |
+
+### M-09 · Parent ki progress
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-24 H | Vocabulary | Adhoora | Practice chart, accuracy, games ke levels, hints, baseline results aur empty state. Backend mein weekly counts ka function. | Naye aur unique mastered words ka weekly chart, Urdu/English sound aur letter accuracy, filters aur Day 1 se current level ka muqabla. |
+| FR-25 M | Mood map | Baqi | Recent average aur peak stress ya no-data text hai. | Happy, confused, frustrated percentages, stress wali sessions ka highlight aur bina monitoring ke data exclude karna. FR-14 ka real result pehle chahiye. |
+| FR-26 M | Activity log | Adhoora | Daily minutes, stars, topic ke alag sahi naam aur aakhri 5 sessions ki date, game aur result. | Tamam completed sessions ka log, har goal par badge aur dashboard par last updated waqt. |
+
+### M-10 · Reports aur sharing
+
+| ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
+| --- | --- | --- | --- | --- |
+| FR-27 H | PDF banana | Adhoora | 7, 14 aur 30 din ki screen, online PDF export, phone par file save/open aur failure message. | Empty period par doosra period suggest karna, storage error ki wazeh wajah, cleanup, saare synced sessions aur 5 seconds ka proposed target check karna. |
+| FR-28 H | Report ka content | Adhoora | Period summary, minutes, accuracy, stars, per-game results, goals, hints, breaks count, kuch stress numbers aur disclaimer. | Dono zabanon mein bolay aur mushkil lafz, numeric Day 1 improvement, full mood trends, episode details, proper Urdu PDF aur selectable sections. 30-day summary ka hissa maujood hai. |
+| FR-29 M | PDF share karna | Adhoora | Share Summary se native sheet mein text jata hai. Export se PDF viewer khulta hai. | App se PDF attachment WhatsApp/email ko dena, print, unavailable channel ka alternate, share history aur temporary file expiry baqi. |
+
+**PDF ke liye khas baat** — Backend ke HTML export mein Urdu support hai. PDF generator ASCII conversion karta hai, is liye Urdu naam ya lafz ghayab ho sakte hain. Viewer mein share ka option kisi phone par mil sakta hai. App ke apne Share Summary button se PDF attach nahi hoti.
+
+## 5. Chapter 3 ke 32 use cases
+
+Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti ko jama na karein. Ek game mein kai use cases saath chalte hain.
+
+| Use case | User ya system ka kaam | Aaj ki surat-e-haal |
+| --- | --- | --- |
+| UC-1 | Profile banana | Add, edit, delete aur 5 profiles ki limit ka local code hai. Form ke liye FR-1 ki fields use ki hain. |
+| UC-2 | Language select karna | Create/edit par preview aur practice language save ke baad apply hoti hai. Phone ki voice availability check karni hai. |
+| UC-3 | Screening karna | 10 naam, 5 alfaaz dohrana aur 5 sounds ki voice screening aur results local code mein hain. Asal device aur live sync baqi. |
+| UC-4 | Goals set karna | Suggest, edit aur save hai. Nayi assessment ke baad dobara review baqi. |
+| UC-5 | Speech game khelna | Prompt, listen, retry, next, summary aur save hain. Live expression monitoring aur adaptive sequence adhoore hain. |
+| UC-6 | Doctor ko customize karna | Naam aur background hain. Outfit aur accessories baqi. |
+| UC-7 | Awaaz phone par process karna | Mic se local model tak connection hai. Offline aur traffic checks baqi. |
+| UC-8 | Pronunciation score | Lafz ki likhai se match aur level rules hain. Reference audio se reliable phonetic match baqi. |
+| UC-9 | Chehra monitor karna | Permission aur helper hain. Camera stream se live classification baqi. |
+| UC-10 | Stress nikalna | Formula hai. Real, fresh aur reliable signal ki zaroorat hai. |
+| UC-11 | Object naming | Tasveer, synonyms aur voice response hain. Goals aur screening review se selection hai. Level ke hisaab se content baqi. |
+| UC-12 | Colour matching | Rang ka naam bolna bana hai. Level aur goal ke mutabiq sets baqi. |
+| UC-13 | Sound imitation | Awaaz, syllable aur word levels hain. Reviewed audio, dheemi replay aur persistent difficulty flag baqi. |
+| UC-14 | Reward lena | Stars aur daily milestone hain. Stickers, unlocked items aur trophy history baqi. |
+| UC-15 | Hint lena | Clue, pehla harf aur saath bolne ka prompt hai. Pehle wrong answer par hint jaldi aa sakta hai. |
+| UC-16 | Level adjust karna | Round performance par promotion hai. Neeche lana, response time aur hint-based adjustment baqi. |
+| UC-17 | Break shuru karna | Signal se screen tak route hai. Real stress par trigger verify nahi. |
+| UC-18 | Guided breathing | Animation, voice, skip aur exit hain. Real interruption ke baad recovery check baqi. |
+| UC-19 | Soothing media | Selection UI hai. Media bajana aur parent preview baqi. |
+| UC-20 | Parent alert | Portal mein break alert hai. Persistent stress par silent push baqi. |
+| UC-21 | Data sync | Pending upload, retry, initial restore aur sync status hain. Do phones ke conflicting edits baqi. |
+| UC-22 | Parent Portal | PIN gate aur background lock hain. Khuli screen par inactivity timer baqi. |
+| UC-23 | PIN verify karna | Account PIN, local hash, wrong-attempt lock aur password se reset ka flow hai. |
+| UC-24 | Dashboard dekhna | Selected child ke local aur remote records, charts, hints aur latest activity hain. |
+| UC-25 | Vocabulary chart | Practice aur correct counts hain. Naye mastered lafz aur category filters baqi. |
+| UC-26 | Mood map | Session-wise expression percentages aur timeline baqi. |
+| UC-27 | PDF banana | Online export hai. Parent ki section selection aur empty-period handling baqi. |
+| UC-28 | Data jama karna | Period aggregates hain. Word detail, baseline change aur mood history ki kami hai. |
+| UC-29 | Report bhejna | Summary text share hota hai. Attached PDF aur direct print baqi. |
+| UC-30 | Admin game content | Static catalogue aur read APIs hain. Protected admin UI, add/edit/retire, validate, publish aur audit history baqi. |
+| UC-31 | Admin word database | Words aur synonyms code mein hain. Search, dono languages ki mapping, reference audio aur versioned updates baqi. |
+| UC-32 | Admin AI models | Speech models app mein bundled hain. Validation, version registry, staged rollout aur rollback wala admin flow baqi. |
+
+**Mazeed bana hua kaam** — Intro ko dobara dekhna, email verification, sign in, logout, password recovery, account ka naam aur language edit karna, password change aur password se account deletion bhi code mein hain. Parent Portal mein child select, per-child consent aur sync ki status/retry screen hai. Login ko alag se 30th FR nahi gina gaya.
+
+## 6. Business rules ki jaanch
+
+Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jama kiya hai.
+
+| Rule | Code se kya samajh aaya |
+| --- | --- |
+| BR-1 se BR-3 | 3–7 saal, har parent ki 5 profiles aur har bachay ki ek editable zaban. FR-1 ke mutabiq language na dene par form aur API dono reject karte hain. |
+| BR-4 se BR-6 | Naye guided setup mein baseline complete ya explicit skip ke baad goals aate hain. 3 baseline attempts aur 30-day recheck hain. Baseline se sound game ka pehla level set hota hai. Object aur colour ke higher content sets baqi. |
+| BR-7 se BR-8 | Guided setup aur Parent Portal dono mein 2 numeric goals aur 1 se 3 topics lazmi hain. Purane records sync ke liye compatible hain. Goal expire, review, renew aur close baqi. |
+| BR-9 | Har bachay ka cosmetic Doctor, naam ki length aur blocked words ka check hai. |
+| BR-10 se BR-13 | Voice, positive feedback, ek reward aur graded hints hain. Ek waqt mein ek zaban dikh rahi hai. Wrong answer par pehla clue 2 failures se pehle aa sakta hai. |
+| BR-14 se BR-16 | Prompt shuffle aur sound tiers hain. Jawab aur round ki streak alag hain. Age/level sets, strict phonetic scoring aur adjustments ki history baqi. |
+| BR-17 se BR-19 | Per-child rewards aur report disclaimer hain. Persistent difficulty ki supportive observation aur har lafz par mastery baqi. |
+| BR-20 se BR-23 | Screening mein mic aur selected model local hain. Unclear ka score nahi banta. Games mein Urdu model exception, inconclusive ka zero score, accuracy denominator aur age-based calibration par kaam hai. |
+| BR-24 se BR-27 | Camera opt-in, revoke listener, sampling cap aur sustained window hain. Asal frames, real signal aur privacy validation baqi. |
+| BR-28 se BR-31 | Partial progress, breathing aur easy return ka code hai. Media playback, preview, silent alert, merging aur log ka poora flow baqi. |
+| BR-32 se BR-33 | App locally save karti hai aur HTTPS par server ke jawab ke baad synced mark karti hai. Low battery pause aur interruptions mein data integrity ka proof baqi. |
+| BR-34 se BR-36 | PIN hash, lockout, background lock, account ownership aur gentle alerts hain. Inactivity timeout aur dashboard timestamp baqi. Sync card par last sync alag hai. |
+| BR-37 se BR-38 | Correct prompts ka count unique mastery nahi dikhata. Mood map ke liye consent aur real session data chahiye. |
+| BR-39 se BR-41 | Parent export initiate karta hai. Section controls, mood inclusion ki choice, expiry, file share/print aur channel/time history baqi. |
+| BR-42 se BR-44 | Content publish validation, active word uniqueness, audit log, safe model rollout aur reference audio ka expert review baqi. |
+
+## 7. Kahan result ghalat samjha ja sakta hai
+
+1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) mein naya frame na aaye ya 2 seconds purana ho jaye to fixed snapshot mil sakta hai. [AppNavigator.js](../frontend/src/navigation/AppNavigator.js) use sunta hai aur consent ho to summary save kar sakta hai. Window bhi sirf aakhri 10 seconds ki hai. Missing frames ko unknown rakhein. Purane records mein data ka source confirm kiye baghair unhein verified measurements na kahein.
+2. **Unclear jawab se accuracy ghat sakti hai** — [round.js](../frontend/src/modules/m03_games/round.js) mein 5 tries ke baad inconclusive bhi practiced mein shamil hai. [practiceStats.js](../frontend/src/modules/m09_dashboard/practiceStats.js) correct ko practiced se divide karta hai. Agar 4 sahi aur 2 unscorable hon to 67% nazar aa sakta hai. BR-22 ke mutabiq 4 scoreable mein se 4 sahi aur 2 alag unscorable dikhayein. Nayi baseline mein unclear alag hain. Game rounds ka hisaab abhi baqi hai.
+3. **Lafz aur sahi jawab alag cheezein hain** — [dashboardStats.js](../frontend/src/modules/m09_dashboard/dashboardStats.js) aur [analyticsService.js](../backend/src/services/analyticsService.js) weekly goals mein 7 din lete hain. Ek hi lafz 5 baar sahi ho to 5 weekly words count ho sakte hain. Sounds aur hinted answers bhi shamil hain. Skill ki alag ginti ke bawajood weekly vocabulary mastery ka rule abhi baqi hai.
+4. **Level aur hint** — [nextDifficulty.js](../frontend/src/modules/m06_difficulty/nextDifficulty.js) session ko ek result samajhta hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs default level se leta hai. Pehli ghalti par clue dikh bhi sakta hai jab log mein hint level 0 ho. Is se score, stars aur parent ka hint count alag ho sakte hain.
+5. **Local stars aur report** — Local reward total mein balloon aur partial round ke earned stars aa sakte hain. Report period ki stars calculation partial stars chhor deti hai aur balloon speech session hi nahi hai. Parent ko total stars aur completed speech stars ke labels alag dikhane chahiye.
+6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
+
+## 8. Quality, privacy aur device checks
+
+Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag record karein. Jahan source mein khuli kami hai, pehle woh theek ki jaye.
+
+| ID | Kya check hoga | Maujooda surat |
+| --- | --- | --- |
+| REL-1 | Airplane mode mein games, speech, vision aur breaks | Offline speech ka rasta hai. Live vision aur audio ke baghair poori condition adhoori. |
+| REL-2 | 100 interrupted sync cycles mein bina server confirmation koi local record delete na ho | Client batch response counts check karta hai. Duplicate retries aur har record ki receipt verify karni hai. |
+| REL-3 | Restart par 2 seconds mein aakhri saved state | Screening resume hai. Game save exit/end par hai. Sudden app kill se pehle har prompt ka checkpoint nahi mila. |
+| USE-1 | 3 taps tak activity aur 5 mein se 4 users bina madad shuru kar sakein | Configured Home se short path hai. Single aur multiple profiles ke saath usability check baqi. |
+| USE-2 | Child actions par icons aur contrast kam az kam 4.5:1 | Artwork aur icons lage hain. Urdu, large text, accessibility aur contrast measure karna hai. |
+| USE-3 | Urdu/English switch par restart ya data loss na ho | Parent switch hai. Saved child ki language badalne ka poora flow baqi. |
+| PER-1 | Speech khatam hone se feedback tak 1 second | FR-13 mein maximum 3 seconds aur ideal 100 ms se kam hai. Dono numbers record karein. |
+| PER-2 | Required duration tak stress rehne ke 3 seconds ke andar break | Real source aur timed evidence baqi. |
+| PER-3 | Quiet room mein Urdu aur English alag alag kam az kam 85%, FR-11 target 90% | Actual child game prompts, wrong answers, silence aur unclear attempts par evaluation baqi. |
+| PER-4 | Internet lautne ke 60 seconds mein sync | Reconnect handler hai. Real network aur server delay measure karna hai. |
+| PER-5 | Speech aur vision saath chalay to RAM 500 MB tak, 30 minutes mein battery 15% tak | Dono modules saath chala kar profiling baqi. |
+| SEC-1 | Network mein raw voice aur face ke 0 bytes | Code mein intended local processing hai. Traffic aur local file inspection baqi. |
+| SEC-2 | Child data local aur server par AES-256 encryption at rest | Local JSON stores mein app ki encryption nahi mili. Server ki deployed setting verify nahi ki gayi. |
+| SEC-3 | Har parent route PIN ke peechay, 5 failures par temporary lock | Gate aur lock hain. Inactivity, reset, alternate routes aur background return check karein. |
+| MNT-1 | M-01 se M-10 alag samajh aur check ho sakein | Module folders, helpers aur tests hain. Har integration independently testable hai ya nahi verify karein. |
+| MNT-2 | Content agli sync par mile, app release ki zaroorat na ho | Game sets aur media app ke saath bundled hain. Admin publishing aur client update baqi. |
+| MNT-3 | Scoring, difficulty, stress aur sync ki core logic coverage kam az kam 70% | Test files hain. Is review mein coverage measure nahi hui. |
+| POR-1 | Android 9+ par 2 devices aur iOS 13+ par 1 device | Android ka minimum SDK 24 hai. iOS project target 15.1 hai. iOS 13–14 ki requirement se farq hai. |
+
+**Appendix E** — PR-01 aur PR-02 ke liye traffic aur storage, PR-03 aur PR-04 ke liye unauthorized account/PIN aur local protection, PR-05 ke liye PDF expiry, PR-06 ke liye parent-initiated share aur PR-07 ke liye offline proof chahiye. Asal bachay ki recording repo ya logs mein na rakhein.
+
+## 9. SRS mein kin baaton ko clear karna hai
+
+- **Numbering** — Section 3.2 mein UC-2 language aur UC-3 baseline hai. Appendix A mein UC-02 baseline aur UC-03 parent account likha hai. Section 3.3 sirf BR-1 se BR-44 define karta hai jabke FR aur UC tables mein BR-45 se aage bhi references hain. Is audit ne detailed UC aur rule ke asal matn ko tarjeeh di hai.
+- **Baseline** — FR-2 parent checklist batata hai. UC-3 mein automatic voice assessment aur timing bhi hain. UC-3 ka permission exception camera ka zikr karta hai jabke FR-14 aur BR-24 camera ko optional rakhte hain. Nayi screening parent ki nigrani mein bina camera ke chalti hai. Is farq ko supervisor se clear karein.
+- **Scoring aur difficulty** — FR-7 voice ke baghair progress rokta hai. UC-5 limited attempts ke baad inconclusive par aage jana allow karta hai. FR-17 ke 3 correct answers, BR-14 ka between-round change aur BR-18 ki har word mastery ko alag rules ke taur par define karein. Permanent unlock aur agla asaan practice set do alag faislay ho sakte hain.
+- **Database** — CON-3, SI-2 aur FR-23 mein MongoDB Atlas hai. [db.js](../backend/src/config/db.js) aur [schema.sql](../backend/supabase/schema.sql) mein Supabase/PostgreSQL hai. Supervisor se approved architecture aur SRS ko ek jaisa karein. Is audit mein database migrate nahi kiya gaya.
+- **Framework aur models** — Mobile React Native 0.88.1 hai. Backend Node/Express hai. SI-3 ke muqablay mein voice library `@mhpdev/react-native-speech` aur clips hain. Speech ke liye `whisper.rn` hai. FR-14 mein TensorFlow.js hai. Design mein supported native runtime ka option bhi hai. ML Kit style adapter ki mojoodgi se actual detection sabit nahi hoti.
+- **API aur data** — Proposed `/api/v1/children` aur `/api/v1/sync/events` ki jagah actual [server.js](../backend/src/server.js) mein `/api/profiles`, `/api/sync`, `/api/games`, `/api/interventions`, `/api/reports`, `/api/auth` aur health routes hain. Consent write POST hai. Admin publishing missing hai. Design mein speech map, model version per session, goal source/period aur revision history bhi hain. Speech map ab baseline ke derived records se banta hai. Baqi history adhoori hai.
+- **Appendix D** — TBD-01 final speech version, TBD-02 emotion model, TBD-03 scoring calibration, TBD-04 data aur PDF retention, TBD-05 notifications. Code mein stress settings ke comment mein TBD-04 likha hai. Appendix mein ye retention hai.
+- **Documentation** — Implementation aur test chapters ko current build ke mutabiq update karein. [Pehle ke test cases](testing/chapter6-test-cases.md) aur [usability checklist](testing/usability-checklist.md) madadgar hain. Mock speech ya screen preview se actual device accuracy aur privacy prove nahi hoti.
+
+## 10. Agla kaam aur uski tasdeeq
+
+**26 December ke audit ki risk priority** — M-05 mein bina live camera input ke stress values banana band karein. Real frame nahi, camera off, permission deny, face missing ya stale data ho to app “Mood data available nahi” dikhaye. Koi score, summary, upload, break ya alert us missing input se na bane. Speech games chalti rahein. Is change ko camera model se pehle bhi check kar sakte hain.
+
+Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
+
+1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
+2. **Speech scoring** — M-04 ka low confidence aur silence alag rakhein. Unclear ko score aur accuracy se alag karein. Urdu routing aur short sounds ko real devices par check karein. Ek hi rule games, levels, dashboard aur PDF mein lagayein.
+3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
+4. **Practice aur rewards** — Object/colour tiers, nature sounds, reviewed audio, hints, goal-based sets, mastery aur difficulty kam karna. Phir Doctor gestures, stickers aur trophy room.
+5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
+6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, unique words, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
+7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.
+
+### Demo aur acceptance checklist
+
+| Scenario | Result jo verify karna hai |
+| --- | --- |
+| TD-01 se TD-06 | Valid 4-year English aur 5-year Urdu profiles save hon. Age 2, age 8, missing language aur khali naam reject hon. |
+| TD-07 se TD-12 | Apple, mispronounced ball, سیب, unclear کتاب, silence aur denied microphone ke results alag hon. Audio phone se bahar na jaye. |
+| TD-13 se TD-16 | Session aur stars save hon. Airplane mode mein round chale. Net aane par ek hi copy sync ho. |
+| TD-17 se TD-18 | Report sahi child aur period ki ho. Sharing channel na ho to doosra option mile. |
+| Baseline aur goals | 10+5+5, pause/restart, technical error ke baad retry, 3 tries, skip, 30-day recheck, different age aur weak categories se suggestions check hon. |
+| Camera aur consent | Off, denied, no face, old frame aur revoked permission par fake score na bane. Real sustained signal aur single spike alag behave karein. |
+| Parent aur recovery | Do profiles, doosra account, wrong PIN, auto-lock, offline reopen, pending sync aur interrupted PDF ko check karein. |
+
+### Code kahan dekhna hai
+
+- **Navigation aur rules** — [AppNavigator](../frontend/src/navigation/AppNavigator.js), [constants](../frontend/src/utils/constants.js), [parent lock](../frontend/src/navigation/useParentAutoLock.js).
+- **Profile se game tak** — [M-01](../frontend/src/modules/m01_onboarding), [M-02](../frontend/src/modules/m02_avatar), [M-03](../frontend/src/modules/m03_games).
+- **Speech, vision, levels aur break** — [M-04](../frontend/src/modules/m04_speech_ai), [M-05](../frontend/src/modules/m05_vision_ai), [M-06](../frontend/src/modules/m06_difficulty), [M-07](../frontend/src/modules/m07_intervention).
+- **Data aur report** — [M-08](../frontend/src/modules/m08_sync), [M-09](../frontend/src/modules/m09_dashboard), [M-10](../frontend/src/modules/m10_reports), [backend routes](../backend/src/routes), [models](../backend/src/models), [PDF generator](../backend/src/services/pdfGenerator.js).
+- **Agli update ke liye** — Tareekh, FR/UC/BR, badla hua behavior, file aur check ka result likhein. Local code, phone par verified behavior, GitHub aur live deployment ko alag record karein.

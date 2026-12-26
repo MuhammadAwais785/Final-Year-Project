@@ -19,7 +19,8 @@ function Goal({ item, language }) {
   const t = DASHBOARD_TEXT[language];
   const { goal, target, current, percent } = item;
   if (goal.type === GOAL_TYPES.SKILL) {
-    return <Detail label={t.skillFocus} value={t.skills[goal.skill] || goal.skill} language={language} />;
+    const describe = goal.skill === 'sounds' ? t.copiedThisWeek : t.namedThisWeek;
+    return <Detail label={t.skills[goal.skill] || t.skillFocus} value={describe(current)} language={language} />;
   }
   const minutes = goal.type === GOAL_TYPES.DAILY_MINUTES;
   const label = minutes ? t.dailyMinutes : t.weeklyWords;

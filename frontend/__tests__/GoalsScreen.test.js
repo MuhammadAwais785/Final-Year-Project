@@ -46,29 +46,45 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
   test('prefills from the baseline suggestions', async () => {
     await saveBaseline(baseline);
     const s = await render();
-    expect(s.count()).toBe(3);
+    expect(s.count()).toBe(2);
+    expect(s.find('skill-naming_objects').props.accessibilityState.checked).toBe(true);
+    expect(s.texts()).toContain('Named 0 of 1 in screening');
     expect(s.texts()).toContain('Weekly word target');
     expect(s.find('target-0').props.value).toBe('5');
   });
 
-  test('loads saved goals instead of suggestions', async () => {
+  test('keeps a saved target and offers missing goals without writing them automatically', async () => {
     await saveGoals('kid', [{ id: 'g', type: 'daily_minutes', target: 20 }]);
     const s = await render();
-    expect(s.count()).toBe(1);
+    expect(s.count()).toBe(2);
     expect(s.find('target-0').props.value).toBe('20');
+    expect(await getGoals('kid')).toEqual([{ id: 'g', type: 'daily_minutes', target: 20 }]);
   });
 
   test('adds and removes goals, respecting the maximum', async () => {
     const s = await render();
-    expect(s.count()).toBe(3);
-    await s.press('add-skill');
-    await s.press('add-skill');
-    expect(s.count()).toBe(5);
-    expect(s.root.findAllByProps({ testID: 'add-skill' })).toHaveLength(0);
-    expect(s.texts().join(' ')).toContain('limit of 5');
-    await s.press('remove-4');
-    expect(s.count()).toBe(4);
-    expect(s.root.findAllByProps({ testID: 'add-skill' }).length).toBeGreaterThan(0);
+    await s.press('skill-naming_animals');
+    await s.press('skill-naming_food');
+    expect(s.find('skill-colours').props.disabled).toBe(true);
+    expect(s.texts().join(' ')).toContain('uncheck one first');
+    await s.press('skill-naming_objects');
+    expect(s.find('skill-colours').props.disabled).toBe(false);
+    await s.press('skill-colours');
+    await s.press('save-goals');
+    expect((await getGoals('kid')).map((g) => g.skill).filter(Boolean)).toEqual(['naming_animals', 'naming_food', 'colours']);
+  });
+
+  test('explains the selected time and games and requires a skill in the portal too', async () => {
+    const s = await render();
+    expect(s.texts()).toContain('Try 5 minutes in the morning and 5 in the evening.');
+    await s.press('increase-1');
+    expect(s.texts()).toContain('Try 5 minutes in the morning and 6 in the evening.');
+    await s.press('skill-naming_objects');
+    expect(s.find('save-goals').props.disabled).toBe(true);
+    await s.press('skill-colours');
+    expect(s.texts().join(' ')).toContain('name of the colour');
+    expect(s.texts().join(' ')).not.toContain('What is this?');
+    expect(s.find('save-goals').props.disabled).toBe(false);
   });
 
   test('target controls support direct input and stop at the allowed limits', async () => {

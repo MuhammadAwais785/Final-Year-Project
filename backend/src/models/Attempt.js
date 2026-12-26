@@ -133,29 +133,6 @@ async function findByGuardianSessions(guardianId, sessionClientIds) {
   return results.sort((a, b) => a.at - b.at);
 }
 
-/**
- * Deletes attempts associated with removed sessions so deleting a child leaves no orphaned data.
- */
-async function removeBySessionClientIds(guardianId, sessionClientIds) {
-  if (!sessionClientIds || sessionClientIds.length === 0) return 0;
-  const uniqueIds = Array.from(new Set(sessionClientIds));
-  let deleted = 0;
-
-  for (const chunk of chunkArray(uniqueIds)) {
-    const { data, error } = await getSupabase()
-      .from('attempts')
-      .delete()
-      .eq('guardian_id', guardianId)
-      .in('session_client_id', chunk)
-      .select('id');
-
-    throwIfSupabaseError(error);
-    deleted += (data || []).length;
-  }
-
-  return deleted;
-}
-
 module.exports = {
   ALLOWED_STATUSES,
   ALLOWED_ATTEMPT_KEYS,
@@ -163,6 +140,5 @@ module.exports = {
   prepareAttempts,
   upsertMissing,
   findByGuardianSessions,
-  removeBySessionClientIds,
   toResponse
 };

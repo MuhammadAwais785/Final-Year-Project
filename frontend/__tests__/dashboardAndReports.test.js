@@ -79,10 +79,10 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
     expect(stats.totalStars).toBe(13);
     expect(stats.weeklySessionsCount).toBe(5);
     expect(stats.weeklyMinutes).toBe(10);
-    expect(stats.todayMinutes).toBe(7);
+    expect(stats.todayMinutes).toBe(6);
     expect(stats.weeklyCorrect).toBe(14);
     expect(stats.goalProgress[0]).toMatchObject({ current: 14, target: 10, percent: 100 });
-    expect(stats.goalProgress[1]).toMatchObject({ current: 7, target: 10, percent: 70 });
+    expect(stats.goalProgress[1]).toMatchObject({ current: 6, target: 10, percent: 60 });
     expect(stats.recentSessions[0].clientId).toBe('s1');
     expect(summarizeHintHotspots(attempts)[0]).toEqual({ promptId: 'blue', hints: 2, attempts: 2 });
     expect(stats.activityLevels.find((a) => a.activity === 'sound_imitation')).toEqual({

@@ -1,6 +1,7 @@
 import React from 'react';
 import { AccessibilityInfo, Image, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
+import { Meadow } from '../src/components/ChildPage';
 import GameTile from '../src/components/GameTile';
 import StoryPicture from '../src/components/StoryPicture';
 import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';
@@ -28,6 +29,14 @@ afterEach(async () => {
   await act(async () => tree?.unmount());
   tree = null;
   jest.restoreAllMocks();
+});
+
+test('meadow artwork fills the backdrop without capturing taps or hiding the content', async () => {
+  const root = await render(<Meadow><Text>Play</Text></Meadow>);
+  const image = root.findByType(Image);
+  expect(image.props).toMatchObject({ pointerEvents: 'none', accessible: false, resizeMode: 'cover' });
+  expect(StyleSheet.flatten(image.props.style)).toMatchObject({ position: 'absolute', width: '100%', height: '100%' });
+  expect(root.findByType(Text).props.children).toBe('Play');
 });
 
 test.each(['en', 'ur'])('every %s object and sound has a local picture with the right spoken label', async (language) => {

@@ -1,8 +1,12 @@
 import { scoreOf } from './baseline';
 import { AREA_OF_TASK, NAMING_AREAS } from './baselineChecklist';
+import { speechMap } from './speechMap';
+import { isScored } from './baselineScoring';
 
 export function summariseBaseline(record) {
   if (!record) return null;
+  const map = speechMap(record);
+  if (map) return map;
   const responses = Array.isArray(record.responses) ? record.responses : [];
   const named = responses.filter((r) => r.result === 'said').length;
   const skipped = responses.filter((r) => r.result === 'skipped').length;
@@ -36,7 +40,8 @@ export function compareBaselines(history) {
     !sameTasks(current.taskIds || [], prior.taskIds || [])) {
     return { ...comparison, reason: 'changed' };
   }
-  const attempted = (summary) => summary.responses.filter((r) => r.result !== 'skipped').map((r) => r.taskId);
+  const attempted = (summary) => summary.responses
+    .filter((r) => summary.sections ? isScored(r) : r.result !== 'skipped').map((r) => r.taskId);
   return {
     ...comparison,
     change: latest.score - previous.score,

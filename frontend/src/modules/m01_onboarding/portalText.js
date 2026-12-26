@@ -2,6 +2,10 @@ export const PORTAL_TEXT = {
   en: {
     title: 'Parent Portal',
     saved: {
+      profile: 'Child profile updated.',
+      removed: 'Child profile deleted.',
+      cleanup: 'Profile deleted. Reopen the app to retry clearing local files.',
+      cache: 'Changes saved online. Reconnect before using this phone offline.',
       goals: 'Learning goals saved on this phone.',
       doctor: 'Doctor settings saved on this phone.',
       paused: 'Progress saved. Open baseline screening to continue.',
@@ -35,6 +39,10 @@ export const PORTAL_TEXT = {
   ur: {
     title: 'والدین پورٹل',
     saved: {
+      profile: 'بچے کا پروفائل تبدیل ہو گیا ہے۔',
+      removed: 'بچے کا پروفائل حذف ہو گیا ہے۔',
+      cleanup: 'پروفائل حذف ہو گیا ہے۔ مقامی فائلیں صاف کرنے کے لیے ایپ دوبارہ کھولیں۔',
+      cache: 'تبدیلیاں سرور پر محفوظ ہو گئیں۔ آف لائن استعمال سے پہلے دوبارہ انٹرنیٹ سے جڑیں۔',
       goals: 'سیکھنے کے اہداف اس فون پر محفوظ ہو گئے۔',
       doctor: 'ڈاکٹر کی ترتیبات اس فون پر محفوظ ہو گئیں۔',
       paused: 'پیش رفت محفوظ ہو گئی۔ جاری رکھنے کے لیے ابتدائی جائزہ کھولیں۔',

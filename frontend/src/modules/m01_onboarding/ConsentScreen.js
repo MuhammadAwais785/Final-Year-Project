@@ -38,7 +38,7 @@ export default function ConsentScreen({ childId, ...props }) {
   return <ConsentForm key={id} id={id} name={child?._id === id ? child?.name : null} {...props} />;
 }
 
-function ConsentForm({ id, name, onSaved, onBack, language, pinStore }) {
+function ConsentForm({ id, name, onSaved, onBack, language, pinStore, progress }) {
   const lang = useScreenLanguage(language);
   const t = CONSENT_TEXT[lang];
   const [choices, setChoices] = useState(DEFAULT_CONSENT);
@@ -123,6 +123,7 @@ function ConsentForm({ id, name, onSaved, onBack, language, pinStore }) {
   }
 
   return <ParentPage title={t.title} onBack={onBack} language={lang}>
+    {progress}
     {loading ? <ParentLoading language={lang} error={message && t.messages[message.key]}
       onRetry={() => setReload((n) => n + 1)} /> : <>
       <ParentIntro icon="child" language={lang}>

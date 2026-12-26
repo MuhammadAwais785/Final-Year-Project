@@ -5,7 +5,6 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { BaselineDashboardCard } from '../m01_onboarding/BaselineComparison';
-import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { colourItem } from '../m03_games/colourContent';
 import { objectItem } from '../m03_games/objectNamingContent';
 import { soundItem } from '../m03_games/soundContent';
@@ -73,10 +72,9 @@ export default function DashboardScreen({ childId, onBack, onOpenReports, onOpen
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
-  const result = useDashboardStats(activeId, offline);
-  const baseline = useBaselineHistory(activeId);
+  const result = useDashboardStats(activeId, offline, child?.language);
   return (
-    <DashboardView {...result} baseline={baseline} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
+    <DashboardView {...result} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />
   );
 }

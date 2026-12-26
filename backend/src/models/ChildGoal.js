@@ -6,7 +6,7 @@ const WORDS_MAX = 50;
 const MINUTES_MIN = 5;
 const MINUTES_MAX = 30;
 const GOAL_TYPES = new Set(['weekly_words', 'daily_minutes', 'skill']);
-const SKILLS = new Set(['naming_objects', 'naming_animals', 'naming_food', 'colours']);
+const SKILLS = new Set(Object.keys(require('./skillPrompts.json')));
 const ALLOWED_KEYS = new Set(['id', 'type', 'target', 'skill']);
 
 function badRequest(message) {

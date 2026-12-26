@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { GOAL_TYPES, validateGoals } from './goals';
+import { loadLastCompleted } from './baselineStore';
+import { speechLanguage } from './speechChecklist';
+import { GOAL_TYPES, editableGoals, hasSetupGoals, suggestedAreas, validateGoals } from './goals';
 
 /** Goals on the phone, per child (FR-3). */
 const key = (childId) => `@silent_screen/goals/${childId}`;
@@ -23,6 +25,22 @@ export async function getGoals(childId, { strict = false } = {}) {
     if (strict) throw error;
     return null;
   }
+}
+
+/** A failed optional screening lookup should not hide an existing plan. */
+export async function loadGoalPlan(childId, age, language) {
+  const saved = await getGoals(childId, { strict: true });
+  const latest = await loadLastCompleted(childId).catch((error) => {
+    if (!saved) throw error;
+    return null;
+  });
+  const measuredLanguage = speechLanguage(latest);
+  const baseline = language && measuredLanguage && measuredLanguage !== language ? null : latest;
+  const suggestions = suggestedAreas(baseline);
+  let intro = 'plan';
+  if (saved && !hasSetupGoals(saved)) intro = 'restored';
+  if (!saved && baseline) intro = 'suggested';
+  return { goals: editableGoals(saved, baseline, age), suggestions, intro };
 }
 
 /** Validates, then saves. Throws (with .errors for invalid goals) so bad data never reaches storage (BR-7). */

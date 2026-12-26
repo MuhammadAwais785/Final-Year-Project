@@ -1,13 +1,16 @@
-import { ACTIVITIES } from '../../utils/constants';
 import { practicePeriod } from './practiceStats';
 import { GOAL_TYPES } from '../m01_onboarding/goals';
-import { nextDifficulty, sessionsToHistory } from '../m06_difficulty/nextDifficulty';
+import { namedBySkill } from '../m03_games/practiceFocus';
+import { summarizeActivityLevels } from '../m06_difficulty/nextDifficulty';
+
+export { summarizeActivityLevels };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 
-export function evaluateGoalsProgress({ goals = [], weeklySessions = [], todayMinutes = 0 }) {
+export function evaluateGoalsProgress({ goals = [], weeklySessions = [], attempts = [], todayMinutes = 0 }) {
   const weeklyWords = weeklySessions.reduce((sum, s) => sum + (s.correct || 0), 0);
+  const named = namedBySkill(weeklySessions, attempts);
 
   return goals.map((goal) => {
     if (goal.type === GOAL_TYPES.WEEKLY_WORDS) {
@@ -30,9 +33,9 @@ export function evaluateGoalsProgress({ goals = [], weeklySessions = [], todayMi
     }
     return {
       goal,
-      current: weeklySessions.length,
+      current: named.get(goal.skill)?.size ?? 0,
       target: null,
-      percent: weeklySessions.length > 0 ? 100 : 0,
+      percent: null,
     };
   });
 }
@@ -51,17 +54,6 @@ export function summarizeHintHotspots(attempts = [], limit = 4) {
     .filter((item) => item.hints > 0)
     .sort((a, b) => b.hints - a.hints || b.attempts - a.attempts)
     .slice(0, limit);
-}
-
-/**
- * Derives current & unlocked levels per activity using M-06 nextDifficulty (BR-14).
- */
-export function summarizeActivityLevels(childId, sessions = []) {
-  return Object.values(ACTIVITIES).map((activity) => {
-    const history = sessionsToHistory(sessions, activity);
-    const { level, unlocked } = nextDifficulty(childId, activity, history);
-    return { activity, level, unlocked };
-  });
 }
 
 /**
@@ -87,6 +79,7 @@ export function summarizeStressEvents(stressSummaries = [], now = Date.now()) {
  */
 export function computeDashboardStats({
   childId = null,
+  map = null,
   sessions = [],
   attempts = [],
   goals = [],
@@ -99,7 +92,8 @@ export function computeDashboardStats({
   const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
   const { practice, included: weekly } = practicePeriod(sorted, 7, now);
-  const todayMinutes = Math.round(practice.daily[practice.daily.length - 1].minutes);
+  // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
+  const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
 
   return {
@@ -112,10 +106,10 @@ export function computeDashboardStats({
     weeklyPracticed: practice.practiced,
     weeklyCorrect: practice.correct,
     weeklyStars: practice.stars,
-    goalProgress: evaluateGoalsProgress({ goals, weeklySessions: weekly, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, weeklySessions: weekly, attempts, todayMinutes }),
     recentSessions: sorted.slice(0, 5),
     topHintedPrompts: summarizeHintHotspots(attempts),
-    activityLevels: summarizeActivityLevels(childId, sorted),
+    activityLevels: summarizeActivityLevels(childId, sorted, map),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,
   };

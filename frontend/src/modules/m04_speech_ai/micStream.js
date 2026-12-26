@@ -3,12 +3,17 @@
  * Shared by the Whisper recogniser and the blow-the-balloon game. Needs the native module, so jest.setup.js
  * swaps it for a silent fake.
  */
-import LiveAudioStream from '@fugood/react-native-audio-pcm-stream';
+import { DeviceEventEmitter, NativeEventEmitter, NativeModules, Platform } from 'react-native';
+
+// @fugood/react-native-audio-pcm-stream emits device events directly on Android.
+// Only its iOS implementation extends RCTEventEmitter and tracks native listeners.
+const recorder = NativeModules.RNLiveAudioStream;
+const events = Platform.OS === 'ios' && recorder ? new NativeEventEmitter(recorder) : DeviceEventEmitter;
 
 // audioSource 6 = voice recognition; wavFile '' = never write a file (BR-20).
 const OPTIONS = { sampleRate: 16000, channels: 1, bitsPerSample: 16, audioSource: 6, bufferSize: 4096, wavFile: '' };
 const SETTLE_MS = 300; // the native read thread frees the old recorder up to one 128 ms buffer after stop()
-let onChunk = null;
+let subscription = null;
 let stoppedAt = 0;
 let generation = 0; // bumped by stop(): a start requested before it must not turn the mic on afterwards
 let chain = Promise.resolve(); // start and stop run one after the other, so a slow init never overlaps the next run
@@ -19,27 +24,42 @@ const enqueue = (job) => {
   return run;
 };
 
+async function stopRecorder() {
+  try {
+    await recorder?.stop();
+  } finally {
+    stoppedAt = Date.now();
+    subscription?.remove();
+    subscription = null;
+  }
+}
+
 export const micStream = {
   start(handler) {
     const mine = generation;
     return enqueue(async () => {
       if (mine !== generation) return; // cancelled while waiting
+      if (!recorder) throw new Error('Native microphone module is unavailable');
+      if (subscription) await stopRecorder();
       const wait = SETTLE_MS - (Date.now() - stoppedAt);
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       if (mine !== generation) return;
-      await LiveAudioStream.init(OPTIONS); // a new recorder every time; rejects if the mic is busy
-      if (mine !== generation) return; // stopped during init: the queued stop() releases the recorder
-      LiveAudioStream.on('data', (b64) => onChunk && onChunk(b64)); // replaces the previous listener
-      onChunk = handler;
-      LiveAudioStream.start();
+      await recorder.init(OPTIONS);
+      if (mine !== generation) return; // stopped during init
+      try {
+        const current = events.addListener('data', (b64) => {
+          if (mine === generation && subscription === current) handler(b64);
+        });
+        subscription = current;
+        await recorder.start();
+      } catch (error) {
+        await stopRecorder();
+        throw error;
+      }
     });
   },
   stop() {
-    generation += 1;
-    onChunk = null; // no more chunks reach the old run, even if the native stop is still queued
-    return enqueue(async () => {
-      stoppedAt = Date.now();
-      LiveAudioStream.stop(); // void on Android
-    });
+    generation += 1; // Drop late chunks immediately, even while the native stop is queued.
+    return enqueue(stopRecorder);
   },
 };
