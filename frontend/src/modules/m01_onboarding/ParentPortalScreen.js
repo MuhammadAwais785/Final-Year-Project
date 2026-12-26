@@ -11,7 +11,9 @@ import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import ToggleSwitch from '../../components/ToggleSwitch';
 import { syncAllChildren } from '../m08_sync/syncService';
+import * as defaultHelper from '../m03_games/helperStore';
 
 const PORTAL_TEXT = {
   en: {
@@ -37,6 +39,8 @@ const PORTAL_TEXT = {
     avatar: 'Doctor Customisation',
     account: 'Account Settings',
     logout: 'Log Out',
+    helperTitle: 'Helper mode',
+    helperBody: 'When the app is not sure, a grown-up beside the child can hold a button to count the answer as right.',
   },
   ur: {
     title: 'والدین پورٹل',
@@ -61,17 +65,20 @@ const PORTAL_TEXT = {
     avatar: 'ڈاکٹر کی ترتیبات',
     account: 'اکاؤنٹ کی ترتیبات',
     logout: 'لاگ آؤٹ',
+    helperTitle: 'مددگار موڈ',
+    helperBody: 'جب ایپ کو یقین نہ ہو تو بچے کے پاس بیٹھے والدین بٹن دبا کر جواب کو درست مان سکتے ہیں۔',
   },
 };
 
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, language: languageProp, helper = defaultHelper }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
   const { guardian, profiles, logout } = useAuth();
+  const [helperOn, setHelperOn] = useState(false);
   const { child, setChild, clearChildren } = useChildProfile();
 
   const [alerts, setAlerts] = useState([]);
@@ -101,6 +108,18 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, lang
   useEffect(() => {
     loadPortalExtras(child?._id);
   }, [child?._id, loadPortalExtras]);
+
+  const childId = child?._id;
+  useEffect(() => {
+    let active = true;
+    setHelperOn(false);
+    Promise.resolve(helper.getHelperMode(childId)).then((on) => { if (active) setHelperOn(on === true); }).catch(() => {});
+    return () => { active = false; };
+  }, [childId, helper]);
+  const toggleHelper = (on) => {
+    setHelperOn(on);
+    Promise.resolve(helper.setHelperMode(childId, on)).catch(() => setHelperOn(!on)); // a failed save shows the old value again
+  };
 
   const handleDismissAlert = async (breakEventId) => {
     setAlerts((prev) => prev.filter((a) => a.id !== breakEventId && a.breakEventId !== breakEventId));
@@ -191,6 +210,16 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, lang
       </View>
 
       {child && (
+        <View testID="helper-card" style={styles.card}>
+          <View style={[styles.helperRow, language === 'ur' && styles.helperRowRtl]}>
+            <Text style={[textStyle('labelLg', language), styles.helperTitle]}>{t.helperTitle}</Text>
+            <ToggleSwitch testID="helper-switch" label={t.helperTitle} value={helperOn} onValueChange={toggleHelper} />
+          </View>
+          <Text style={[textStyle('body', language), styles.muted]}>{t.helperBody}</Text>
+        </View>
+      )}
+
+      {child && (
         <View testID="sync-status-card" style={styles.card}>
           <View style={[styles.syncRow, rtl && styles.flip]}>
             <View style={styles.syncInfo}>
@@ -255,5 +284,8 @@ const styles = StyleSheet.create({
   syncPill: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.surface },
   syncPillText: { color: colors.success },
   muted: { color: colors.textMuted },
+  helperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  helperRowRtl: { flexDirection: 'row-reverse' },
+  helperTitle: { flex: 1, color: colors.text },
   actions: { gap: spacing.sm },
 });

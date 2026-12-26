@@ -59,6 +59,33 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     expect(await breakStore.getBreakEvents('c1')).toHaveLength(1);
   });
 
+  test('the helper mode switch is per child: off by default, saved when turned on, read again for the same child', async () => {
+    jest.spyOn(interventionsApi, 'listInterventions').mockResolvedValue({ data: [] });
+    jest.spyOn(syncApi, 'getSyncStatus').mockResolvedValue({ data: {} });
+    const mount = (child) => act(async () => {
+      tree = ReactTestRenderer.create(
+        <AuthProvider><LanguageProvider><ChildProfileProvider>
+          <SetChild child={child} />
+          <ParentPortalScreen language="en" onBack={jest.fn()} onNavigate={jest.fn()} />
+        </ChildProfileProvider></LanguageProvider></AuthProvider>,
+      );
+    });
+    let tree;
+    const toggle = () => tree.root.findByProps({ testID: 'helper-switch' });
+    await mount({ _id: 'c1', name: 'Ali', age: 5, language: 'en' });
+    expect(toggle().props.value).toBe(false);
+    await act(async () => { toggle().props.onValueChange(true); });
+    expect(toggle().props.value).toBe(true);
+    expect(storage['@silent_screen/helper/c1']).toBe('true');
+    await act(async () => tree.unmount());
+    await mount({ _id: 'c2', name: 'Sara', age: 4, language: 'ur' });
+    expect(toggle().props.value).toBe(false);
+    await act(async () => tree.unmount());
+    await mount({ _id: 'c1', name: 'Ali', age: 5, language: 'en' });
+    expect(toggle().props.value).toBe(true);
+    await act(async () => tree.unmount());
+  });
+
   test('AccountSettingsScreen preserves new rotated token without triggering logout', async () => {
     storage['@silent_screen/auth_session'] = JSON.stringify({
       token: 'old-jwt',

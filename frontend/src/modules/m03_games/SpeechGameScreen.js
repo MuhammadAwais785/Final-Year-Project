@@ -17,7 +17,9 @@ import ListenControl from './ListenControl';
 import { hintText } from './itemShape';
 import { cancelListening, listenForPrompt } from './playPrompt';
 import PromptCard from './PromptCard';
-import { applyResult, createRound, currentPromptId, pickPrompts, summarize } from './round';
+import { wordsToReview } from '../m06_difficulty/nextDifficulty';
+import * as defaultHelper from './helperStore';
+import { applyResult, createRound, currentPromptId, pickPrompts, summarize, withReview } from './round';
 import RoundProgress from './RoundProgress';
 import * as defaultRewards from './rewardStore';
 import * as defaultSessions from './sessionStore';
@@ -67,6 +69,7 @@ export default function SpeechGameScreen({
   onSessionSaved,
   onDone,
   onExit,
+  helper = defaultHelper,
 }) {
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
@@ -89,6 +92,8 @@ export default function SpeechGameScreen({
   const askLine = (it) => (content.promptLine ? content.promptLine(it, language, text) : text.ask);
   const pendingLineRef = useRef(item ? askLine(item) : null); // prompt line still to speak before listening
   const [listenKey, setListenKey] = useState(0); // bumped to restart the listen after a replay
+  const [helperOn, setHelperOn] = useState(false); // helper mode, per child (R-02)
+  const [reviewKey, setReviewKey] = useState(0); // bumped by Play again: look for review words again
 
   const setPhase = (next) => {
     phaseRef.current = next;
@@ -112,13 +117,34 @@ export default function SpeechGameScreen({
       setRound(state);
       const ended = feedback === 'correct' || feedback === 'moving_on';
       // `heard` lives only in this view state for the current prompt: it is not in the round, so it is never saved (BR-20).
-      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0, heard: heardView(result), wrong: result.status === 'incorrect' });
+      setView({ feedback, earned: ended ? state.results[state.results.length - 1].stars : 0, heard: heardView(result), wrong: result.status === 'incorrect', status: result.status });
       setPhase(ended ? feedback : 'retry');
     })();
     return () => { active = false; };
   }, [phase, item, language, recognizer, now, say, stop, listenKey, content.scoreByLevel]);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
+
+  const childIdForHelper = child?._id;
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(helper.getHelperMode?.(childIdForHelper)).then((on) => { if (active) setHelperOn(on === true); }).catch(() => {});
+    return () => { active = false; };
+  }, [helper, childIdForHelper]);
+
+  // Words missed in earlier rounds come back into the part of this round not reached yet (FR-17).
+  useEffect(() => {
+    if (!childIdForHelper || !sessions.getSessions || !sessions.getAttempts || itemIds) return undefined;
+    let active = true;
+    Promise.all([sessions.getSessions(childIdForHelper), sessions.getAttempts(childIdForHelper)]).then(([saved, attempts]) => {
+      if (!active) return;
+      const state = withReview(roundRef.current, wordsToReview(saved, attempts, content.activity, ids));
+      if (state === roundRef.current) return;
+      roundRef.current = state;
+      setRound(state);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [reviewKey, childIdForHelper]); // eslint-disable-line react-hooks/exhaustive-deps -- once per round
 
   // Save a round once: the session (UC-5 POST-1) and the stars it earned, finished or not (FR-6, FR-8).
   // Keyed by the round object, so re-renders, double taps and exit after Done cannot save twice.
@@ -164,6 +190,16 @@ export default function SpeechGameScreen({
     setPhase('listening');
   };
 
+  // Helper mode: the grown-up beside the child counts the answer as right. Recorded as judged by the parent.
+  const helperSaidIt = () => {
+    if (phaseRef.current !== 'retry') return;
+    const { state } = applyResult(roundRef.current, { status: 'recognized', score: null, judgedBy: 'parent' }, now());
+    roundRef.current = state;
+    setRound(state);
+    setView({ feedback: 'correct', earned: state.results[state.results.length - 1].stars, heard: null });
+    setPhase('correct');
+  };
+
   const playAgain = () => {
     const fresh = newRound(ids, roundSize, round.promptIds[round.promptIds.length - 1]);
     roundRef.current = fresh;
@@ -175,6 +211,7 @@ export default function SpeechGameScreen({
     setShownId(id);
     setView({ feedback: null, earned: 0, heard: null });
     setMilestone(false);
+    setReviewKey((k) => k + 1);
     setPhase(fresh.finished ? 'done' : 'listening');
   };
 
@@ -201,6 +238,8 @@ export default function SpeechGameScreen({
     message = wrong ? `${text.somethingElse} ${hintText(item, language, Math.max(1, round.hintLevel))}` : feedback === 'hint' ? hintText(item, language, round.hintLevel) : feedback === 'unclear' ? text.unclear : text.tryAgain;
   }
 
+  // The grown-up's button: after an unclear answer, or from the second miss in a row (helper mode only).
+  const showHelper = helperOn && phase === 'retry' && (view.status === 'inconclusive' || round.consecutiveFails >= 2);
   const long = isLongLine(message); // a paragraph goes above the Doctor, across the full width
 
   // Feedback is spoken as it appears (FR-5); the prompt itself is spoken by the listen effect above.
@@ -241,6 +280,7 @@ export default function SpeechGameScreen({
           {phase === 'correct' || phase === 'moving_on'
             ? <ActionButton testID="next" title={text.next} icon="→" onPress={next} />
             : <ListenControl listening={phase === 'listening'} label={phase === 'listening' ? text.listening : text.speak} language={language} onPress={listenAgain} />}
+          {showHelper && <View testID="helper-right"><HoldToExitButton label={text.helperRight} hint={text.helperHint} language={language} onExit={helperSaidIt} /></View>}
         </>}
 
       <HoldToExitButton label={text.exit} onExit={exit} language={language} />
