@@ -3,6 +3,9 @@ const dns = require('dns').promises;
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Guardian = require('../models/Guardian');
+const { buildAuthEmail } = require('../services/authEmail');
+const { matchesPin, pinVersion } = require('../services/parentPin');
+const pendingRegistrations = require('../services/pendingRegistrations');
 const { badRequest } = require('../utils/httpError');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,7 +19,6 @@ const RESET_CODE_TTL_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_LOCK_MS = 5 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
-const EMAIL_VERIFY_TTL_MS = 15 * 60 * 1000;
 const LANGUAGES = new Set(['en', 'ur']);
 const PROFILE_UPDATE_KEYS = new Set(['name', 'language']);
 const loginFailures = new Map();
@@ -46,28 +48,30 @@ async function deliverEmailCode({ email, code, purpose, language }) {
   const notifier = purpose === 'verification' ? emailVerificationNotifier : resetCodeNotifier;
   if (notifier) return notifier({ email, code, purpose, language });
   if (process.env.BREVO_API_KEY) {
-    const subject = purpose === 'verification' ? 'Verify your Silent Screen account' : 'Reset your Silent Screen password';
+    const content = buildAuthEmail({ code, purpose, language });
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
+      signal: AbortSignal.timeout(8000),
       headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
       body: JSON.stringify({
         sender: { name: process.env.BREVO_SENDER_NAME || 'Silent Screen', email: process.env.BREVO_SENDER_EMAIL },
-        to: [{ email }], subject,
-        textContent: `Your ${purpose === 'verification' ? 'verification' : 'password reset'} code is ${code}. It expires in 15 minutes.`
+        to: [{ email }],
+        ...content
       })
     });
     if (!response.ok) throw new Error(`Brevo email delivery failed (${response.status})`);
     return;
   }
-  if (process.env.NODE_ENV === 'development') {
+  if (purpose === 'reset' && process.env.NODE_ENV === 'development') {
     console.log(`[Auth] ${purpose} code for ${email}: ${code}`);
     return;
   }
   throw new Error('Email delivery is not configured (BREVO_API_KEY)');
 }
 
-function ensureEmailDeliveryConfigured() {
-  if (emailVerificationNotifier || resetCodeNotifier || process.env.NODE_ENV === 'development') return;
+function ensureVerificationDeliveryConfigured() {
+  if (emailVerificationNotifier) return;
+  if (process.env.NODE_ENV === 'test') throw new Error('Missing test verification notifier');
   if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) {
     throw new Error('BREVO_API_KEY and BREVO_SENDER_EMAIL must be configured');
   }
@@ -153,6 +157,11 @@ function getActivePinLock(guardian, now = Date.now()) {
   };
 }
 
+// An incorrect credential can be retried without invalidating the current session.
+function invalidCredentials(message) {
+  return { code: 'INVALID_CREDENTIALS', message };
+}
+
 async function handleFailedPinAttempt(guardian, now = Date.now()) {
   const activeLock = getActivePinLock(guardian, now);
   if (activeLock) {
@@ -205,7 +214,7 @@ async function handleFailedPinAttempt(guardian, now = Date.now()) {
       valid: false,
       locked: false,
       attemptsLeft: Math.max(0, PIN_MAX_ATTEMPTS - outcome.failedAttempts),
-      message: 'Incorrect PIN'
+      ...invalidCredentials('Incorrect PIN')
     }
   };
 }
@@ -221,7 +230,6 @@ async function register(req, res) {
   const normalizedEmail = normalizeEmail(email);
   validatePassword(password);
   await validateEmailDomain(normalizedEmail);
-  if (process.env.NODE_ENV !== 'test') ensureEmailDeliveryConfigured();
 
   const normalizedLang = language === undefined ? 'en' : language;
   if (!LANGUAGES.has(normalizedLang)) {
@@ -233,26 +241,21 @@ async function register(req, res) {
     return res.status(409).json({ message: 'Email is already registered' });
   }
 
-  const passwordHash = await bcrypt.hash(password, 12);
-  let guardian;
-  if (exists) {
-    const updated = await Guardian.updatePendingRegistration(exists.id, {
-      name: trimmedName, passwordHash, language: normalizedLang
-    });
-    guardian = updated;
-  } else {
-    ({ guardian } = await Guardian.create({
-      name: trimmedName, email: normalizedEmail, passwordHash, language: normalizedLang
-    }));
-  }
-  if (process.env.NODE_ENV === 'test') {
-    return res.status(201).json({ token: tokenFor(guardian.id), guardian });
-  }
-  const code = String(crypto.randomInt(100000, 1000000));
-  await Guardian.setPasswordResetToken(guardian.id, `verify:${hashResetCode(code)}`, new Date(Date.now() + EMAIL_VERIFY_TTL_MS).toISOString());
-  otpFailures.delete(normalizedEmail);
-  await deliverEmailCode({ email: normalizedEmail, code, purpose: 'verification', language: normalizedLang });
-  return res.status(201).json({ verificationRequired: true, email: normalizedEmail, message: 'Check your email for a verification code.' });
+  ensureVerificationDeliveryConfigured();
+  const registrationId = await pendingRegistrations.issue({
+    name: trimmedName,
+    email: normalizedEmail,
+    passwordHash: await bcrypt.hash(password, 12),
+    language: normalizedLang,
+    // Older releases inserted a guardian before verification. Only finish that exact pending row.
+    legacy: exists ? { id: exists.id, marker: exists.password_reset_hash } : null
+  }, (code) => deliverEmailCode({
+    email: normalizedEmail, code, purpose: 'verification', language: normalizedLang
+  }));
+  return res.status(202).json({
+    verificationRequired: true, email: normalizedEmail, registrationId,
+    message: 'Verify your email within 15 minutes to create your account.'
+  });
 }
 
 async function login(req, res) {
@@ -274,7 +277,7 @@ async function login(req, res) {
     if (failed >= LOGIN_MAX_ATTEMPTS) {
       return res.status(429).json({ message: 'Too many failed sign-in attempts. Try again in 5 minutes.' });
     }
-    return res.status(401).json({ message: 'Invalid email or password' });
+    return res.status(401).json(invalidCredentials('Invalid email or password'));
   }
   if (String(guardian.password_reset_hash || '').startsWith('verify:')) {
     return res.status(403).json({ message: 'Please verify your email before signing in' });
@@ -291,21 +294,16 @@ async function verifyEmail(req, res) {
   const email = normalizeEmail(req.body?.email);
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   if (!/^\d{6}$/.test(code)) throw badRequest('Verification code must be exactly 6 digits');
-  const lock = getAttemptLock(otpFailures, email);
-  if (lock?.lockedUntil) return res.status(429).json({ message: 'Too many incorrect codes. Request another code later.' });
-  const guardian = await Guardian.findByEmail(email);
-  const expiresMs = guardian?.password_reset_expires_at ? Date.parse(guardian.password_reset_expires_at) : 0;
-  const verificationHash = String(guardian?.password_reset_hash || '').replace(/^verify:/, '');
-  if (!guardian || !String(guardian.password_reset_hash || '').startsWith('verify:') || !Number.isFinite(expiresMs) || expiresMs <= Date.now() ||
-      !safeEqualHex(verificationHash, hashResetCode(code))) {
-    const attempts = (lock?.attempts || 0) + 1;
-    otpFailures.set(email, attempts >= OTP_MAX_ATTEMPTS
-      ? { attempts, lockedUntil: Date.now() + LOGIN_LOCK_MS }
-      : { attempts, expiresAt: Math.max(expiresMs, Date.now() + EMAIL_VERIFY_TTL_MS) });
-    return res.status(attempts >= OTP_MAX_ATTEMPTS ? 429 : 400).json({ message: 'Invalid or expired verification code' });
+  try {
+    await pendingRegistrations.confirm(
+      { email, code, registrationId: req.body.registrationId },
+      Guardian.createVerified
+    );
+  } catch (err) {
+    if (err.status === 409) return res.status(409).json({ message: 'Email is already registered' });
+    throw err;
   }
-  otpFailures.delete(email);
-  await Guardian.setPasswordResetToken(guardian.id, null, null);
+  loginFailures.delete(email);
   return res.json({ verified: true });
 }
 
@@ -401,7 +399,7 @@ async function changePassword(req, res) {
 
   const matches = await bcrypt.compare(currentPassword, guardian.password_hash);
   if (!matches) {
-    return res.status(401).json({ message: 'Current password is incorrect' });
+    return res.status(401).json(invalidCredentials('Current password is incorrect'));
   }
 
   const nextHash = await bcrypt.hash(newPassword, 12);
@@ -491,16 +489,18 @@ async function deleteMe(req, res) {
 
   const matches = await bcrypt.compare(password, guardian.password_hash);
   if (!matches) {
-    return res.status(401).json({ message: 'Incorrect password' });
+    return res.status(401).json(invalidCredentials('Incorrect password'));
   }
 
   await Guardian.removeById(guardian.id);
   return res.json({ deleted: true });
 }
 
-/**
- * Sets or changes the guardian's 4-digit parent PIN (BR-34).
- */
+function pinConflict(res) {
+  return res.status(409).json({ code: 'PIN_CHANGED', message: 'Check the current account PIN and try again.' });
+}
+
+/** Sets or changes the guardian's 4-digit parent PIN (BR-34). */
 async function setPin(req, res) {
   const { pin, currentPin, password } = req.body || {};
   const validPin = validatePin(pin);
@@ -526,21 +526,22 @@ async function setPin(req, res) {
       }
 
       const verifiedWithPin = typeof currentPin === 'string' && PIN_RE.test(currentPin)
-        ? await bcrypt.compare(currentPin, guardian.pin_hash)
+        ? await matchesPin(currentPin, guardian.pin_hash)
         : false;
 
       if (!verifiedWithPin) {
         if (typeof currentPin === 'string' && PIN_RE.test(currentPin)) {
           const failure = await handleFailedPinAttempt(guardian);
-          if (failure.status === 429) return res.status(429).json(failure.body);
+          return res.status(failure.status).json(failure.body);
         }
-        return res.status(401).json({ message: 'Current PIN or account password is required to change your PIN' });
+        return res.status(401).json(invalidCredentials('Current PIN or account password is required to change your PIN'));
       }
     }
   }
 
   const pinHash = await bcrypt.hash(validPin, 12);
-  const updated = await Guardian.setPinHash(guardian.id, pinHash);
+  const updated = await Guardian.setPinHash(guardian, pinHash);
+  if (!updated) return pinConflict(res);
   return res.json({ guardian: updated });
 }
 
@@ -568,7 +569,7 @@ async function verifyPin(req, res) {
     });
   }
 
-  const matches = await bcrypt.compare(validPin, guardian.pin_hash);
+  const matches = await matchesPin(validPin, guardian.pin_hash);
   if (!matches) {
     const failure = await handleFailedPinAttempt(guardian);
     return res.status(failure.status).json(failure.body);
@@ -578,7 +579,7 @@ async function verifyPin(req, res) {
     await Guardian.setPinLockState(guardian.id, { failedAttempts: 0, lockedUntil: null });
   }
 
-  return res.json({ valid: true });
+  return res.json({ valid: true, pinVersion: pinVersion(guardian.pin_hash) });
 }
 
 module.exports = {

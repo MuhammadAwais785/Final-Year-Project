@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { loadConsent, saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import {
   syncChildOnboarding,
   syncChildSessions,
@@ -97,7 +98,25 @@ describe('M-08 syncService', () => {
     expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
   });
 
+  test('withdrawing sharing while offline holds back queued mood data but allows ordinary progress', async () => {
+    await saveConsent('child-1', { audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true });
+    await saveConsent('child-1', { audioLocalAllowed: true, cameraAllowed: false });
+    const queued = { clientId: 'queued', childId: 'child-1', avgStress: 0.7 };
+    const sessionStore = {
+      getUnsynced: async () => ({ sessions: [sampleSession], attempts: [sampleAttempt] }),
+      markSynced: jest.fn(),
+    };
+    const stressStore = { getUnsyncedStressSummaries: async () => [queued], markStressSynced: jest.fn() };
+    const breakStore = { getUnsyncedBreakEvents: async () => [queued], markBreaksSynced: jest.fn() };
+    const postSync = jest.fn(async () => ({ data: { synced: 1 } }));
+    await syncChildSessions('child-1', { sessionStore, stressStore, breakStore, postSync });
+    expect(Object.keys(postSync.mock.calls[0][0]).sort()).toEqual(['attempts', 'sessions']);
+    expect(stressStore.markStressSynced).not.toHaveBeenCalled();
+    expect(breakStore.markBreaksSynced).not.toHaveBeenCalled();
+  });
+
   test('syncChildSessions includes unsynced derived stress summaries and marks them synced', async () => {
+    await saveConsent('child-1', { audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true });
     const stressItem = {
       clientId: 'st-1',
       childId: 'child-1',
@@ -151,6 +170,18 @@ describe('M-08 syncService', () => {
     expect(sleep).toHaveBeenNthCalledWith(1, 500);
     expect(sleep).toHaveBeenNthCalledWith(2, 1000);
     expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
+  });
+
+  test('a save during an active sync runs again for the selected child', async () => {
+    const sessionStore = {
+      getUnsynced: jest.fn(async () => ({ sessions: [], attempts: [] })),
+      markSynced: jest.fn(),
+    };
+    const deps = { sessionStore, sessionsOnly: true };
+    const first = syncWithRetry(['c1'], deps);
+    const next = syncWithRetry(['c2'], { ...deps, afterActive: true });
+    await Promise.all([first, next]);
+    expect(sessionStore.getUnsynced.mock.calls).toEqual([['c1'], ['c2']]);
   });
 
   test('logs out immediately on 401 without retrying', async () => {
@@ -208,6 +239,25 @@ describe('M-08 syncService', () => {
     expect(api.saveChildConsent).toHaveBeenCalledTimes(1);
   });
 
+  test('a simultaneous edit on another phone keeps withdrawals and a newer remote version refreshes the local choice', async () => {
+    const local = await saveConsent('kid', { audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: false });
+    const remote = { ...local, audioLocalAllowed: false, cameraAllowed: false };
+    const api = {
+      saveChildConsent: jest.fn(async (id, consent) => ({ data: { consent } }))
+        .mockResolvedValueOnce({ data: { consent: remote } }),
+      getChildConsent: jest.fn(async () => ({ data: { consent: remote } })),
+      getChildGoals: async () => ({ data: { goals: [] } }),
+      getChildBaselines: async () => ({ data: {} }),
+    };
+    await syncChildOnboarding('kid', { api });
+    expect(api.saveChildConsent).toHaveBeenCalledTimes(2);
+    expect(await loadConsent('kid')).toMatchObject({ version: 2, audioLocalAllowed: false, cameraAllowed: false });
+    api.getChildConsent.mockResolvedValueOnce({ data: { consent: { ...remote, version: 3, audioLocalAllowed: true } } });
+    await syncChildOnboarding('kid', { api });
+    expect(await loadConsent('kid')).toMatchObject({ version: 3, audioLocalAllowed: true, cameraAllowed: false });
+    expect(api.saveChildConsent).toHaveBeenCalledTimes(2);
+  });
+
   test('syncChildOnboarding restores remote consent, goals, and baseline when phone storage is empty', async () => {
     const remoteConsent = { childId: 'c2', audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: false, version: 2, updatedAt: '2026-11-28T10:00:00.000Z' };
     const remoteGoals = [{ id: 'g2', type: 'daily_minutes', target: 10 }];
@@ -218,7 +268,6 @@ describe('M-08 syncService', () => {
     const addStars = jest.fn(async () => ({ totalStars: 14 }));
 
     await syncChildOnboarding('c2', {
-      consentStore: { loadConsent: async () => null },
       goalsStore: { getGoals: async () => null, saveGoals },
       baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null, saveBaseline },
       rewardStore: { getRewards: async () => ({ totalStars: 0 }), addStars },
@@ -240,6 +289,7 @@ describe('M-08 syncService', () => {
   });
 
   test('syncChildSessions uploads unsynced break events and marks them synced', async () => {
+    await saveConsent('child-1', { audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: true });
     const breakItem = {
       clientId: 'brk-1',
       childId: 'child-1',

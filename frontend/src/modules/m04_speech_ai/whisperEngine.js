@@ -24,7 +24,7 @@
  */
 
 import { GAME, LEVELS, SPEECH, SPEECH_AUDIO } from '../../utils/constants';
-import { requestMicrophone } from '../../utils/permissions';
+import { checkChildMicrophone } from '../m01_onboarding/microphoneAccess';
 import { computeAudioStats, concatChunks, base64ToBytes, createEndOfSpeech, trimToVoiced } from './audioPcm';
 import { imitationPassThreshold, scoreClarity, scoreImitation } from './ClarityScorer';
 import { cleanTranscript, isNoiseOnly } from './transcript';
@@ -203,13 +203,13 @@ export function createLanguageContexts({ initWhisper, modelAssets }) {
  * @param {object}   deps
  * @param {Function} deps.getContext   - async (language) => whisper context (with `transcribeData`)
  * @param {object}   deps.audioStream  - { start(onChunk(base64)), stop() } 16 kHz mono 16-bit PCM
- * @param {Function} [deps.checkMicrophone] - async () => 'granted'|'denied'|'blocked'
+ * @param {Function} [deps.checkMicrophone] - async (childId) => 'granted' or a reason for denial
  * @param {Function} [deps.setTimeout] / [deps.clearTimeout]
  */
 export function createWhisperRecognizer({
   getContext,
   audioStream,
-  checkMicrophone = requestMicrophone,
+  checkMicrophone = checkChildMicrophone,
   setTimeout: setTimer = setTimeout,
   clearTimeout: clearTimer = clearTimeout,
 } = {}) {
@@ -224,7 +224,7 @@ export function createWhisperRecognizer({
     if (current) current.abort();
   }
 
-  function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level } = {}) {
+  function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level, childId } = {}) {
     cancel(); // one listen at a time
     const listenIn = modelLanguage(language, level);
 
@@ -264,7 +264,7 @@ export function createWhisperRecognizer({
       run.abort = () => finish({ ...NO_RESPONSE });
 
       (async () => {
-        const mic = await checkMicrophone();
+        const mic = await checkMicrophone(childId);
         if (run.done) return undefined;
         if (mic !== 'granted') return finish({ ...INCONCLUSIVE }); // engine problem, not the child's miss
         const ctx = typeof getContext === 'function' ? await getContext(listenIn) : null;

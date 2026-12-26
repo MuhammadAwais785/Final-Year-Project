@@ -110,7 +110,10 @@ export default function SpeechGameScreen({
       if (!active || exitedRef.current) return;
       await stop(); // ...and is silent before the mic opens (otherwise it hears him)
       if (!active || exitedRef.current) return;
-      const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, content.scoreByLevel ? { level: item.level } : undefined);
+      const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, {
+        childId: child?._id,
+        level: content.scoreByLevel ? item.level : undefined,
+      });
       if (!active || !result) return; // cancelled or replaced: not a miss
       const { state, feedback } = applyResult(roundRef.current, result, now());
       roundRef.current = state;
@@ -121,7 +124,7 @@ export default function SpeechGameScreen({
       setPhase(ended ? feedback : 'retry');
     })();
     return () => { active = false; };
-  }, [phase, item, language, recognizer, now, say, stop, listenKey, content.scoreByLevel]);
+  }, [phase, item, language, recognizer, now, say, stop, listenKey, content.scoreByLevel, child?._id]);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
 

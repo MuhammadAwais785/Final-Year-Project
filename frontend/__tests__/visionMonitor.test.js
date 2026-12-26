@@ -4,7 +4,9 @@
 
 jest.mock('../src/modules/m01_onboarding/consentStore', () => ({
   loadConsent: jest.fn(),
+  subscribeConsent: jest.fn(() => jest.fn()),
 }));
+jest.mock('../src/utils/permissions', () => ({ hasCameraPermission: jest.fn(async () => true) }));
 
 const { loadConsent } = require('../src/modules/m01_onboarding/consentStore');
 const {
@@ -172,6 +174,11 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     ]);
 
     const handler = createCameraStressHandler({ detectFaces, now: () => clock });
+    expect(await handler.onFrame({ id: 'before-consent' })).toBeNull();
+    expect(detectFaces).not.toHaveBeenCalled();
+    loadConsent.mockResolvedValueOnce({ cameraAllowed: true });
+    const unsubscribe = subscribeIndicators('c1', jest.fn());
+    await flush();
 
     const r1 = await handler.onFrame({ id: 'raw-frame-1' });
     expect(r1.stress).toBeGreaterThanOrEqual(0.6);
@@ -186,5 +193,6 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     expect(detectFaces).toHaveBeenCalledTimes(2);
 
     handler.dispose();
+    unsubscribe();
   });
 });

@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
 import { LanguageProvider } from '../src/context/LanguageContext';
-import { createAccountPinStore } from '../src/modules/m01_onboarding/pinStore';
+import { clearLocalPin, createAccountPinStore, migrateLocalPin, savePin } from '../src/modules/m01_onboarding/pinStore';
 import ResetPinScreen from '../src/modules/m01_onboarding/ResetPinScreen';
 
 const act = ReactTestRenderer.act;
@@ -26,23 +26,130 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     expect(await store.checkPin('2468')).toBe(true);
     expect(verifyRemotePin).toHaveBeenCalledTimes(1);
 
-    // Second check uses local PBKDF2 hash offline without calling the server again
+    verifyRemotePin.mockRejectedValueOnce(new Error('Network Error'));
     expect(await store.checkPin('2468')).toBe(true);
-    expect(verifyRemotePin).toHaveBeenCalledTimes(1);
+    expect(verifyRemotePin).toHaveBeenCalledTimes(2);
   });
 
-  test('savePin keeps working offline if server sync fails', async () => {
-    const saveRemotePin = jest.fn().mockRejectedValue(new Error('Network Error'));
+  test('a rejected PIN change never installs the refused PIN locally', async () => {
+    const denied = { response: { status: 401, data: { code: 'INVALID_CREDENTIALS' } } };
+    const saveRemotePin = jest.fn().mockRejectedValue(denied);
     const store = createAccountPinStore({ saveRemotePin });
+    await expect(store.savePin('1357')).rejects.toBe(denied);
+    expect(storage['@silent_screen/parent_pin']).toBeUndefined();
+    expect(await store.hasPin()).toBe(true); // Require the existing account PIN instead of offering setup.
+  });
 
-    await store.savePin('1357');
-    expect(await store.checkPin('1357')).toBe(true);
+  test('only an incorrect PIN counts as a failed attempt when checking online', async () => {
+    const expired = { response: { status: 401, data: { message: 'Invalid or expired token' } } };
+    const verifyRemotePin = jest.fn()
+      .mockRejectedValueOnce({ response: { status: 401, data: { code: 'INVALID_CREDENTIALS' } } })
+      .mockRejectedValueOnce(expired);
+    const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
+    expect(await store.checkPin('1111')).toBe(false);
+    await expect(store.checkPin('1111')).rejects.toBe(expired);
+  });
+
+  test('setup is blocked offline and no PIN is saved or queued after a failed request', async () => {
+    const offline = new Error('Network Error');
+    const readRemoteAccount = jest.fn().mockRejectedValueOnce(offline)
+      .mockResolvedValue({ data: { guardian: { id: 'one', hasPin: false } } });
+    const saveRemotePin = jest.fn().mockRejectedValue(offline);
+    const store = createAccountPinStore({ guardianId: 'one', readRemoteAccount, saveRemotePin });
+    await expect(store.hasPin()).rejects.toThrow('Network Error');
+    expect(await store.hasPin()).toBe(false);
+    await expect(store.savePin('0246')).rejects.toThrow('Network Error');
+    expect(await store.checkPin('0246')).toBe(false);
+    await store.refresh(true);
+    expect(saveRemotePin).toHaveBeenCalledTimes(1);
+    expect(storage['@silent_screen/parent_pin/one']).toBeUndefined();
+  });
+
+  test('only a confirmed save for the correct guardian enables offline unlock', async () => {
+    const offline = new Error('Network Error');
+    const saveRemotePin = jest.fn()
+      .mockResolvedValueOnce({ data: {} })
+      .mockResolvedValueOnce({ data: { guardian: { id: 'other', hasPin: true } } })
+      .mockResolvedValueOnce({ data: { guardian: { id: 'one', hasPin: true, pinVersion: 'v1' } } })
+      .mockRejectedValueOnce(offline);
+    const store = createAccountPinStore({
+      guardianId: 'one', saveRemotePin, verifyRemotePin: jest.fn().mockRejectedValue(offline),
+    });
+    await expect(store.savePin('0246')).rejects.toThrow('not confirmed');
+    await expect(store.savePin('0246')).rejects.toThrow('not confirmed');
+    expect(storage['@silent_screen/parent_pin/one']).toBeUndefined();
+    await store.savePin('0246');
+    expect(await store.hasPin()).toBe(true);
+    await expect(store.resetWithPassword({ password: 'password', newPin: '1111' })).rejects.toThrow('Network Error');
+    expect(await store.checkPin('0246')).toBe(true);
+    expect(await store.checkPin('1111')).toBe(false);
+    await store.saveLockState({ failedAttempts: 1, lockedUntil: null });
+    const other = createAccountPinStore({ guardianId: 'two' });
+    expect(await other.checkPin('0246')).toBe(false);
+    expect((await other.loadLockState()).failedAttempts).toBe(0);
+    await clearLocalPin('one');
+    expect(storage['@silent_screen/parent_pin/one']).toBeUndefined();
+  });
+
+  test('setup switches to verification if a second phone already set a PIN', async () => {
+    const saveRemotePin = jest.fn();
+    const store = createAccountPinStore({
+      guardianId: 'one', saveRemotePin,
+      readRemoteAccount: async () => ({ data: { guardian: { id: 'one', hasPin: true } } }),
+    });
+    expect(await store.hasPin()).toBe(true);
+    await expect(store.savePin('1357')).rejects.toThrow('unavailable');
+    expect(saveRemotePin).not.toHaveBeenCalled();
+  });
+
+  test('a rejected cached PIN cannot unlock again offline after a remote reset', async () => {
+    const offline = new Error('Network Error');
+    const verifyRemotePin = jest.fn()
+      .mockResolvedValueOnce({ data: { valid: true, pinVersion: 'one' } })
+      .mockRejectedValueOnce({ response: { status: 401, data: { code: 'INVALID_CREDENTIALS' } } })
+      .mockRejectedValueOnce(offline)
+      .mockResolvedValueOnce({ data: { valid: true, pinVersion: 'two' } })
+      .mockRejectedValueOnce(offline);
+    const store = createAccountPinStore({ guardianId: 'one', hasAccountPin: true, verifyRemotePin });
+    expect(await store.checkPin('2468')).toBe(true);
+    expect(await store.checkPin('2468')).toBe(false);
+    await expect(store.checkPin('2468')).rejects.toThrow('Network Error');
+    expect(await store.checkPin('9876')).toBe(true);
+    expect(await store.checkPin('9876')).toBe(true);
+  });
+
+  test('refresh invalidates an old offline cache after a PIN change on another phone', async () => {
+    const onStatus = jest.fn();
+    const verifyRemotePin = jest.fn().mockResolvedValueOnce({ data: { valid: true, pinVersion: 'old' } })
+      .mockRejectedValueOnce(new Error('Network Error'));
+    const store = createAccountPinStore({
+      guardianId: 'one', hasAccountPin: true, verifyRemotePin, onStatus,
+      readRemoteAccount: async () => ({ data: { guardian: { id: 'one', hasPin: true, pinVersion: 'new' } } }),
+    });
+    await store.checkPin('2468');
+    await store.refresh(true);
+    expect(onStatus).toHaveBeenLastCalledWith('changed');
+    await expect(store.checkPin('2468')).rejects.toThrow('Network Error');
+  });
+
+  test('discards previous offline-only PINs and preserves a confirmed legacy cache', async () => {
+    await savePin('5555');
+    await migrateLocalPin({ id: 'one', hasPin: false });
+    expect(storage['@silent_screen/parent_pin']).toBeUndefined();
+    expect(storage['@silent_screen/parent_pin/one']).toBeUndefined();
+    await savePin('5555');
+    await migrateLocalPin({ id: 'one', hasPin: true });
+    expect(JSON.parse(storage['@silent_screen/parent_pin/one']).hash).toBeDefined();
+    await clearLocalPin('one', true);
+    expect(storage['@silent_screen/parent_pin/one']).toBeUndefined();
   });
 
   test('ResetPinScreen validates inputs, shows 401 password error, and resets PIN on success', async () => {
     const resetWithPassword = jest
       .fn()
       .mockRejectedValueOnce({ response: { status: 401 } })
+      .mockRejectedValueOnce(new Error('Network Error'))
+      .mockRejectedValueOnce({ response: { status: 503 } })
       .mockResolvedValueOnce(undefined);
     const onResetSuccess = jest.fn();
 
@@ -73,6 +180,8 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
       await root.findByProps({ testID: 'reset-pin-submit' }).props.onPress();
     });
     expect(texts()).toContain('Incorrect account password.');
+    expect(root.findByProps({ testID: 'reset-password' }).props.error).toBe('Incorrect account password.');
+    expect(root.findAllByProps({ testID: 'reset-error-banner' })).toHaveLength(0);
 
     await act(async () => {
       root.findByProps({ testID: 'reset-password' }).props.onChangeText('Password123!');
@@ -80,6 +189,13 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     await act(async () => {
       await root.findByProps({ testID: 'reset-pin-submit' }).props.onPress();
     });
+    expect(root.findByProps({ testID: 'reset-error-banner' })).toBeTruthy();
+    expect(texts()).toContain('Try again');
+    expect(onResetSuccess).not.toHaveBeenCalled();
+    await act(async () => { await root.findByProps({ testID: 'reset-pin-submit' }).props.onPress(); });
+    expect(texts()).toContain('We couldn’t update your PIN. Please try again in a moment.');
+    expect(onResetSuccess).not.toHaveBeenCalled();
+    await act(async () => { await root.findByProps({ testID: 'reset-pin-submit' }).props.onPress(); });
     expect(resetWithPassword).toHaveBeenLastCalledWith({ password: 'Password123!', newPin: '9999' });
     expect(onResetSuccess).toHaveBeenCalledTimes(1);
   });
@@ -90,6 +206,14 @@ describe('Account PIN sync & ResetPinScreen (BR-34)', () => {
     const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
     expect(await store.checkPin('1111')).toBe(false);
     expect(await store.loadLockState()).toEqual({ failedAttempts: 0, lockedUntil: Date.parse(until) });
+  });
+
+  test('a general request limit does not start a PIN lockout', async () => {
+    const limited = { response: { status: 429, data: { message: 'Too many requests' } } };
+    const verifyRemotePin = jest.fn().mockRejectedValue(limited);
+    const store = createAccountPinStore({ hasAccountPin: true, verifyRemotePin });
+    await expect(store.checkPin('1111')).rejects.toBe(limited);
+    expect(await store.loadLockState()).toEqual({ failedAttempts: 0, lockedUntil: null });
   });
 
   test('a network error is thrown to the screen, not turned into a wrong PIN', async () => {

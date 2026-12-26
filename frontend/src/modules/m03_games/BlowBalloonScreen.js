@@ -8,7 +8,7 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, spacing, textStyle } from '../../theme';
 import { BLOW } from '../../utils/constants';
-import { requestMicrophone } from '../../utils/permissions';
+import { checkChildMicrophone } from '../m01_onboarding/microphoneAccess';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
@@ -29,7 +29,7 @@ const BALLOON_BOX = 220;
  */
 export default function BlowBalloonScreen({
   audioStream = micStream,
-  requestMic = requestMicrophone,
+  requestMic = checkChildMicrophone,
   voice = defaultVoice,
   rewards = defaultRewards,
   now = Date.now,
@@ -96,7 +96,7 @@ export default function BlowBalloonScreen({
     const stale = () => !aliveRef.current || runRef.current !== run;
     setPhase('starting');
     let granted = false;
-    try { granted = (await requestMic()) === 'granted'; } catch (_) { granted = false; }
+    try { granted = (await requestMic(childId)) === 'granted'; } catch (_) { granted = false; }
     if (stale()) return;
     if (!granted) { setPhase('denied'); return; }
     if (withLine) await say(text.ask);

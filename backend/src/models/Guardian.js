@@ -1,4 +1,6 @@
 const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
+const { httpError } = require('../utils/httpError');
+const { pinVersion } = require('../services/parentPin');
 
 const MAX_CAS_RETRIES = 4;
 
@@ -10,7 +12,8 @@ function toPublicGuardian(row) {
     name: row.name,
     email: row.email,
     language: row.language,
-    hasPin: Boolean(row.pin_hash)
+    hasPin: Boolean(row.pin_hash),
+    ...(row.pin_hash ? { pinVersion: pinVersion(row.pin_hash) } : {})
   };
 }
 
@@ -79,40 +82,30 @@ async function findById(id) {
   return data ? toPublicGuardian(data) : null;
 }
 
-/**
- * Inserts a new guardian record and returns the public guardian shape plus tokenVersion.
- */
-async function create({ name, email, passwordHash, language }) {
-  const { data, error } = await getSupabase()
-    .from('guardians')
-    .insert({
-      name: String(name || '').trim(),
-      email: String(email || '').trim().toLowerCase(),
-      password_hash: passwordHash,
-      language: language || 'en',
-      token_version: 1,
-      pin_failed_attempts: 0
-    })
-    .select(PUBLIC_SELECT)
-    .single();
-
+/** Persist the signup only after its email code has been confirmed. */
+async function createVerified({ name, email, passwordHash, language, legacy }) {
+  const fields = { name, email, password_hash: passwordHash, language };
+  const guardians = getSupabase().from('guardians');
+  if (legacy) {
+    // Do not overwrite a guardian that was activated while verification was pending.
+    const { data, error } = await guardians
+      .update({
+        ...fields,
+        password_reset_hash: null,
+        password_reset_expires_at: null,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', legacy.id)
+      .eq('email', email)
+      .eq('password_reset_hash', legacy.marker)
+      .select('id')
+      .maybeSingle();
+    throwIfSupabaseError(error);
+    if (!data) throw httpError(409, 'Email is already registered');
+    return;
+  }
+  const { error } = await guardians.insert({ ...fields, token_version: 1, pin_failed_attempts: 0 });
   throwIfSupabaseError(error);
-  return {
-    guardian: toPublicGuardian(data),
-    tokenVersion: data.token_version ?? 1
-  };
-}
-
-/** Updates a pending account during a verification-code resend. */
-async function updatePendingRegistration(id, { name, passwordHash, language }) {
-  const { data, error } = await getSupabase()
-    .from('guardians')
-    .update({ name, password_hash: passwordHash, language, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .select(PUBLIC_SELECT)
-    .maybeSingle();
-  throwIfSupabaseError(error);
-  return data ? toPublicGuardian(data) : null;
 }
 
 /**
@@ -329,8 +322,8 @@ async function recordPinFailure(id, { maxAttempts, lockMs }) {
 /**
  * Updates a guardian's hashed parent PIN and clears any prior PIN lockout state.
  */
-async function setPinHash(id, pinHash) {
-  const { data, error } = await getSupabase()
+async function setPinHash(guardian, pinHash) {
+  const query = getSupabase()
     .from('guardians')
     .update({
       pin_hash: pinHash,
@@ -338,9 +331,12 @@ async function setPinHash(id, pinHash) {
       pin_locked_until: null,
       updated_at: new Date().toISOString()
     })
-    .eq('id', id)
-    .select(PUBLIC_SELECT)
-    .maybeSingle();
+    .eq('id', guardian.id);
+
+  // Two phones can finish setup concurrently. Only the first may fill an empty PIN.
+  if (!guardian.pin_hash) query.is('pin_hash', null);
+  else query.eq('updated_at', guardian.updated_at);
+  const { data, error } = await query.select(PUBLIC_SELECT).maybeSingle();
 
   throwIfSupabaseError(error);
   return data ? toPublicGuardian(data) : null;
@@ -366,8 +362,7 @@ module.exports = {
   findById,
   findByIdWithSecrets,
   findAuthState,
-  create,
-  updatePendingRegistration,
+  createVerified,
   updateProfile,
   setPasswordHash,
   incrementTokenVersion,

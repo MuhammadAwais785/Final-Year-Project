@@ -60,6 +60,10 @@ jest.mock('../src/config/db', () => {
         query._filters.push([col, val]);
         return query;
       },
+      is(col, val) {
+        query._filters.push([col, val]);
+        return query;
+      },
       in(col, vals) {
         query._inFilters.push([col, new Set(vals)]);
         return query;
@@ -91,7 +95,7 @@ jest.mock('../src/config/db', () => {
       async execute() {
         const table = state[tableName];
         const matches = (row) =>
-          query._filters.every(([c, v]) => row[c] === v) &&
+          query._filters.every(([c, v]) => (row[c] ?? null) === v) &&
           query._inFilters.every(([c, set]) => set.has(row[c]));
 
         if (query._op === 'insert') {
@@ -101,6 +105,9 @@ jest.mock('../src/config/db', () => {
           }
           const rows = Array.isArray(query._payload) ? query._payload : [query._payload];
           for (const r of rows) {
+            if (tableName === 'guardians' && table.some((g) => g.email === r.email)) {
+              return { data: null, error: { code: '23505', message: 'Duplicate email' } };
+            }
             if (tableName === 'consent_records' && table.some((e) => e.child_id === r.child_id && e.version === r.version)) {
               return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
             }
@@ -270,6 +277,119 @@ const app = require('../src/server');
 const db = require('../src/config/db');
 const { authLimiter } = require('../src/routes/authRoutes');
 
+const signup = { name: 'Awais', email: 'awais@example.com', password: 'Password123!', language: 'en' };
+const verifySignup = (body) => request(app).post('/api/auth/verify-email').send(body);
+
+async function requestSignup(details) {
+  const notify = jest.fn();
+  authController.setEmailVerificationNotifier(notify);
+  try {
+    const res = await request(app).post('/api/auth/register').send(details).expect(202);
+    const { email, registrationId } = res.body;
+    expect(res.body.verificationRequired).toBe(true);
+    expect(registrationId).toEqual(expect.any(String));
+    expect(res.body).not.toHaveProperty('token');
+    expect(res.body).not.toHaveProperty('guardian');
+    expect(res.body).not.toHaveProperty('code');
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({
+      email, purpose: 'verification', code: expect.stringMatching(/^\d{6}$/)
+    }));
+    return { email, registrationId, code: notify.mock.calls[0][0].code };
+  } finally {
+    authController.setEmailVerificationNotifier(null);
+  }
+}
+
+describe('Email signup verification', () => {
+  beforeEach(() => {
+    db.__reset();
+    authLimiter.reset();
+  });
+
+  test('creates one guardian only after a correct code and then permits sign-in', async () => {
+    const pending = await requestSignup({ ...signup, email: ' AWAIS@example.com ' });
+    expect(pending.email).toBe(signup.email);
+    await request(app).post('/api/auth/login').send(signup).expect(401);
+    await verifySignup({ ...pending, code: '000000' }).expect(400);
+    expect(db.__state.guardians).toHaveLength(0);
+    await verifySignup(pending).expect(200, { verified: true });
+    await verifySignup(pending).expect(400);
+    expect(db.__state.guardians).toHaveLength(1);
+    expect(db.__state.guardians[0].password_hash).not.toBe(signup.password);
+    const login = await request(app).post('/api/auth/login').send(signup).expect(200);
+    expect(login.body.token).toEqual(expect.any(String));
+  });
+
+  test('resend replaces the code and binds the new request to the latest signup', async () => {
+    const first = await requestSignup(signup);
+    const next = await requestSignup({ ...signup, name: 'Updated' });
+    expect(next.code).not.toBe(first.code);
+    await verifySignup({ ...first, code: next.code }).expect(400);
+    await verifySignup({ ...next, code: first.code }).expect(400);
+    expect(db.__state.guardians).toHaveLength(0);
+    await verifySignup(next).expect(200);
+    expect(db.__state.guardians[0].name).toBe('Updated');
+  });
+
+  test('rejects a code after 15 minutes', async () => {
+    const pending = await requestSignup(signup);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 15 * 60 * 1000);
+    try {
+      await verifySignup(pending).expect(400);
+      expect(db.__state.guardians).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('blocks verification for five minutes after five wrong codes', async () => {
+    const pending = await requestSignup(signup);
+    for (let i = 1; i <= 5; i++) {
+      await verifySignup({ ...pending, code: '000000' }).expect(i === 5 ? 429 : 400);
+    }
+    await verifySignup(pending).expect(429);
+    expect(db.__state.guardians).toHaveLength(0);
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * 60 * 1000);
+    try {
+      await verifySignup(pending).expect(200);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  test('a failed resend does not create a guardian or invalidate the original code', async () => {
+    const pending = await requestSignup(signup);
+    authController.setEmailVerificationNotifier(async () => { throw new Error('Delivery failed'); });
+    try {
+      await request(app).post('/api/auth/register').send(signup).expect(500);
+    } finally {
+      authController.setEmailVerificationNotifier(null);
+    }
+    expect(db.__state.guardians).toHaveLength(0);
+    await verifySignup(pending).expect(200);
+  });
+
+  test('allows a retry after a failed insert and never overwrites an existing guardian', async () => {
+    const pending = await requestSignup(signup);
+    db.__state.failInsertTableOnce = 'guardians';
+    await verifySignup(pending).expect(400);
+    expect(db.__state.guardians).toHaveLength(0);
+    db.__state.guardians.push({ email: signup.email, name: 'Existing' });
+    await verifySignup(pending).expect(409);
+    expect(db.__state.guardians).toEqual([{ email: signup.email, name: 'Existing' }]);
+  });
+
+  test('finishes a legacy pending row only after a fresh code', async () => {
+    const legacy = { id: 'old', email: signup.email, name: 'Old name', password_reset_hash: 'verify:old' };
+    db.__state.guardians.push(legacy);
+    const pending = await requestSignup(signup);
+    expect(db.__state.guardians[0]).toBe(legacy);
+    await verifySignup(pending).expect(200);
+    expect(db.__state.guardians).toHaveLength(1);
+    expect(db.__state.guardians[0]).toMatchObject({ id: 'old', name: 'Awais', password_reset_hash: null });
+  });
+});
+
 describe('Silent Screen Syndrome Backend API', () => {
   let token;
   let guardianId;
@@ -278,9 +398,9 @@ describe('Silent Screen Syndrome Backend API', () => {
   beforeEach(async () => {
     db.__reset();
     authLimiter.reset();
-    const res = await request(app)
-      .post('/api/auth/register')
-      .send({ name: 'Awais', email: 'awais@example.com', password: 'Password123!', language: 'en' });
+    const pending = await requestSignup(signup);
+    await verifySignup(pending).expect(200);
+    const res = await request(app).post('/api/auth/login').send(signup).expect(200);
     token = res.body.token;
     guardianId = res.body.guardian.id;
 
@@ -325,6 +445,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .post('/api/auth/login')
         .send({ email: 'awais@example.com', password: 'WrongPassword!' });
       expect(badLogin.status).toBe(401);
+      expect(badLogin.body.code).toBe('INVALID_CREDENTIALS');
     });
 
     test('GET /api/auth/me returns public guardian profile without password hash', async () => {
@@ -344,6 +465,35 @@ describe('Silent Screen Syndrome Backend API', () => {
 
       const unauth = await request(app).get('/api/auth/me');
       expect(unauth.status).toBe(401);
+    });
+
+    test('rejects queued offline PINs but keeps already synced PINs usable', async () => {
+      const auth = { Authorization: `Bearer ${token}` };
+      const salt = 'mobile123-test';
+      const hash = require('crypto').pbkdf2Sync('0369', salt, 500, 32, 'sha256').toString('hex');
+      const record = { guardianId, salt, hash, c: 500 };
+      const verify = (pin) => request(app).post('/api/auth/pin/verify').set(auth).send({ pin });
+      await request(app).put('/api/auth/pin/sync').set(auth).send(record).expect(404);
+      await request(app).put('/api/auth/pin').set(auth).send(record).expect(400);
+      expect(db.__state.guardians[0].pin_hash).toBeFalsy();
+      const oldHash = await require('bcryptjs').hash(hash, 4);
+      db.__state.guardians[0].pin_hash = `mobile-v1:500:${salt}:${oldHash}`;
+      await verify('9999').expect(401);
+      const verified = await verify('0369').expect(200);
+      expect(verified.body.valid).toBe(true);
+      const reset = await request(app).put('/api/auth/pin').set(auth)
+        .send({ pin: '9876', currentPin: '0369' }).expect(200);
+      expect(reset.body.guardian.pinVersion).not.toBe(verified.body.pinVersion);
+      await verify('0369').expect(401);
+      await verify('9876').expect(200);
+    }, 25000);
+
+    test('two concurrent first PIN setups cannot overwrite each other', async () => {
+      const save = (pin) => request(app).put('/api/auth/pin')
+        .set('Authorization', `Bearer ${token}`).send({ pin });
+      const responses = await Promise.all([save('1111'), save('2222')]);
+      expect(responses.filter((r) => r.status === 200)).toHaveLength(1);
+      expect(responses.some((r) => r.status === 409 || r.status === 401)).toBe(true);
     });
 
     test('sets, verifies, and resets parent PIN requiring password/currentPin once set (BR-34)', async () => {
@@ -372,6 +522,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ pin: '1111' });
       expect(verifyWrong.status).toBe(401);
+      expect(verifyWrong.body).toMatchObject({ code: 'INVALID_CREDENTIALS', valid: false, attemptsLeft: 4 });
 
       const verifyOk = await request(app)
         .post('/api/auth/pin/verify')
@@ -386,6 +537,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ pin: '9999' });
       expect(overwriteBlocked.status).toBe(401);
+      expect(overwriteBlocked.body.code).toBe('INVALID_CREDENTIALS');
 
       // Resetting with guardian password succeeds
       const resetOk = await request(app)
@@ -544,6 +696,16 @@ describe('Silent Screen Syndrome Backend API', () => {
   });
 
   describe('Priority 2: Consent, Goals, and Baselines (/api/profiles/:id/...)', () => {
+    test('withdrawing camera sharing for a new child never grants microphone consent', async () => {
+      const res = await request(app)
+        .delete(`/api/profiles/${childId}/consent/derived-data?withdrawConsent=true`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.consent).toMatchObject({
+        audioLocalAllowed: false, cameraAllowed: false, derivedSyncAllowed: false
+      });
+    });
+
     test('saves versioned consent records idempotently and enforces ownership', async () => {
       const v1 = await request(app)
         .post(`/api/profiles/${childId}/consent`)
@@ -746,6 +908,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ currentPassword: 'WrongPassword!', newPassword: 'NewPassword123!' });
       expect(wrong.status).toBe(401);
+      expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
 
       const ok = await request(app)
         .post('/api/auth/change-password')
@@ -770,6 +933,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ password: 'WrongPassword!' });
       expect(wrongPass.status).toBe(401);
+      expect(wrongPass.body.code).toBe('INVALID_CREDENTIALS');
 
       const deleted = await request(app)
         .delete('/api/auth/me')
@@ -985,6 +1149,7 @@ describe('Silent Screen Syndrome Backend API', () => {
         .get('/api/auth/me')
         .set('Authorization', `Bearer ${token}`);
       expect(staleMe.status).toBe(401);
+      expect(staleMe.body.code).not.toBe('INVALID_CREDENTIALS');
 
       const staleProfiles = await request(app)
         .get('/api/profiles')

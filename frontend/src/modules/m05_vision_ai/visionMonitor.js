@@ -1,4 +1,6 @@
-import { loadConsent } from '../m01_onboarding/consentStore';
+import { AppState } from 'react-native';
+import { loadConsent, subscribeConsent } from '../m01_onboarding/consentStore';
+import { hasCameraPermission } from '../../utils/permissions';
 import { createClientId } from '../../utils/helpers';
 import { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
 
@@ -25,6 +27,7 @@ function createVisionMonitor() {
   let lastPushedAt = 0;
   let latestCameraSnapshot = null;
   const activeListeners = new Set();
+  let captureSession = null;
 
   /** Pre-load the indicator values emitted on the next ticks (for tests / dev gallery). */
   function simulateIndicators(values) {
@@ -61,6 +64,7 @@ function createVisionMonitor() {
    * @returns {object|null} indicator snapshot if emitted, or null when throttled/no subscribers
    */
   function pushFaceFrame(face, now = Date.now) {
+    if (!captureSession) return null;
     const at = now();
     if (lastPushedAt > 0 && at - lastPushedAt < DEFAULT_SAMPLE_INTERVAL_MS) {
       return null;
@@ -96,33 +100,55 @@ function createVisionMonitor() {
 
     let cancelled = false;
     let timer = null;
+    let revision = 0;
 
-    const stop = () => {
-      cancelled = true;
+    const pause = () => {
       activeListeners.delete(callback);
+      if (!activeListeners.size) {
+        captureSession = null;
+        prevFace = null;
+        latestCameraSnapshot = null;
+        lastPushedAt = 0;
+      }
       if (timer) {
         clearInterval(timer);
         timer = null;
       }
     };
 
-    loadConsent(childId)
-      .then((consent) => {
-        if (cancelled || !consent?.cameraAllowed) return;
+    const check = async () => {
+      const run = ++revision;
+      pause();
+      if (AppState.currentState === 'background') return;
+      try {
+        const consent = await loadConsent(childId);
+        if (cancelled || run !== revision || consent?.cameraAllowed !== true) return;
+        if (!(await hasCameraPermission()) || cancelled || run !== revision) return;
+        if (captureSession && captureSession.childId !== childId) return;
+        captureSession = captureSession || { childId };
         activeListeners.add(callback);
+        timer = setInterval(() => callback(nextSnapshot(now)), intervalMs);
         callback(nextSnapshot(now));
-        timer = setInterval(() => {
-          if (!cancelled) callback(nextSnapshot(now));
-        }, intervalMs);
-      })
-      .catch(() => {
-        // Consent read failure must never start camera monitoring (BR-24).
-      });
+      } catch {
+        if (run === revision) pause();
+      }
+    };
+    const unsubscribe = subscribeConsent(childId, check);
+    const state = AppState.addEventListener('change', (value) => {
+      if (value === 'active') check();
+      else { revision += 1; pause(); }
+    });
+    check();
 
-    return stop;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      state.remove();
+      pause();
+    };
   }
 
-  return { subscribeIndicators, simulateIndicators, pushFaceFrame };
+  return { subscribeIndicators, simulateIndicators, pushFaceFrame, getCaptureSession: () => captureSession };
 }
 
 export const visionMonitor = createVisionMonitor();
@@ -146,7 +172,7 @@ export async function buildStressSummary({ childId, activity, indicators = [], n
   }
 
   const consent = await loadConsent(childId);
-  if (!consent?.cameraAllowed || !consent?.derivedSyncAllowed) {
+  if (consent?.cameraAllowed !== true || consent?.derivedSyncAllowed !== true) {
     return null;
   }
 

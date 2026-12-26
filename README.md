@@ -99,11 +99,56 @@ BREVO_SENDER_NAME=Silent Screen
 CLIENT_ORIGIN=*
 ```
 
-The backend uses Brevo to send 6-digit registration verification and password-reset
-codes. New accounts cannot sign in until verified. Email registration also checks
-that the domain has MX records and rejects a small list of known disposable domains.
-Password lockout and OTP attempt counters are held in backend memory, so they reset
-when the backend process restarts.
+The backend uses Brevo to send 6-digit signup and password-reset codes. Signup
+checks the domain's MX records and rejects known disposable domains. The server
+holds the pending signup, including the password hash, in memory for 15 minutes.
+It writes the guardian to Supabase only after the email code is confirmed.
+The app then signs in using the original password. A successful resend replaces
+the previous code. Five incorrect codes block further attempts for five minutes.
+
+[Signup](docs/design/emails/verification.png) and
+[password-reset](docs/design/emails/password-reset.png) messages include HTML
+and plain text in English or Urdu. The linked previews use sample codes.
+
+Use a verified Brevo sender. A personal Gmail sender cannot authenticate
+`gmail.com` with Brevo, and Brevo may replace its sender address. For a domain
+you control, [authenticate it in Brevo](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC)
+and use a verified address on that domain for `BREVO_SENDER_EMAIL`. Gmail
+[does not guarantee inbox placement](https://support.google.com/a/answer/81126?hl=en).
+
+Run a single backend process while signup requests and attempt counters are in
+memory. After a restart or deploy, request a new signup code. Users with pending
+signups from older releases can register again with the same email to finish
+verification. Existing verified accounts need no changes.
+
+### Parent PIN
+
+The first visit to Parent Portal asks the parent to enter a four-digit PIN twice.
+Each guardian has a separate local PIN cache and lockout counter. Online unlocks
+check the account PIN with the server. A network outage allows a previously cached
+PIN to work offline. A server refusal or lockout never triggers offline fallback.
+
+Creating or resetting a PIN requires an internet connection. The app checks
+the account before offering setup and waits for the server to confirm the PIN
+before caching it or opening Parent Portal. If the connection drops, reconnect
+and tap **Try again**. The app discards unconfirmed PINs from older versions.
+PINs already saved on the server still work. A disconnected phone can only
+learn of a PIN change when it next contacts the server.
+
+The [Parent Portal auto-lock](docs/parent-auto-lock.md) closes parent pages
+when the app goes into the background. Unlocking returns to the portal home.
+Save any edits before switching apps. Child Mode has no parent auto-lock.
+
+### Child consent and permissions
+
+Select a child in Parent Portal, open **Consent & Permissions**, and confirm
+the changes with the Parent PIN. Each child needs a saved microphone grant
+and permission on this phone to use the games. The camera and sharing are
+optional. Child Mode can use the saved choices offline.
+
+See the [consent change log and device checklist](docs/consent-changes.md).
+
+### Supabase schema
 
 In your Supabase project, open **SQL Editor** and run `backend/supabase/schema.sql`
 once to create the `guardians`, `child_profiles`, `sessions`, and `attempts`
@@ -184,7 +229,8 @@ The backend provides:
 
 - `GET /api/health` - Process liveness check
 - `GET /api/health/ready` - Database readiness check (verifies Supabase connectivity)
-- `POST /api/auth/register` - Create a guardian account
+- `POST /api/auth/register` - Start or resend signup verification. Returns HTTP 202 with `email`, `registrationId` and `verificationRequired`.
+- `POST /api/auth/verify-email` - Submit `email`, `registrationId` and the 6-digit `code` to create the account.
 - `POST /api/auth/login` - Log in a guardian
 - `POST /api/auth/logout` - Revoke active guardian tokens server-side
 - `POST /api/auth/refresh` - Issue a fresh JWT bound to the current token version

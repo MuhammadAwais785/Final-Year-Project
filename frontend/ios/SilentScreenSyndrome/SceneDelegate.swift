@@ -6,6 +6,23 @@ import UIKit
 class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
   var window: UIWindow?
   var reactNativeFactory: RCTReactNativeFactory?
+  private var privacyCover: UIView?
+
+  // UIKit can take the switcher snapshot before JavaScript handles backgrounding.
+  func sceneWillResignActive(_ scene: UIScene) {
+    guard let window, privacyCover == nil else { return }
+    let cover = UIView(frame: window.bounds)
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    cover.backgroundColor = .systemBackground
+    cover.isUserInteractionEnabled = false
+    window.addSubview(cover)
+    privacyCover = cover
+  }
+
+  func sceneDidBecomeActive(_ scene: UIScene) {
+    privacyCover?.removeFromSuperview()
+    privacyCover = nil
+  }
 
   func scene(
     _ scene: UIScene,

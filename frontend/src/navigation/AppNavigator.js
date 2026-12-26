@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
+import ChildConsentGate from '../modules/m01_onboarding/ChildConsentGate';
 import ChildProfileScreen from '../modules/m01_onboarding/ChildProfileScreen';
 import { loadConsent } from '../modules/m01_onboarding/consentStore';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
@@ -36,6 +37,7 @@ import { syncWithRetry } from '../modules/m08_sync/syncService';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
 import { ACTIVITIES, BREAK, LEVELS } from '../utils/constants';
+import useParentAutoLock from './useParentAutoLock';
 
 const Stack = createNativeStackNavigator();
 
@@ -83,6 +85,12 @@ function useLockHardwareBack() {
 
 function ChildHomeRoute({ navigation }) {
   useLockHardwareBack();
+  return <ChildConsentGate navigation={navigation}>
+    <ChildHomeContent navigation={navigation} />
+  </ChildConsentGate>;
+}
+
+function ChildHomeContent({ navigation }) {
   const { child } = useChildProfile();
   const [stars, setStars] = useState(0);
   const [levels, setLevels] = useState(defaultLevelsMap);
@@ -124,13 +132,19 @@ function ChildHomeRoute({ navigation }) {
       stars={stars}
       levels={levels}
       onSelectGame={selectGame}
-      onExit={() => navigation.navigate('Home')}
+      onExit={() => navigation.popTo('Home')}
     />
   );
 }
 
-function ChildGameRoute({ navigation, route, activity, Screen, onSessionSaved }) {
+function ChildGameRoute(props) {
   useLockHardwareBack();
+  return <ChildConsentGate navigation={props.navigation}>
+    <ChildGameContent {...props} />
+  </ChildConsentGate>;
+}
+
+function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved }) {
   const { child } = useChildProfile();
   const childId = child?._id;
   const { itemIds, roundSize, startStars = 0, level = LEVELS[0] } = route.params || {};
@@ -191,8 +205,8 @@ function ChildGameRoute({ navigation, route, activity, Screen, onSessionSaved })
       startStars={startStars}
       level={level}
       onSessionSaved={onSessionSaved}
-      onDone={() => navigation.navigate('ChildHome')}
-      onExit={() => navigation.navigate('Home')}
+      onDone={() => navigation.popTo('ChildHome')}
+      onExit={() => navigation.popTo('Home')}
     />
   );
 }
@@ -232,7 +246,7 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
     const easy = nextActivity ? easyRoundFor(nextActivity) : null;
 
     if (!nextScreen || !easy) {
-      navigation.navigate('ChildHome');
+      navigation.popTo('ChildHome');
       return;
     }
 
@@ -248,24 +262,51 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
       onDone={handleDone}
       onExit={() => {
         persistBreak(false);
-        navigation.navigate('Home');
+        navigation.popTo('Home');
       }}
     />
   );
 }
 
 export default function AppNavigator() {
-  const { guardian, profiles, initializing, refreshProfiles, markPinConfigured, logout } = useAuth();
+  const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
   const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
+  const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
+  const [pinState, setPinState] = useState(null);
+  const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
 
   const pinStore = useMemo(
     () =>
       createAccountPinStore({
+        guardianId: guardian?.id,
         hasAccountPin: Boolean(guardian?.hasPin),
+        pinVersion: guardian?.pinVersion,
         onPinSynced: markPinConfigured,
+        onStatus: (status) => setPinState({ id: guardian?.id, status }),
       }),
-    [guardian?.hasPin, markPinConfigured],
+    [guardian?.id, guardian?.hasPin, guardian?.pinVersion, markPinConfigured],
   );
+
+  // Invalidate a cached PIN when the account PIN changes on another phone.
+  useEffect(() => {
+    if (!guardian?.id) {
+      setPinState(null);
+      return undefined;
+    }
+    pinStore.refresh().catch(() => {});
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') pinStore.refresh(true).catch(() => {});
+    });
+    return () => sub.remove();
+  }, [guardian?.id, pinStore]);
+
+  useEffect(() => {
+    if (pinStatus !== 'changed') return;
+    const nav = navigationRef.current;
+    if (nav?.getRootState()?.routes.some((route) => route.name === 'ParentPortal')) {
+      nav.resetRoot({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] });
+    }
+  }, [navigationRef, pinStatus]);
 
   const childIds = useMemo(() => {
     const ids = (profiles || []).map((p) => p._id);
@@ -275,21 +316,20 @@ export default function AppNavigator() {
 
   // Keep an active child selected whenever the guardian's profile list loads.
   useEffect(() => {
-    if (!guardian) return;
+    if (!guardian) {
+      clearChildren();
+      return;
+    }
     if (!child && profiles?.length > 0) {
       setChild(profiles[0]);
     }
-  }, [guardian, profiles, child, setChild]);
+  }, [guardian, profiles, child, setChild, clearChildren]);
 
   const runSync = useCallback(() => {
     if (!guardian || childIds.length === 0) return;
-    syncWithRetry(childIds, {
-      onUnauthorized: () => {
-        clearChildren();
-        logout();
-      },
-    });
-  }, [guardian, childIds, clearChildren, logout]);
+    // The API client already handles invalid sessions, including during sync.
+    syncWithRetry(childIds);
+  }, [guardian, childIds]);
 
   // Sync on app launch / login and whenever the app returns to foreground (M-08).
   useEffect(() => {
@@ -303,6 +343,8 @@ export default function AppNavigator() {
     return () => sub.remove();
   }, [runSync]);
 
+  if (hidden) return <View testID="parent-privacy-cover" style={styles.bootScreen} />;
+
   if (initializing) {
     return (
       <View style={styles.bootScreen}>
@@ -312,7 +354,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -327,37 +369,50 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <HomeScreen
                   childModeAvailable={Boolean(child)}
-                  onChildMode={() => navigation.navigate('ChildHome')}
+                  onChildMode={() => navigation.popTo('ChildHome')}
                   onParentPortal={() => navigation.navigate('Pin')}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="Pin">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <PinScreen
                   store={pinStore}
+                  pinStatus={pinStatus}
+                  autoLocked={route.params?.autoLocked}
+                  verifyOnly={route.params?.autoLocked}
                   onBack={() => navigation.goBack()}
-                  onUnlocked={() => navigation.replace('ParentPortal')}
+                  onUnlocked={(pinNotice) => {
+                    if (navigationRef.current?.getCurrentRoute()?.key === route.key) {
+                      navigation.replace('ParentPortal', { pinNotice });
+                    }
+                  }}
                   onForgotPin={() => navigation.navigate('ResetPin')}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="ResetPin">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <ResetPinScreen
                   store={pinStore}
                   onBack={() => navigation.goBack()}
-                  onResetSuccess={() => navigation.replace('ParentPortal')}
+                  onResetSuccess={() => {
+                    if (navigationRef.current?.getCurrentRoute()?.key === route.key) {
+                      navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'ParentPortal', params: { pinNotice: 'reset' } }] });
+                    }
+                  }}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="ParentPortal">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <ParentPortalScreen
-                  onBack={() => navigation.navigate('Home')}
+                  pinNotice={route.params?.pinNotice}
+                  consentNotice={route.params?.consentNotice}
+                  onBack={() => navigation.popTo('Home')}
                   onNavigate={(route) => navigation.navigate(route)}
                   onSyncNow={runSync}
                 />
@@ -400,10 +455,13 @@ export default function AppNavigator() {
             <Stack.Screen name="Consent">
               {({ navigation }) => (
                 <ConsentScreen
+                  pinStore={pinStore}
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
+                  onSaved={(saved) => {
+                    syncWithRetry([saved.childId], { afterActive: true });
+                    navigation.popTo('ParentPortal', {
+                      consentNotice: { enabled: saved.audioLocalAllowed, version: saved.version, childId: saved.childId },
+                    });
                   }}
                 />
               )}

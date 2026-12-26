@@ -9,13 +9,14 @@ The games call the recogniser through the interface below. Build a **mock** with
 `m04_speech_ai/index.js` exports one object, `speechRecognizer`:
 
 ```js
-speechRecognizer.recognize({ acceptedAnswers, language, listenMs })
+speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs })
   // → Promise<{ heard, confidence, score, status }>
 speechRecognizer.cancel()
 ```
 
 | Input | Type | Meaning |
 | --- | --- | --- |
+| `childId` | `string` | Active child profile ID for the local consent check. |
 | `acceptedAnswers` | `string[]` | Correct words in the child's language, including synonyms, e.g. `['cat', 'kitty']` or `['بلی', 'بلّی']` |
 | `language` | `'en' \| 'ur'` | The child's language. Load the matching model (BR-21). |
 | `listenMs` | `number` | How long to listen before giving up (BR-21). Games use about 6000. |
@@ -43,7 +44,7 @@ Compare words after normalising: lower case, trimmed, punctuation removed. For U
 ## Rules
 
 - **Privacy (BR-20, SEC-1):** audio is processed on the phone only. Never save, log or upload audio or transcripts of it. Return only the fields above.
-- **Permission:** call `requestMicrophone()` from `src/utils/permissions.js` before the first listen. If it is not `'granted'`, return `inconclusive` (an engine problem is never the child's miss, BR-22) and let the game show the message.
+- **Permission** — Call `checkChildMicrophone(childId)` before each listen. Only a saved grant for that child and current OS permission allow capture. Return `inconclusive` on denial (BR-22). The PIN-protected parent form handles system prompts.
 - **Offline:** recognition must work without internet (OE-5).
 - Thresholds go in `src/utils/constants.js`, not hard-coded in the model code.
 

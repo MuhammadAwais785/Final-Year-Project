@@ -16,7 +16,7 @@ import {
   saveAuthSession,
   saveCachedProfiles,
 } from '../modules/m01_onboarding/authStore';
-import { clearLocalPin } from '../modules/m01_onboarding/pinStore';
+import { clearLocalPin, migrateLocalPin } from '../modules/m01_onboarding/pinStore';
 
 const AuthContext = createContext(null);
 
@@ -25,19 +25,22 @@ export function AuthProvider({ children }) {
   const [profiles, setProfiles] = useState([]);
   const [initializing, setInitializing] = useState(true);
   const tokenRef = useRef(null);
+  const guardianIdRef = useRef(null);
 
   const refreshProfiles = useCallback(async () => {
+    const requestToken = tokenRef.current;
     const response = await listProfiles();
+    if (requestToken !== tokenRef.current) return [];
     const list = Array.isArray(response?.data) ? response.data : [];
     setProfiles(list);
     await saveCachedProfiles(list).catch(() => {});
     return list;
   }, []);
 
-  const markPinConfigured = useCallback(() => {
+  const markPinConfigured = useCallback((id, version) => {
     setGuardian((prev) => {
-      if (!prev || prev.hasPin) return prev;
-      const updated = { ...prev, hasPin: true };
+      if (!prev || prev.id !== id || (prev.hasPin && prev.pinVersion === version)) return prev;
+      const updated = { ...prev, hasPin: true, pinVersion: version };
       if (tokenRef.current) {
         saveAuthSession({ token: tokenRef.current, guardian: updated }).catch(() => {});
       }
@@ -57,8 +60,10 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
-  const logout = useCallback(({ remote = true } = {}) => {
+  const logout = useCallback(({ remote = true, deleted = false } = {}) => {
     const activeToken = tokenRef.current;
+    const id = guardianIdRef.current;
+    guardianIdRef.current = null;
     if (remote && activeToken) {
       logoutRequest().catch(() => {});
     }
@@ -67,7 +72,7 @@ export function AuthProvider({ children }) {
     setGuardian(null);
     setProfiles([]);
     clearAuthStorage().catch(() => {});
-    clearLocalPin().catch(() => {});
+    if (id) clearLocalPin(id, deleted).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -75,7 +80,7 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  // Restore saved session on app launch; keeps cached session if offline, logs out only on 401.
+  // Restore the saved session on launch. Offline errors keep the cached session.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -83,24 +88,28 @@ export function AuthProvider({ children }) {
         const saved = await loadAuthSession();
         if (!active || !saved) return;
 
+        await migrateLocalPin(saved.guardian);
+        if (!active) return;
+        guardianIdRef.current = saved.guardian.id;
         tokenRef.current = saved.token;
         setAuthToken(saved.token);
         setGuardian(saved.guardian);
         const cached = await loadCachedProfiles();
-        if (active && cached.length > 0) setProfiles(cached);
+        if (!active || tokenRef.current !== saved.token) return;
+        if (cached.length > 0) setProfiles(cached);
 
         if (active) setInitializing(false);
 
         try {
           const meRes = await getMe();
-          if (!active) return;
+          if (!active || tokenRef.current !== saved.token) return;
           if (meRes?.data?.guardian) {
             setGuardian(meRes.data.guardian);
             await saveAuthSession({ token: saved.token, guardian: meRes.data.guardian }).catch(() => {});
           }
           await refreshProfiles();
         } catch {
-          // 401 is handled by the axios unauthorized interceptor; offline errors preserve cached session.
+          // The API client handles an invalid session for the active token.
         }
       } finally {
         if (active) setInitializing(false);
@@ -112,6 +121,8 @@ export function AuthProvider({ children }) {
   const authenticate = useCallback(async (requestFn, data) => {
     const response = await requestFn(data);
     const { token, guardian: nextGuardian } = response.data;
+    await clearLocalPin().catch(() => {}); // Never assign unowned legacy records to a new login.
+    guardianIdRef.current = nextGuardian.id;
     tokenRef.current = token;
     setAuthToken(token);
     setGuardian(nextGuardian);
@@ -127,15 +138,11 @@ export function AuthProvider({ children }) {
   const login = useCallback((data) => authenticate(loginRequest, data), [authenticate]);
   const register = useCallback(async (data) => {
     const response = await registerRequest(data);
-    if (response?.data?.verificationRequired) return response.data;
-    const { token, guardian: nextGuardian } = response.data;
-    tokenRef.current = token;
-    setAuthToken(token);
-    setGuardian(nextGuardian);
-    await saveAuthSession({ token, guardian: nextGuardian }).catch(() => {});
-    try { await refreshProfiles(); } catch { /* Account creation succeeded. */ }
+    if (!response?.data?.verificationRequired || !response.data.registrationId) {
+      throw new Error('Expected an email verification request');
+    }
     return response.data;
-  }, [refreshProfiles]);
+  }, []);
 
   const updateProfile = useCallback(async (updates) => {
     const response = await updateMe(updates);
@@ -151,7 +158,7 @@ export function AuthProvider({ children }) {
 
   const deleteAccount = useCallback(async (password) => {
     await deleteMe(password);
-    logout({ remote: false });
+    logout({ remote: false, deleted: true });
   }, [logout]);
 
   return (
