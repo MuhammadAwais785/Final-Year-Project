@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import StoryPicture from '../../components/StoryPicture';
 import { colors, shadows, textStyle } from '../../theme';
 
 const SIZE = 200;
@@ -29,13 +30,17 @@ export default function BreathingCircle({ phase, durationMs, label, language = '
   return <View style={styles.wrap}>
     <Animated.View style={[styles.ring, { transform: [{ scale }] }]} />
     <Animated.View style={[styles.inner, { transform: [{ scale: inner }] }]} />
-    <Text accessibilityLiveRegion="polite" style={[textStyle('headlineSm', language), styles.label]}>{label}</Text>
+    <View style={styles.cue}>
+      <StoryPicture name="plane" size={60} />
+      <Text accessibilityLiveRegion="polite" style={[textStyle('headlineSm', language), styles.label]}>{label}</Text>
+    </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
   wrap: { width: SIZE * BIG, height: SIZE * BIG, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.lavender, opacity: 0.35 },
+  ring: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.sky, opacity: 0.56 },
   inner: { position: 'absolute', width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.card, ...shadows.card },
-  label: { color: colors.childText, textAlign: 'center' },
+  cue: { alignItems: 'center', maxWidth: 190 },
+  label: { color: colors.brandInk, textAlign: 'center' },
 });

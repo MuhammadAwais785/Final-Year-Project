@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../theme';
+import AppLogo from '../components/AppLogo';
 import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
@@ -14,6 +15,8 @@ import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
 import GoalsScreen from '../modules/m01_onboarding/GoalsScreen';
 import HomeScreen from '../modules/m01_onboarding/HomeScreen';
 import LoginScreen from '../modules/m01_onboarding/LoginScreen';
+import WelcomeScreen from '../modules/m01_onboarding/WelcomeScreen';
+import useWelcomeFlow from '../modules/m01_onboarding/useWelcomeFlow';
 import ParentPortalScreen from '../modules/m01_onboarding/ParentPortalScreen';
 import { createAccountPinStore } from '../modules/m01_onboarding/pinStore';
 import PinScreen from '../modules/m01_onboarding/PinScreen';
@@ -33,7 +36,7 @@ import { pickActivityAfterBreak } from '../modules/m07_intervention/afterBreak';
 import { saveBreakEvent } from '../modules/m07_intervention/breakStore';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
 import { shouldStartBreak } from '../modules/m07_intervention/shouldStartBreak';
-import { syncWithRetry } from '../modules/m08_sync/syncService';
+import useOfflineSync from '../modules/m08_sync/useOfflineSync';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
 import { ACTIVITIES, BREAK, LEVELS } from '../utils/constants';
@@ -270,6 +273,7 @@ function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
 
 export default function AppNavigator() {
   const { guardian, profiles, initializing, refreshProfiles, markPinConfigured } = useAuth();
+  const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
   const { child, setChild, addOrSelectChild, clearChildren } = useChildProfile();
   const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
   const [pinState, setPinState] = useState(null);
@@ -309,10 +313,12 @@ export default function AppNavigator() {
   }, [navigationRef, pinStatus]);
 
   const childIds = useMemo(() => {
-    const ids = (profiles || []).map((p) => p._id);
-    if (child?._id && !ids.includes(child._id)) ids.push(child._id);
+    const belongsToAccount = (profile) => !profile.guardian || profile.guardian === guardian?.id;
+    const ids = (profiles || []).filter(belongsToAccount).map((p) => p._id);
+    // A newly created child can be selected before refreshProfiles returns.
+    if (child?._id && belongsToAccount(child) && !ids.includes(child._id)) ids.push(child._id);
     return ids;
-  }, [profiles, child?._id]);
+  }, [profiles, child, guardian?.id]);
 
   // Keep an active child selected whenever the guardian's profile list loads.
   useEffect(() => {
@@ -325,30 +331,21 @@ export default function AppNavigator() {
     }
   }, [guardian, profiles, child, setChild, clearChildren]);
 
-  const runSync = useCallback(() => {
-    if (!guardian || childIds.length === 0) return;
-    // The API client already handles invalid sessions, including during sync.
-    syncWithRetry(childIds);
-  }, [guardian, childIds]);
+  const { syncChild, statuses } = useOfflineSync(guardian?.id, childIds);
+  const runSync = useCallback(() => syncChild(child?._id, true), [syncChild, child?._id]);
+  const selectedStatus = statuses[child?._id];
 
-  // Sync on app launch / login and whenever the app returns to foreground (M-08).
-  useEffect(() => {
+  const finishChildEdit = (navigation, kind) => {
     runSync();
-  }, [runSync]);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') runSync();
-    });
-    return () => sub.remove();
-  }, [runSync]);
+    navigation.popTo('ParentPortal', { savedNotice: { childId: child?._id, kind } });
+  };
 
   if (hidden) return <View testID="parent-privacy-cover" style={styles.bootScreen} />;
 
-  if (initializing) {
+  if (initializing || (!guardian && !entry)) {
     return (
-      <View style={styles.bootScreen}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={[styles.bootScreen, styles.launch]}>
+        <AppLogo size={96} label="Silent Screen" />
       </View>
     );
   }
@@ -361,8 +358,14 @@ export default function AppNavigator() {
           gestureEnabled: true,
           fullScreenGestureEnabled: true,
         }}>
-        {!guardian ? (
-          <Stack.Screen name="Login" component={LoginScreen} />
+        {!guardian && entry === 'welcome' ? (
+          <Stack.Screen name="Welcome">
+            {() => <WelcomeScreen onFinish={finishWelcome} />}
+          </Stack.Screen>
+        ) : !guardian ? (
+          <Stack.Screen name="Login">
+            {() => <LoginScreen initialMode={entry} onViewIntro={replayWelcome} />}
+          </Stack.Screen>
         ) : (
           <>
             <Stack.Screen name="Home">
@@ -412,9 +415,11 @@ export default function AppNavigator() {
                 <ParentPortalScreen
                   pinNotice={route.params?.pinNotice}
                   consentNotice={route.params?.consentNotice}
+                  savedNotice={route.params?.savedNotice}
                   onBack={() => navigation.popTo('Home')}
-                  onNavigate={(route) => navigation.navigate(route)}
-                  onSyncNow={runSync}
+                  onNavigate={(screen) => navigation.navigate(screen)}
+                  onSyncNow={syncChild}
+                  syncStatus={selectedStatus?.guardianId === guardian?.id ? selectedStatus : undefined}
                 />
               )}
             </Stack.Screen>
@@ -422,15 +427,20 @@ export default function AppNavigator() {
             <Stack.Screen name="Dashboard">
               {({ navigation }) => (
                 <DashboardScreen
+                  offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
                   onOpenReports={() => navigation.navigate('Reports')}
+                  onOpenBaseline={() => navigation.navigate('Baseline')}
                 />
               )}
             </Stack.Screen>
 
             <Stack.Screen name="Reports">
               {({ navigation }) => (
-                <ReportsScreen onBack={() => navigation.goBack()} />
+                <ReportsScreen
+                  offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
 
@@ -458,7 +468,7 @@ export default function AppNavigator() {
                   pinStore={pinStore}
                   onBack={() => navigation.goBack()}
                   onSaved={(saved) => {
-                    syncWithRetry([saved.childId], { afterActive: true });
+                    syncChild(saved.childId, true);
                     navigation.popTo('ParentPortal', {
                       consentNotice: { enabled: saved.audioLocalAllowed, version: saved.version, childId: saved.childId },
                     });
@@ -471,14 +481,8 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <BaselineScreen
                   onBack={() => navigation.goBack()}
-                  onExit={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
-                  onComplete={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onExit={() => finishChildEdit(navigation, 'paused')}
+                  onComplete={runSync}
                 />
               )}
             </Stack.Screen>
@@ -487,10 +491,7 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <GoalsScreen
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onSaved={() => finishChildEdit(navigation, 'goals')}
                 />
               )}
             </Stack.Screen>
@@ -499,10 +500,7 @@ export default function AppNavigator() {
               {({ navigation }) => (
                 <AvatarSettingsScreen
                   onBack={() => navigation.goBack()}
-                  onSaved={() => {
-                    runSync();
-                    navigation.goBack();
-                  }}
+                  onSaved={() => finishChildEdit(navigation, 'doctor')}
                 />
               )}
             </Stack.Screen>
@@ -574,6 +572,7 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
+  launch: { backgroundColor: colors.welcomeSky },
   bootScreen: {
     flex: 1,
     justifyContent: 'center',

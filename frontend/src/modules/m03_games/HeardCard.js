@@ -25,8 +25,9 @@ export default function HeardCard({ heard, level, language }) {
 }
 
 const styles = StyleSheet.create({
-  card: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.childChipBorder, maxWidth: '100%' },
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md,
+    paddingVertical: 10, borderRadius: radius.input, backgroundColor: colors.welcomeSky },
   rtl: { flexDirection: 'row-reverse' },
   label: { color: colors.textMuted },
-  word: { color: colors.childText, flexShrink: 1 },
+  word: { color: colors.childText, flex: 1 },
 });

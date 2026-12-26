@@ -1,24 +1,25 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
-import HoldToExitButton from '../../components/HoldToExitButton';
-import SpeechBubble from '../../components/SpeechBubble';
+import ChildPage, { Meadow } from '../../components/ChildPage';
+import ParentIcon from '../../components/ParentIcon';
+import StoryPicture from '../../components/StoryPicture';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, spacing, textStyle } from '../../theme';
 import { BLOW } from '../../utils/constants';
 import { checkChildMicrophone } from '../m01_onboarding/microphoneAccess';
-import ChildDoctor from '../m02_avatar/ChildDoctor';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { micStream } from '../m04_speech_ai/micStream';
 import { balloonScale, nextFill } from './blowBalloon';
 import { BLOW_TEXT } from './blowText';
+import DoctorPrompt from '../m02_avatar/DoctorPrompt';
+import PlayActions from './PlayActions';
 import { createMicLevel } from './micLevel';
 import * as defaultRewards from './rewardStore';
 
-const BALLOON_BOX = 220;
+const BALLOON_SIZE = 204;
 
 /**
  * "Blow the balloon" (breath control). Only the microphone loudness is used, no speech model (BR-20: audio is never kept).
@@ -158,52 +159,38 @@ export default function BlowBalloonScreen({
   const current = Math.min(index + (phase === 'popping' ? 0 : 1), BLOW.ROUND_BALLOONS);
   const message = phase === 'denied' ? text.noMic : phase === 'popping' ? text.pop : text.ask;
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={[styles.topBar, rtl && styles.rowRtl]}>
-        <Text style={[textStyle('label', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
-        <StarCounter count={startStars + earned} language={language} />
-      </View>
-
-      {phase === 'done'
-        ? <View style={styles.center}>
-          <Text testID="stars-burst" style={styles.burst}>{'⭐✨⭐'}</Text>
-          <Text style={[textStyle('headlineMd', language), styles.title]}>{text.summary(BLOW.ROUND_BALLOONS)}</Text>
-          <View style={styles.actions}>
-            <ActionButton testID="play-again" title={text.playAgain} icon="↻" language={language} onPress={playAgain} />
-            <ActionButton testID="done" title={text.done} variant="secondary" language={language} onPress={() => onDone?.(earned)} />
-          </View>
-        </View>
-        : <>
-          <View style={styles.balloonBox}>
-            {phase === 'popping'
-              ? <Text testID="pop" style={styles.burst}>{'⭐✨⭐'}</Text>
-              : phase !== 'denied' && <Text testID="balloon" style={[styles.balloon, { transform: [{ scale: balloonScale(fill) }] }]}>{'\u{1F388}'}</Text>}
-          </View>
-          <View style={[styles.doctorRow, rtl && styles.rowRtl]}>
-            <ChildDoctor size={110} speaking={speaking} language={language} />
-            <View style={styles.bubble}><SpeechBubble text={message} language={language} tail="side" variant="childTitle" onReplay={phase === 'popping' || phase === 'starting' ? undefined : replay} /></View>
-          </View>
-          {phase === 'denied' && <ActionButton testID="retry" title={text.retry} language={language} onPress={() => begin(false)} />}
-        </>}
-
-      <HoldToExitButton label={text.exit} onExit={exit} language={language} />
-    </ScrollView>
-  </SafeAreaView>;
+  const denied = phase === 'denied';
+  const popping = phase === 'popping';
+  return <ChildPage language={language} exitLabel={text.exit} onExit={exit}>
+    <View style={[styles.topBar, rtl && styles.rowRtl]}>
+      <Text style={[textStyle('labelLg', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
+      <StarCounter count={startStars + earned} language={language} />
+    </View>
+    {phase === 'done' ? <>
+      <Meadow style={styles.scene}><StoryPicture testID="stars-burst" name="trophy" size={176} /></Meadow>
+      <Text style={[textStyle('headlineMd', language), styles.title]}>{text.summary(BLOW.ROUND_BALLOONS)}</Text>
+      <PlayActions text={text} language={language} onPlayAgain={playAgain} onDone={() => onDone?.(earned)} />
+    </> : <>
+      <Meadow style={styles.scene}>
+        {popping ? <StoryPicture testID="pop" name="star" size={154} />
+          : denied ? <StoryPicture name="microphone" size={130} />
+          : <View testID="balloon" style={[styles.balloon, { transform: [{ scale: balloonScale(fill) }] }]}>
+            <StoryPicture name="balloon" size={BALLOON_SIZE} />
+          </View>}
+      </Meadow>
+      <DoctorPrompt message={message} language={language} speaking={speaking}
+        onReplay={popping || phase === 'starting' ? undefined : replay} />
+      {denied && <ActionButton testID="retry" title={text.retry} variant="play" language={language}
+        leading={<ParentIcon name="retry" color={colors.card} />} onPress={() => begin(false)} />}
+    </>}
+  </ChildPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.childBackground },
-  content: { flexGrow: 1, gap: spacing.lg, padding: spacing.screen },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   rowRtl: { flexDirection: 'row-reverse' },
-  counter: { color: colors.childText },
-  center: { alignItems: 'center', gap: spacing.md },
-  balloonBox: { height: BALLOON_BOX, alignItems: 'center', justifyContent: 'center' },
-  balloon: { fontSize: 150, lineHeight: 180, textAlign: 'center' },
-  burst: { fontSize: 64, lineHeight: 80, textAlign: 'center' },
+  counter: { color: colors.childText, flexShrink: 1 },
+  scene: { minHeight: BALLOON_SIZE + 64, alignItems: 'center', justifyContent: 'center' },
+  balloon: { alignSelf: 'center' },
   title: { color: colors.childText, textAlign: 'center' },
-  doctorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  bubble: { flex: 1 },
-  actions: { alignSelf: 'stretch', gap: spacing.sm },
 });

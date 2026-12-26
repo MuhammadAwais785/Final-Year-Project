@@ -72,7 +72,7 @@ The `frontend/src/modules` folder follows the project requirements:
 - `m05_vision_ai` - Face emotion and stress analysis
 - `m06_difficulty` - Dynamic difficulty and level scaling
 - `m07_intervention` - Calming breaks, breathing, and parent alerts
-- `m08_sync` - Offline storage and background synchronization
+- `m08_sync` - Offline storage, reconnect sync and per-child upload status
 - `m09_dashboard` - Parent analytics and progress charts
 - `m10_reports` - PDF report generation and sharing
 
@@ -139,6 +139,14 @@ The [Parent Portal auto-lock](docs/parent-auto-lock.md) closes parent pages
 when the app goes into the background. Unlocking returns to the portal home.
 Save any edits before switching apps. Child Mode has no parent auto-lock.
 
+### First visit
+
+Silent Screen introduces speech practice, games and parent progress tracking
+in three illustrated pages. Choose **Skip intro** to sign in or continue to
+**Create account**. Use **View introduction** on the sign-in page to replay it.
+See the [welcome flow and app icon notes](docs/welcome.md).
+The [parent dashboard guide](docs/parent-dashboard.md) explains profile selection, progress and offline updates.
+
 ### Child consent and permissions
 
 Select a child in Parent Portal, open **Consent & Permissions**, and confirm
@@ -147,6 +155,14 @@ and permission on this phone to use the games. The camera and sharing are
 optional. Child Mode can use the saved choices offline.
 
 See the [consent change log and device checklist](docs/consent-changes.md).
+
+### Offline sync
+
+Select a child in Parent Portal to see pending records and cloud totals. The app
+retries when connectivity returns and when the app next opens. **Sync Now**
+checks the selected child. The [offline sync notes](docs/offline-sync.md)
+explain the count, retry behaviour and mobile checks. Rebuild the native app
+after installing the new NetInfo dependency.
 
 ### Supabase schema
 

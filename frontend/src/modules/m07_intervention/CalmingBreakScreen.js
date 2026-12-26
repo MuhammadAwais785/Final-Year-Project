@@ -1,9 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import HoldToExitButton from '../../components/HoldToExitButton';
+import ChildPage from '../../components/ChildPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
-import { colors, spacing } from '../../theme';
 import BreathingStep from './BreathingStep';
 import { BREAK_TEXT } from './calmingBreakText';
 import MessageStep from './MessageStep';
@@ -39,15 +36,7 @@ export default function CalmingBreakScreen({ initialStep = 'start', onDone, onEx
     body = <MessageStep voice={voice} message={text.start} buttonTitle={text.letsBreathe} buttonTestID="lets-breathe" variant="calm" language={language} onPress={() => setStep('breathing')} />;
   }
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      {body}
-      <HoldToExitButton label={text.exit} onExit={onExit} language={language} />
-    </ScrollView>
-  </SafeAreaView>;
+  return <ChildPage calm language={language} exitLabel={text.exit} onExit={onExit}>
+    {body}
+  </ChildPage>;
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.childBackground },
-  content: { flexGrow: 1, gap: spacing.lg, padding: spacing.screen },
-});

@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import StoryPicture from '../../components/StoryPicture';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { MILESTONE_TEXT } from './rewardText';
 
@@ -7,7 +8,7 @@ import { MILESTONE_TEXT } from './rewardText';
 export default function MilestoneBadge({ language = 'en' }) {
   const rtl = language === 'ur';
   return <View testID="milestone-badge" accessible accessibilityLabel={MILESTONE_TEXT[language]} style={[styles.badge, rtl && styles.rowRtl]}>
-    <Text style={styles.star}>★</Text>
+    <StoryPicture name="trophy" size={36} />
     <Text style={[textStyle('label', language), styles.text, rtl && styles.textRtl]}>{MILESTONE_TEXT[language]}</Text>
   </View>;
 }
@@ -25,7 +26,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.starBackground,
   },
   rowRtl: { flexDirection: 'row-reverse' },
-  star: { fontSize: 24, color: colors.star },
   text: { color: colors.onStar, flexShrink: 1 },
   textRtl: { writingDirection: 'rtl', textAlign: 'right' },
 });

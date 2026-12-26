@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import ActionButton from '../../components/ActionButton';
+import { Meadow } from '../../components/ChildPage';
+import StoryPicture from '../../components/StoryPicture';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import ClarityMeter from './ClarityMeter';
 import MilestoneBadge from './MilestoneBadge';
+import PlayActions from './PlayActions';
 import { NAMING_TEXT } from './objectNamingText';
 import { pickPraise } from './rewardText';
 
@@ -17,13 +19,20 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
   const [praise] = useState(() => pickPraise(language)); // picked once so it does not change on re-render
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
-    <ChildDoctor size={170} speaking={speaking} language={language} />
-    <Text
-      accessibilityLabel={language === 'ur' ? `${summary.stars} ${summary.stars === 1 ? 'ستارہ' : 'ستارے'}` : `${summary.stars} stars`}
-      style={styles.stars}>{'★'.repeat(Math.min(summary.stars, 12))}</Text>
-    <View style={styles.chip}><Text style={[textStyle('label', language), styles.chipText]}>{praise}</Text></View>
+    <Meadow style={[styles.scene, language === 'ur' && styles.rowRtl]}>
+      <ChildDoctor size={134} speaking={speaking} language={language} />
+      <View style={styles.praise}>
+        <Text style={[textStyle('labelLg', language), styles.title]}>{praise}</Text>
+        {summary.stars > 0 && <View accessible accessibilityLabel={text.earned(summary.stars)}
+          style={[styles.chip, language === 'ur' && styles.rowRtl]}>
+          <StoryPicture name="star" size={32} />
+          <Text style={[textStyle('labelLg', language), styles.chipText]}>{text.earned(summary.stars)}</Text>
+        </View>}
+      </View>
+    </Meadow>
     {milestone && <MilestoneBadge language={language} />}
     <Text style={[textStyle('headlineMd', language), styles.title]}>{summary.correct === 0 ? text.tried(summary.practiced) : text.summary(summary.correct, summary.practiced)}</Text>
+    <PlayActions text={text} language={language} onPlayAgain={onPlayAgain} onDone={onDone} />
     {words.length > 0 && <View testID="word-list" style={styles.words}>
       <Text style={[textStyle('labelSm', language), styles.wordsTitle]}>{text.wordsTitle}</Text>
       {words.map((w, i) => <View key={`${w.word}-${i}`} testID="word-row" style={[styles.wordRow, language === 'ur' && styles.rowRtl]}>
@@ -31,23 +40,19 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
         <ClarityMeter level={w.level} label={text.clarityLabel(w.level)} />
       </View>)}
     </View>}
-    <View style={styles.actions}>
-      <ActionButton testID="play-again" title={text.playAgain} icon="↻" onPress={onPlayAgain} />
-      <ActionButton testID="done" title={text.done} variant="secondary" onPress={onDone} />
-    </View>
   </View>;
 }
 
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', gap: spacing.md },
-  stars: { fontSize: 32, color: colors.star, textAlign: 'center' },
-  chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.mint },
-  chipText: { color: colors.onMint },
+  scene: { alignSelf: 'stretch', padding: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  praise: { flex: 1, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius.input, padding: 12, gap: 10 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  chipText: { color: colors.onStar, flexShrink: 1 },
   title: { color: colors.childText, textAlign: 'center' },
-  words: { alignSelf: 'stretch', gap: spacing.xs, padding: spacing.md, borderRadius: radius.card, backgroundColor: colors.card },
+  words: { alignSelf: 'stretch', gap: spacing.xs, padding: spacing.md, borderRadius: radius.bubble, borderColor: colors.playLine, borderWidth: 1, backgroundColor: colors.card },
   wordsTitle: { color: colors.textMuted, textAlign: 'center' },
-  wordRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  wordRow: { flexDirection: 'row', gap: 12, paddingVertical: spacing.xs, borderTopWidth: 1, borderTopColor: colors.playLine, alignItems: 'center', justifyContent: 'space-between' },
   rowRtl: { flexDirection: 'row-reverse' },
-  wordText: { color: colors.childText },
-  actions: { alignSelf: 'stretch', gap: spacing.sm },
+  wordText: { color: colors.childText, flexShrink: 1 },
 });

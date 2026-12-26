@@ -1,17 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import ChildPage, { Meadow } from '../../components/ChildPage';
 import GameTile from '../../components/GameTile';
 import HoldToExitButton from '../../components/HoldToExitButton';
-import SpeechBubble from '../../components/SpeechBubble';
+import StoryPicture from '../../components/StoryPicture';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
-import { colors, fonts, radius, spacing, textStyle } from '../../theme';
+import { colors, spacing, textStyle } from '../../theme';
 import { ACTIVITIES, LEVELS, PLAY_LIMIT } from '../../utils/constants';
-import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { GREETING, REST } from './homeText';
 import BlowBalloonScreen from './BlowBalloonScreen';
+import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import LevelBadges from './LevelBadges';
 import { levelSummary } from './levelBadgesText';
 import { minutesPlayedToday, needsRest } from './playLimit';
@@ -19,18 +19,18 @@ import { getSessions } from './sessionStore';
 
 // The three speech games (UC-11, UC-12, UC-13).
 export const GAMES = [
-  { id: ACTIVITIES.OBJECT_NAMING, icon: '\u{1F34E}', tone: 'sky', title: { en: 'What is this?', ur: 'یہ کیا ہے؟' } },
-  { id: ACTIVITIES.COLOUR_MATCHING, icon: '\u{1F3A8}', tone: 'peach', title: { en: 'Colours', ur: 'رنگ' } },
-  { id: ACTIVITIES.SOUND_IMITATION, icon: '\u{1F442}', tone: 'mint', title: { en: 'Copy the sound', ur: 'آواز دہرائیں' } },
+  { id: ACTIVITIES.OBJECT_NAMING, icon: 'objects', tone: 'sky', title: { en: 'What is this?', ur: 'یہ کیا ہے؟' } },
+  { id: ACTIVITIES.COLOUR_MATCHING, icon: 'palette', tone: 'peach', title: { en: 'Colours', ur: 'رنگ' } },
+  { id: ACTIVITIES.SOUND_IMITATION, icon: 'microphone', tone: 'mint', title: { en: 'Copy the sound', ur: 'آواز دہرائیں' } },
 ];
 
 // Breath-control game: opened inside this screen, so it needs no route (not a speech activity, no levels).
-export const BALLOON_GAME = { id: 'blow_balloon', icon: '\u{1F388}', tone: 'peach', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
+export const BALLOON_GAME = { id: 'blow_balloon', icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
 
 const TEXT = {
-  en: { greeting: GREETING.en, kid: 'Kid', exit: 'Grown-ups: hold to exit',
+  en: { greeting: GREETING.en, title: 'My games', exit: 'Grown-ups: hold to exit',
     more: `Grown-ups: hold for ${PLAY_LIMIT.EXTRA_MINUTES} more minutes`, moreHint: 'Press and hold to add play time' },
-  ur: { greeting: GREETING.ur, kid: null, exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں',
+  ur: { greeting: GREETING.ur, title: 'میرے کھیل', exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں',
     more: `والدین: مزید ${PLAY_LIMIT.EXTRA_MINUTES} منٹ کے لیے دبا کر رکھیں`, moreHint: 'وقت بڑھانے کے لیے دبا کر رکھیں' },
 };
 
@@ -49,6 +49,9 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = TEXT[language];
   const rtl = language === 'ur';
+  const { width, height, fontScale } = useWindowDimensions();
+  const single = Math.min(width, 576) / fontScale < 312 || width < 320;
+  const pictureSize = Math.round(Math.min(112, width * 0.25, Math.max(76, height * 0.116)));
   const name = child?.name ?? '';
   const childId = child?._id;
   const [played, setPlayed] = useState({ childId: null, minutes: 0 });
@@ -72,76 +75,48 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
     return <BlowBalloonScreen startStars={stars + bonus} voice={voice} {...balloonProps} onDone={close} onExit={close} />;
   }
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={[styles.topBar, rtl && styles.rowRtl]}>
-        <View style={[styles.kidChip, rtl && styles.rowRtl]}>
-          <View style={styles.kidFace}><Text style={styles.kidFaceIcon}>{'☺︎'}</Text></View>
-          <View>
-            {text.kid && <Text style={styles.kidLabel}>{text.kid.toUpperCase()}</Text>}
-            <Text style={[textStyle('headlineSm', language), styles.kidName]}>{name}</Text>
-          </View>
-        </View>
-        <StarCounter count={stars + bonus} language={language} />
-      </View>
-
-      <View style={styles.doctorArea}>
-        <SpeechBubble text={greeting} language={language} variant="childTitle" onReplay={replay} />
-        <ChildDoctor size={190} speaking={speaking} language={language} showName />
-      </View>
-
-      {resting ? <HoldToExitButton label={text.more} hint={text.moreHint} language={language}
-        onExit={() => setExtra({ childId, allowed: played.minutes + PLAY_LIMIT.EXTRA_MINUTES })} /> : <View style={styles.tiles}>
-        {GAMES.map((game) => {
-          const entry = levels?.[game.id];
-          const hasLevel = LEVELS.includes(entry?.level);
-          return <GameTile
-            key={game.id}
-            testID={`game-${game.id}`}
-            title={game.title[language]}
-            icon={game.icon}
-            tone={game.tone}
-            language={language}
-            badge={hasLevel ? <LevelBadges {...entry} language={language} tone={game.tone} /> : undefined}
-            badgeLabel={hasLevel ? levelSummary(entry.level, language) : undefined}
-            onPress={() => onSelectGame?.(game.id)}
-          />;
-        })}
-        <GameTile
-          testID={`game-${BALLOON_GAME.id}`}
-          title={BALLOON_GAME.title[language]}
-          icon={BALLOON_GAME.icon}
-          tone={BALLOON_GAME.tone}
-          language={language}
-          onPress={() => { stopGreeting(); setBalloonOpen(true); }}
-        />
-      </View>}
-
-      <HoldToExitButton label={text.exit} onExit={onExit} language={language} />
-    </ScrollView>
-  </SafeAreaView>;
+  const tile = (game) => {
+    const balloon = game.id === BALLOON_GAME.id;
+    const entry = !balloon && levels?.[game.id];
+    const hasLevel = LEVELS.includes(entry?.level);
+    return <GameTile key={game.id} testID={`game-${game.id}`}
+      title={game.title[language]} icon={game.icon} tone={game.tone} language={language}
+      horizontal={single} size={pictureSize}
+      badge={hasLevel ? <LevelBadges {...entry} language={language} tone={game.tone} /> : undefined}
+      badgeLabel={hasLevel ? levelSummary(entry.level, language) : undefined}
+      onPress={() => {
+        if (!balloon) return onSelectGame?.(game.id);
+        stopGreeting();
+        setBalloonOpen(true);
+      }} />;
+  };
+  const row = [styles.row, rtl && styles.reverse];
+  return <ChildPage language={language} exitLabel={text.exit} onExit={onExit}>
+    <View style={row}>
+      <Text accessibilityRole="header" style={[textStyle('headlineMd', language), styles.heading]}>{text.title}</Text>
+      <StarCounter count={stars + bonus} language={language} />
+    </View>
+    <Meadow style={styles.greeting}>
+      <DoctorPrompt greeting message={greeting} language={language} speaking={speaking} onReplay={replay} />
+    </Meadow>
+    {resting ? <View style={styles.rest}>
+      <StoryPicture name="moon" size={136} />
+      <HoldToExitButton label={text.more} hint={text.moreHint} language={language}
+        onExit={() => setExtra({ childId, allowed: played.minutes + PLAY_LIMIT.EXTRA_MINUTES })} />
+    </View> : <View style={styles.games}>
+      {single ? [...GAMES, BALLOON_GAME].map(tile) : <>
+        <View style={row}>{tile(GAMES[0])}{tile(GAMES[1])}</View>
+        <View style={row}>{tile(GAMES[2])}{tile(BALLOON_GAME)}</View>
+      </>}
+    </View>}
+  </ChildPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.childBackground },
-  content: { flexGrow: 1, justifyContent: 'space-between', gap: spacing.lg, padding: spacing.screen },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  rowRtl: { flexDirection: 'row-reverse' },
-  kidChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.childChipBorder,
-    backgroundColor: colors.card,
-  },
-  kidFace: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.peach, alignItems: 'center', justifyContent: 'center' },
-  kidFaceIcon: { fontSize: 18, color: colors.onPeach },
-  kidLabel: { fontFamily: fonts.en[700], fontSize: 10, lineHeight: 12, letterSpacing: 1, color: colors.onPeach },
-  kidName: { color: colors.childText },
-  doctorArea: { alignItems: 'center', gap: spacing.md },
-  tiles: { gap: spacing.md },
+  row: { flexDirection: 'row', gap: 12 },
+  reverse: { flexDirection: 'row-reverse' },
+  heading: { flex: 1, alignSelf: 'center', color: colors.childText },
+  greeting: { padding: spacing.md, minHeight: 156, justifyContent: 'center' },
+  rest: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  games: { gap: 12 },
 });

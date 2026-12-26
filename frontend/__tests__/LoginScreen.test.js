@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TextInput } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { api } from '../src/api/client';
 import { AuthProvider } from '../src/context/AuthContext';
@@ -39,6 +39,93 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
     expect(ur.texts()).toContain('سائلنٹ اسکرین');
     expect(ur.texts()).not.toContain('Silent Screen');
     await ur.unmount();
+  });
+
+  test('changing language mirrors only the artwork and keeps form values and visibility controls', async () => {
+    const { root, texts, unmount } = await renderLogin();
+    const props = (testID) => root.findByProps({ testID }).props;
+    const press = async (id) => act(async () => { props(id).onPress(); });
+    expect(StyleSheet.flatten(props('auth-illustration').style).transform).toBeUndefined();
+    expect(props('auth-illustration').accessible).toBe(false);
+    expect(props('toggle-password').accessibilityLabel).toBe('Show password');
+    await act(async () => { props('auth-email').onChangeText('parent@example.org'); });
+    await press('lang-ur');
+    expect(texts()).toContain('خوش آمدید');
+    expect(StyleSheet.flatten(props('auth-illustration').style).transform).toEqual([{ scaleX: -1 }]);
+    expect(props('auth-email').value).toBe('parent@example.org');
+    expect(props('auth-password').secureTextEntry).toBe(true);
+    await press('toggle-password');
+    expect(props('auth-password').secureTextEntry).toBe(false);
+    expect(props('toggle-password').accessibilityLabel).toBe('پاس ورڈ چھپائیں');
+    await press('toggle-password');
+    expect(props('auth-password').secureTextEntry).toBe(true);
+    await unmount();
+  });
+
+  test('large text stacks above the artwork on a narrow phone', async () => {
+    const dimensions = jest.spyOn(require('react-native'), 'useWindowDimensions', 'get')
+      .mockReturnValue(() => ({ width: 320, height: 640, fontScale: 1.6 }));
+    try {
+      const { root, unmount } = await renderLogin();
+      const greeting = StyleSheet.flatten(root.findByProps({ testID: 'auth-greeting' }).props.style);
+      expect(greeting.width).toBe('100%');
+      expect(greeting.paddingBottom).toBeGreaterThan(160);
+      await unmount();
+    } finally {
+      dimensions.mockRestore();
+    }
+  });
+
+  test.each(['en', 'ur'])('registration follows the keyboard and Next advances through %s fields', async (language) => {
+    const { root, unmount } = await renderLogin({ initialMode: 'register', language });
+    const visible = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+    const scroll = root.findByType(ScrollView);
+    const scrollTo = jest.spyOn(scroll.instance, 'scrollTo').mockImplementation(() => {});
+    const layout = (y, height) => ({ nativeEvent: { layout: { y, height } } });
+    const fields = root.findAllByType(TextInput);
+    try {
+      expect(root.findByType(KeyboardAvoidingView).props.enabled).toBe(true);
+      expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(false);
+      expect(fields.map((f) => f.props.returnKeyType)).toEqual(['next', 'next', 'next', 'done']);
+      expect(fields.slice(0, 3).every((f) => f.props.submitBehavior === 'submit')).toBe(true);
+      expect(fields[3].props.onSubmitEditing).toBeUndefined();
+      const inputs = fields.map((field) => root.findByProps({ testID: field.props.testID }));
+      for (let i = 0; i < 3; i++) {
+        const next = inputs[i + 1].props.ref;
+        const previous = next.current;
+        const focus = jest.fn();
+        next.current = { focus };
+        fields[i].props.onSubmitEditing();
+        next.current = previous;
+        expect(focus).toHaveBeenCalledTimes(1);
+      }
+      const card = inputs[0].parent;
+      card.props.onLayout(layout(280, 620));
+      inputs.forEach((field, index) => field.props.onFieldLayout(layout(90 + 100 * index, 84)));
+      scroll.props.onLayout(layout(0, 800));
+      await act(async () => { fields[0].props.onFocus(); });
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      visible.mockReturnValue(true);
+      scroll.props.onLayout(layout(0, 440));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 330, animated: true });
+      // With a taller keyboard the active field takes priority over later fields.
+      scroll.props.onLayout(layout(0, 240));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 354, animated: true });
+      await act(async () => { fields[2].props.onFocus(); });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 530, animated: true });
+      await act(async () => { fields[3].props.onFocus(); });
+      inputs[3].props.onFieldLayout(layout(410, 110));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 576, animated: true });
+      await act(async () => { fields[3].props.onBlur(); });
+      scrollTo.mockClear();
+      scroll.props.onKeyboardDidShow();
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      visible.mockRestore();
+      scrollTo.mockRestore();
+      await unmount();
+    }
   });
 
   test('shows inline validation errors without calling API on invalid login', async () => {
@@ -124,6 +211,19 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
     await press('auth-submit');
     expect(post).toHaveBeenNthCalledWith(4, '/auth/verify-email', { email, registrationId: 'second', code: '222222' });
     expect(post).toHaveBeenLastCalledWith('/auth/login', { email, password });
+    await unmount();
+  });
+
+  test('the header chevron returns from registration and password recovery to sign in', async () => {
+    const { root, unmount } = await renderLogin({ language: 'ur' });
+    const press = async (testID) => act(async () => { root.findByProps({ testID }).props.onPress(); });
+    for (const entry of ['option-register', 'forgot-password-link']) {
+      expect(root.findAllByProps({ testID: 'auth-back' })).toHaveLength(0);
+      await press(entry);
+      expect(root.findByProps({ accessibilityLabel: 'واپس' }).props.accessibilityRole).toBe('button');
+      await press('auth-back');
+      expect(root.findByProps({ testID: 'forgot-password-link' })).toBeTruthy();
+    }
     await unmount();
   });
 

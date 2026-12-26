@@ -1,291 +1,192 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { dismissIntervention, listInterventions } from '../../api/interventions';
-import { getSyncStatus } from '../../api/sync';
 import ActionButton from '../../components/ActionButton';
 import LanguageToggle from '../../components/LanguageToggle';
-import OptionPicker from '../../components/OptionPicker';
+import ParentIcon from '../../components/ParentIcon';
 import ScreenHeader from '../../components/ScreenHeader';
 import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
-import { syncAllChildren } from '../m08_sync/syncService';
+import ChildSyncCard from '../m08_sync/ChildSyncCard';
+import PortalActions from './PortalActions';
+import PortalProfiles from './PortalProfiles';
+import { PORTAL_TEXT } from './portalText';
 
-const PORTAL_TEXT = {
-  en: {
-    title: 'Parent Portal',
-    permissionsSaved: 'Permissions saved on this phone. Games are available for this child.',
-    permissionsOff: 'Permissions saved on this phone. Games are off for this child.',
-    greeting: (name) => (name ? `Welcome, ${name}` : 'Welcome'),
-    pinNotices: {
-      created: 'Parent PIN saved. You can now use it offline on this phone.',
-      reset: 'Parent PIN updated. Use your new PIN next time.',
-    },
-    activeChild: 'Active Child Profile',
-    noChild: 'No child profile yet. Add one to begin.',
-    alertHeading: 'Gentle Update',
-    viewDashboard: 'View Progress',
-    dismissAlert: 'Dismiss',
-    syncHeading: 'Cloud Sync Status',
-    syncNever: 'Not synced yet — offline data stays safe on phone.',
-    syncReady: (count) => `${count} session(s) backed up to cloud`,
-    syncNow: 'Sync Now',
-    syncing: 'Syncing…',
-    syncDone: 'All up to date',
-    dashboard: 'Progress Dashboard',
-    reports: 'Weekly Reports',
-    addChild: 'Add a Child',
-    consent: 'Consent & Permissions',
-    baseline: 'Baseline Screening',
-    goals: 'Learning Goals',
-    avatar: 'Doctor Customisation',
-    account: 'Account Settings',
-    logout: 'Log Out',
-  },
-  ur: {
-    title: 'والدین پورٹل',
-    permissionsSaved: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل دستیاب ہیں۔',
-    permissionsOff: 'اجازتیں اس فون پر محفوظ ہو گئیں۔ اس بچے کے لیے کھیل بند ہیں۔',
-    greeting: (name) => (name ? `خوش آمدید، ${name}` : 'خوش آمدید'),
-    pinNotices: {
-      created: 'پن محفوظ ہو گیا ہے۔ اب آپ اس فون پر انٹرنیٹ کے بغیر بھی یہ پن استعمال کر سکتے ہیں۔',
-      reset: 'پن تبدیل ہو گیا ہے۔ اگلی بار اپنا نیا پن درج کریں۔',
-    },
-    activeChild: 'منتخب بچے کا پروفائل',
-    noChild: 'ابھی کوئی بچے کا پروفائل نہیں ہے۔ شروع کرنے کے لیے شامل کریں۔',
-    alertHeading: 'نرم اطلاع',
-    viewDashboard: 'پیش رفت دیکھیں',
-    dismissAlert: 'بند کریں',
-    syncHeading: 'کلاؤڈ سنک کی صورتحال',
-    syncNever: 'ابھی سنک نہیں ہوا — آف لائن ڈیٹا فون میں محفوظ ہے۔',
-    syncReady: (count) => `${count} سیشن کلاؤڈ پر محفوظ ہیں`,
-    syncNow: 'ابھی سنک کریں',
-    syncing: 'سنک ہو رہا ہے…',
-    syncDone: 'ڈیٹا اپڈیٹ ہے',
-    dashboard: 'پیش رفت ڈیش بورڈ',
-    reports: 'ہفتہ وار رپورٹس',
-    addChild: 'بچہ شامل کریں',
-    consent: 'اجازت نامہ اور پرائیویسی',
-    baseline: 'ابتدائی اسکریننگ',
-    goals: 'سیکھنے کے اہداف',
-    avatar: 'ڈاکٹر کی ترتیبات',
-    account: 'اکاؤنٹ کی ترتیبات',
-    logout: 'لاگ آؤٹ',
-  },
-};
+const illustration = require('../../assets/welcome/grow.png');
 
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, pinNotice, consentNotice, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
   const { guardian, profiles, logout } = useAuth();
   const { child, setChild, clearChildren } = useChildProfile();
 
-  const [alerts, setAlerts] = useState([]);
-  const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice));
+  const childId = child?._id;
+  const [alertData, setAlertData] = useState(null);
+  const alerts = alertData?.childId === childId ? alertData?.items || [] : [];
+  const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice || savedNotice));
   useEffect(() => {
-    if (!pinNotice && !consentNotice) return undefined;
+    if (!pinNotice && !consentNotice && !savedNotice) return undefined;
     setShowNotice(true);
     const timer = setTimeout(() => setShowNotice(false), 6000);
     return () => clearTimeout(timer);
-  }, [pinNotice, consentNotice]);
-  const notice = consentNotice
-    ? consentNotice.childId === child?._id && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff)
-    : t.pinNotices[pinNotice];
-  const [syncInfo, setSyncInfo] = useState(null);
-  const [syncing, setSyncing] = useState(false);
-
-  const loadPortalExtras = useCallback(async (childId) => {
-    if (!childId) {
-      setAlerts([]);
-      setSyncInfo(null);
-      return;
-    }
-
-    const [alertsRes, syncRes] = await Promise.all([
-      listInterventions({ childId, unacknowledgedOnly: true }).catch(() => null),
-      getSyncStatus(childId).catch(() => null),
-    ]);
-
-    if (alertsRes?.data?.activeAlerts) {
-      setAlerts(alertsRes.data.activeAlerts);
-    }
-    if (syncRes?.data) {
-      setSyncInfo(syncRes.data);
-    }
-  }, []);
-
+  }, [pinNotice, consentNotice, savedNotice]);
+  const noticeId = savedNotice ? 'parent-edit-success' : consentNotice ? 'consent-success' : 'parent-pin-success';
+  let notice = t.pinNotices[pinNotice];
+  if (consentNotice) notice = consentNotice.childId === childId && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff);
+  if (savedNotice) notice = savedNotice.childId === childId && t.saved[savedNotice.kind];
   useEffect(() => {
-    loadPortalExtras(child?._id);
-  }, [child?._id, loadPortalExtras]);
+    if (!childId || syncStatus?.phase === 'offline' || syncStatus?.phase === 'syncing') return undefined;
+    let current = true;
+    listInterventions({ childId, unacknowledgedOnly: true }).then(({ data }) => {
+      if (!current || !Array.isArray(data?.activeAlerts)) return;
+      const items = data.activeAlerts.filter((alert) => !alert.childId || alert.childId === childId);
+      setAlertData({ childId, items });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [childId, syncStatus]);
 
   const handleDismissAlert = async (breakEventId) => {
-    setAlerts((prev) => prev.filter((a) => a.id !== breakEventId && a.breakEventId !== breakEventId));
+    setAlertData((previous) => previous?.childId !== childId ? previous : {
+      childId,
+      items: previous.items.filter((a) => a.id !== breakEventId && a.breakEventId !== breakEventId),
+    });
     await dismissIntervention(breakEventId).catch(() => {});
   };
-
-  const handleSyncNow = async () => {
-    if (!child?._id || syncing) return;
-    setSyncing(true);
-    try {
-      if (onSyncNow) {
-        await Promise.resolve(onSyncNow());
-      } else {
-        await syncAllChildren([child._id]);
-      }
-      await loadPortalExtras(child._id);
-    } catch {
-      // Offline mode keeps local queue intact
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const childOptions = (profiles || []).map((p) => ({
-    label: `${p.name} (${p.age})`,
-    value: p._id,
-    language: p.language,
-  }));
 
   const handleLogout = () => {
     clearChildren();
     logout();
   };
 
-  const rtl = language === 'ur';
-
-  return <SafeAreaView style={styles.screen}>
-    <ScreenHeader
-      title={t.title}
-      onBack={onBack}
+  return (
+    <ParentPortalView
       language={language}
-      right={<LanguageToggle language={language} onChange={setLanguage} />}
-    />
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={[textStyle('headlineMd', language), styles.greeting]}>{t.greeting(guardian?.name)}</Text>
-
-      {showNotice && notice && (
-        <View testID={consentNotice ? 'consent-success' : 'parent-pin-success'} style={styles.pinSuccess}>
-          <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.pinSuccessText]}>
-            {notice}
-          </Text>
+      onLanguageChange={setLanguage}
+      name={guardian?.name}
+      profiles={profiles || []}
+      child={child}
+      onSelect={setChild}
+      onNavigate={onNavigate}
+      onBack={onBack}
+      onLogout={handleLogout}
+      notice={showNotice && notice && (
+        <View testID={noticeId} style={[styles.notice, language === 'ur' && styles.flip]}>
+          <ParentIcon name="check" color={colors.success} />
+          <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.noticeText]}>{notice}</Text>
         </View>
       )}
-
-      {alerts.map((alert) => (
-        <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
-          <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
-          <Text style={[textStyle('body', language), styles.alertBody]}>
-            {alert.message?.[language] || alert.message?.en}
-          </Text>
-          <View style={[styles.alertActions, rtl && styles.flip]}>
-            <ActionButton
-              testID={`view-alert-${alert.id}`}
-              title={t.viewDashboard}
-              variant="secondary"
-              language={language}
-              onPress={() => onNavigate('Dashboard')}
-            />
-            <ActionButton
-              testID={`dismiss-alert-${alert.id}`}
-              title={t.dismissAlert}
-              variant="tertiary"
-              language={language}
-              onPress={() => handleDismissAlert(alert.breakEventId || alert.id)}
-            />
-          </View>
-        </View>
-      ))}
-
-      <View style={styles.card}>
-        {childOptions.length > 0 ? (
-          <OptionPicker
-            label={t.activeChild}
-            options={childOptions}
-            value={child?._id}
-            onChange={(id) => {
-              const picked = profiles.find((p) => p._id === id);
-              if (picked) setChild(picked);
-            }}
-            language={language}
-            wrap
-          />
-        ) : (
-          <Text style={[textStyle('body', language), styles.muted]}>{t.noChild}</Text>
-        )}
-      </View>
-
-      {child && (
-        <View testID="sync-status-card" style={styles.card}>
-          <View style={[styles.syncRow, rtl && styles.flip]}>
-            <View style={styles.syncInfo}>
-              <Text style={[textStyle('headlineSm', language), styles.syncTitle]}>{t.syncHeading}</Text>
-              <Text style={[textStyle('body', language), styles.muted]}>
-                {syncInfo?.lastSyncedAt
-                  ? t.syncReady(syncInfo.counts?.sessions || 0)
-                  : t.syncNever}
-              </Text>
+      syncCard={childId ? (
+        <ChildSyncCard key={childId} childId={childId} language={language} onSyncNow={onSyncNow} syncStatus={syncStatus} />
+      ) : null}>
+        {alerts.map((alert) => (
+          <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
+            <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
+            <Text style={[textStyle('body', language), styles.alertBody]}>
+              {alert.message?.[language] || alert.message?.en}
+            </Text>
+            <View style={[styles.alertActions, language === 'ur' && styles.flip]}>
+              <ActionButton
+                testID={`view-alert-${alert.id}`}
+                title={t.viewDashboard}
+                variant="soft"
+                language={language}
+                onPress={() => onNavigate('Dashboard')}
+              />
+              <ActionButton
+                testID={`dismiss-alert-${alert.id}`}
+                title={t.dismissAlert}
+                variant="quiet"
+                language={language}
+                onPress={() => handleDismissAlert(alert.breakEventId || alert.id)}
+              />
             </View>
-            {syncInfo?.lastSyncedAt && (
-              <View style={styles.syncPill}>
-                <Text style={[textStyle('labelSm', language), styles.syncPillText]}>{t.syncDone}</Text>
-              </View>
-            )}
           </View>
-          <ActionButton
-            testID="portal-sync-now"
-            title={syncing ? t.syncing : t.syncNow}
-            variant="secondary"
-            disabled={syncing}
-            language={language}
-            onPress={handleSyncNow}
-          />
-        </View>
-      )}
+        ))}
+    </ParentPortalView>
+  );
+}
 
-      <View style={styles.actions}>
-        <ActionButton testID="nav-dashboard" title={t.dashboard} language={language} disabled={!child} onPress={() => onNavigate('Dashboard')} />
-        <ActionButton testID="nav-reports" title={t.reports} variant="secondary" language={language} disabled={!child} onPress={() => onNavigate('Reports')} />
-        <ActionButton testID="nav-add-child" title={t.addChild} variant="secondary" language={language} onPress={() => onNavigate('ChildProfile')} />
-        <ActionButton testID="nav-consent" title={t.consent} variant="secondary" language={language} disabled={!child} onPress={() => onNavigate('Consent')} />
-        <ActionButton testID="nav-baseline" title={t.baseline} variant="secondary" language={language} disabled={!child} onPress={() => onNavigate('Baseline')} />
-        <ActionButton testID="nav-goals" title={t.goals} variant="secondary" language={language} disabled={!child} onPress={() => onNavigate('Goals')} />
-        <ActionButton testID="nav-avatar" title={t.avatar} variant="secondary" language={language} disabled={!child} onPress={() => onNavigate('AvatarSettings')} />
-        <ActionButton testID="nav-account" title={t.account} variant="secondary" language={language} onPress={() => onNavigate('AccountSettings')} />
-        <ActionButton testID="nav-logout" title={t.logout} variant="tertiary" language={language} onPress={handleLogout} />
+export function ParentPortalView({
+  language, onLanguageChange, name, profiles, child, onSelect, onNavigate, onBack, onLogout, syncCard, notice, children,
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  const t = PORTAL_TEXT[language];
+  const rtl = language === 'ur';
+  const firstName = name?.trim().split(/\s+/)[0];
+  const script = /[\u0600-\u06FF]/.test(firstName) ? 'ur' : 'en';
+  const stacked = width / fontScale < 310;
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.frame}>
+        <ScreenHeader portal title={t.title} onBack={onBack} language={language}
+          right={<LanguageToggle compact language={language} onChange={onLanguageChange} />} />
+        {notice}
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={[styles.welcome, rtl && styles.flip, stacked && styles.stack]}>
+            <View style={[styles.greeting, stacked && styles.wide]}>
+              <Text style={[textStyle(firstName ? 'bodyLg' : 'headlineMd', language), styles.intro]}>
+                {firstName ? t.welcome : t.hello}
+              </Text>
+              {!!firstName && (
+                <Text style={[textStyle('display', script), styles.name, rtl ? styles.right : styles.left]}>
+                  {firstName}
+                </Text>
+              )}
+            </View>
+            <Image source={illustration} accessible={false} fadeDuration={0} resizeMode="contain"
+              style={[styles.family, rtl && styles.mirror]} />
+          </View>
+          <View style={styles.body}>
+            <View pointerEvents="none" style={styles.skyEdge} />
+            {children}
+            <PortalProfiles profiles={profiles} child={child} onSelect={onSelect} language={language}
+              onAdd={() => onNavigate('ChildProfile')} />
+            <PortalActions childId={child?._id} onNavigate={onNavigate} onLogout={onLogout}
+              language={language} syncCard={syncCard} />
+          </View>
+        </ScrollView>
       </View>
-    </ScrollView>
-  </SafeAreaView>;
+    </SafeAreaView>
+  );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.lg },
+  screen: { flex: 1, backgroundColor: colors.portalSky },
+  frame: { flex: 1, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  content: { flexGrow: 1 },
   flip: { flexDirection: 'row-reverse' },
-  greeting: { color: colors.text },
-  pinSuccess: { padding: spacing.md, borderRadius: radius.input, backgroundColor: colors.privacyBackground },
-  pinSuccessText: { color: colors.success },
+  welcome: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.screen,
+    paddingTop: spacing.xs, paddingBottom: 12, gap: spacing.sm },
+  stack: { flexDirection: 'column' },
+  greeting: { flex: 1, gap: spacing.xs },
+  wide: { flex: 0, width: '100%' },
+  intro: { color: colors.brand },
+  name: { color: colors.brandInk },
+  left: { textAlign: 'left' },
+  right: { textAlign: 'right' },
+  family: { width: '44%', aspectRatio: 1, maxWidth: 160 },
+  mirror: { transform: [{ scaleX: -1 }] },
+  body: { flexGrow: 1, gap: spacing.md, paddingBottom: spacing.lg, paddingHorizontal: spacing.screen,
+    backgroundColor: colors.portalPage },
+  skyEdge: { position: 'absolute', left: 0, right: 0, top: 0, height: spacing.lg, backgroundColor: colors.portalSky },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: 12,
+    marginHorizontal: spacing.screen, borderRadius: radius.input, backgroundColor: colors.welcomeMint },
+  noticeText: { flex: 1, color: colors.success },
   alertCard: {
-    padding: spacing.lg,
-    borderRadius: radius.card,
-    backgroundColor: colors.childCard,
+    padding: spacing.md,
+    borderRadius: radius.bubble,
+    backgroundColor: colors.welcomeApricot,
     gap: spacing.sm,
     ...shadows.card,
   },
   alertHeading: { color: colors.clayDark },
   alertBody: { color: colors.text },
-  alertActions: { gap: spacing.xs },
-  card: { padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.card, gap: spacing.sm, ...shadows.card },
-  syncRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm },
-  syncInfo: { flex: 1, gap: spacing.xs },
-  syncTitle: { color: colors.text },
-  syncPill: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.surface },
-  syncPillText: { color: colors.success },
-  muted: { color: colors.textMuted },
-  actions: { gap: spacing.sm },
+  alertActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
 });

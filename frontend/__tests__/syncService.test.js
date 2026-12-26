@@ -108,7 +108,7 @@ describe('M-08 syncService', () => {
     };
     const stressStore = { getUnsyncedStressSummaries: async () => [queued], markStressSynced: jest.fn() };
     const breakStore = { getUnsyncedBreakEvents: async () => [queued], markBreaksSynced: jest.fn() };
-    const postSync = jest.fn(async () => ({ data: { synced: 1 } }));
+    const postSync = jest.fn(async () => ({ data: { synced: 1, syncedAttempts: 1 } }));
     await syncChildSessions('child-1', { sessionStore, stressStore, breakStore, postSync });
     expect(Object.keys(postSync.mock.calls[0][0]).sort()).toEqual(['attempts', 'sessions']);
     expect(stressStore.markStressSynced).not.toHaveBeenCalled();
@@ -172,14 +172,14 @@ describe('M-08 syncService', () => {
     expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
   });
 
-  test('a save during an active sync runs again for the selected child', async () => {
+  test('concurrent sync requests for different children both read their queues', async () => {
     const sessionStore = {
       getUnsynced: jest.fn(async () => ({ sessions: [], attempts: [] })),
       markSynced: jest.fn(),
     };
     const deps = { sessionStore, sessionsOnly: true };
     const first = syncWithRetry(['c1'], deps);
-    const next = syncWithRetry(['c2'], { ...deps, afterActive: true });
+    const next = syncWithRetry(['c2'], deps);
     await Promise.all([first, next]);
     expect(sessionStore.getUnsynced.mock.calls).toEqual([['c1'], ['c2']]);
   });

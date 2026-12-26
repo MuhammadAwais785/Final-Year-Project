@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import ParentIcon from '../../components/ParentIcon';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, radius, shadows, spacing, textStyle, touch } from '../../theme';
+import { colors, spacing, textStyle, touch } from '../../theme';
 import { PIN_TEXT } from './pinText';
 
 const ROWS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], [null, '0', 'delete']];
@@ -10,10 +11,10 @@ const ROWS = [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], [null, '0', 'de
  * Numbers-only PIN keypad with 72dp round keys (design: parent_gate_pin_verification).
  * Keys stay in the same place and use Western digits in Urdu too; only the Delete label changes.
  */
-export default function PinKeypad({ onDigit, onDelete, disabled = false, language }) {
+export default function PinKeypad({ onDigit, onDelete, disabled = false, language, compact = false }) {
   const lang = useScreenLanguage(language);
   const deleteLabel = PIN_TEXT[lang].delete;
-  return <View style={styles.pad}>
+  return <View style={[styles.pad, compact && styles.compact]}>
     {ROWS.map((row, r) => <View key={r} style={styles.row}>
       {row.map((key, k) => {
         if (key === null) return <View key={k} style={styles.key} />;
@@ -26,10 +27,13 @@ export default function PinKeypad({ onDigit, onDelete, disabled = false, languag
           accessibilityRole="button"
           accessibilityLabel={isDelete ? deleteLabel : key}
           accessibilityState={{ disabled }}
-          style={({ pressed }) => [styles.key, isDelete ? styles.deleteKey : styles.digitKey, pressed && styles.pressed, disabled && styles.disabled]}>
+          style={({ pressed }) => [styles.key, !isDelete && styles.digitKey, pressed && styles.pressed, disabled && styles.disabled]}>
           {isDelete
-            ? <><Text style={styles.deleteIcon}>⌫</Text><Text style={[textStyle('labelSm', lang), styles.deleteText]}>{deleteLabel}</Text></>
-            : <Text style={[textStyle('headlineLg'), styles.digit]}>{key}</Text>}
+            ? <>
+                <ParentIcon name="backspace" size={26} />
+                <Text maxFontSizeMultiplier={1.25} style={[textStyle('labelSm', lang), styles.deleteText]}>{deleteLabel}</Text>
+              </>
+            : <Text maxFontSizeMultiplier={1.6} style={[textStyle('headlineLg'), styles.digit]}>{key}</Text>}
         </Pressable>;
       })}
     </View>)}
@@ -37,14 +41,13 @@ export default function PinKeypad({ onDigit, onDelete, disabled = false, languag
 }
 
 const styles = StyleSheet.create({
-  pad: { gap: spacing.sm, padding: spacing.lg, borderRadius: radius.card, backgroundColor: colors.field },
-  row: { flexDirection: 'row', justifyContent: 'space-around' },
+  pad: { width: '100%', maxWidth: 294, alignSelf: 'center', gap: spacing.md, direction: 'ltr' },
+  compact: { gap: spacing.sm },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
   key: { width: touch.child, height: touch.child, borderRadius: touch.child / 2, alignItems: 'center', justifyContent: 'center' },
-  digitKey: { backgroundColor: colors.card, ...shadows.card },
-  deleteKey: { backgroundColor: colors.surface },
-  pressed: { opacity: 0.7 },
-  disabled: { opacity: 0.4 },
-  digit: { color: colors.text },
-  deleteIcon: { fontSize: 20, color: colors.text },
-  deleteText: { color: colors.textMuted },
+  digitKey: { backgroundColor: colors.pinKey },
+  pressed: { backgroundColor: colors.pinPressed, transform: [{ scale: 0.95 }] },
+  disabled: { opacity: 0.5 },
+  digit: { color: colors.brandInk, includeFontPadding: false },
+  deleteText: { color: colors.brand, textAlign: 'center' },
 });

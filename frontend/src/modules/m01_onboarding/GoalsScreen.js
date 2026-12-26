@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
-import ScreenHeader from '../../components/ScreenHeader';
+import ParentIcon from '../../components/ParentIcon';
+import ParentPage, { ParentIntro, ParentLoading, ProfileName } from '../../components/ParentPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, spacing, textStyle } from '../../theme';
@@ -23,7 +23,14 @@ export default function GoalsScreen({ childId, language: languageProp, onSaved, 
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
+  return <GoalEditor key={id} id={id} child={id === child?._id ? child : null}
+    language={language} onSaved={onSaved} onBack={onBack} />;
+}
+
+function GoalEditor({ id, child, language, onSaved, onBack }) {
   const t = GOALS_TEXT[language];
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
   const [goals, setGoals] = useState(null);
   const [errors, setErrors] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -31,17 +38,17 @@ export default function GoalsScreen({ childId, language: languageProp, onSaved, 
   const busy = useRef(false);
   const mounted = useRef(true);
 
-  useEffect(() => () => { mounted.current = false; }, []);
-
   useEffect(() => {
     let active = true;
+    mounted.current = true;
+    setLoadError(false);
     (async () => {
-      const saved = id ? await getGoals(id) : null;
+      const saved = id ? await getGoals(id, { strict: true }) : null;
       const baseline = saved || !id ? null : await loadLastCompleted(id);
       if (active) setGoals(saved || suggestGoals(baseline, child?.age));
-    })().catch(() => { if (active) setGoals(suggestGoals(null, child?.age)); });
-    return () => { active = false; };
-  }, [id, child?.age]);
+    })().catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; mounted.current = false; };
+  }, [id, child?.age, reload]);
 
   const edit = (setter) => { setter(); setErrors([]); setSaveError(false); };
   const change = (goalId, fields) => edit(() => setGoals((list) => list.map((g) => (g.id === goalId ? { ...g, ...fields } : g))));
@@ -53,6 +60,7 @@ export default function GoalsScreen({ childId, language: languageProp, onSaved, 
     const result = validateGoals(goals);
     if (!result.valid) { setErrors(result.errors); return; }
     busy.current = true;
+    setSaveError(false);
     setSaving(true);
     try {
       await saveGoals(id, goals);
@@ -65,37 +73,37 @@ export default function GoalsScreen({ childId, language: languageProp, onSaved, 
     }
   };
 
-  if (!goals) return <SafeAreaView style={styles.screen} />;
+  const page = { title: t.title, onBack, language };
+  if (!goals) return <ParentPage {...page}>
+    <ParentLoading language={language} error={loadError && t.loadFailed} onRetry={() => setReload((n) => n + 1)} />
+  </ParentPage>;
 
   const options = addableGoals(goals);
   const listError = errors.find((e) => e.index === null)?.code;
-  const rtl = language === 'ur';
-
-  return <SafeAreaView style={styles.screen}>
-    <ScreenHeader title={t.title} onBack={onBack} language={language} />
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={[textStyle('body', language), styles.muted]}>{t.intro}</Text>
-      {goals.length === 0 && <Text style={[textStyle('body', language), styles.muted]}>{t.empty}</Text>}
-      {goals.map((goal, index) => <GoalCard key={goal.id} goal={goal} index={index} language={language}
-        error={errors.find((e) => e.index === index)?.code} onChange={change} onRemove={remove} />)}
-      <FieldError language={language}>{listError && t.errors[listError]}</FieldError>
-      {options.length > 0
-        ? <View style={styles.adds}>
-          {options.map((goal) => <ActionButton key={goal.type + (goal.skill || '')} testID={`add-${goal.type}`} variant="secondary"
-            language={language} icon="+" title={`${t.add}: ${goal.type === GOAL_TYPES.SKILL ? t.skills[goal.skill] : t[goal.type]}`}
-            onPress={() => add(goal)} />)}
-        </View>
-        : goals.length >= GOALS.MAX && <Text testID="goals-full" style={[textStyle('label', language), styles.muted, rtl && styles.right]}>{t.full}</Text>}
-      <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
-      <ActionButton testID="save-goals" language={language} title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
-    </ScrollView>
-  </SafeAreaView>;
+  return <ParentPage {...page}>
+    <ParentIntro icon="child" language={language}>
+      <ProfileName language={language}>{child?.name}</ProfileName>
+      <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.muted]}>
+        {goals.length ? t.intro(goals.length) : t.empty}
+      </Text>
+    </ParentIntro>
+    {goals.map((goal, index) => <GoalCard key={goal.id} goal={goal} index={index} language={language}
+      disabled={saving} error={errors.find((e) => e.index === index)?.code} onChange={change} onRemove={remove} />)}
+    <FieldError language={language}>{listError && t.errors[listError]}</FieldError>
+    {options.length > 0 ? <View style={styles.adds}>
+      <Text style={[textStyle('label', language), styles.muted]}>{t.add}</Text>
+      {options.map((goal) => <ActionButton key={goal.type} testID={`add-${goal.type}`} variant="soft"
+        language={language} leading={<ParentIcon name="add" />} disabled={saving}
+        title={goal.type === GOAL_TYPES.SKILL ? t.skills[goal.skill] : t[goal.type]} onPress={() => add(goal)} />)}
+    </View> : goals.length >= GOALS.MAX &&
+      <Text testID="goals-full" style={[textStyle('label', language), styles.muted]}>{t.full}</Text>}
+    <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
+    <ActionButton testID="save-goals" language={language} variant="brand"
+      title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
+  </ParentPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.parentBackground },
-  content: { padding: spacing.screen, gap: spacing.md },
-  muted: { color: colors.textMuted },
-  right: { textAlign: 'right' },
+  muted: { color: colors.welcomeBody },
   adds: { gap: spacing.sm },
 });

@@ -132,7 +132,7 @@ describe('AppNavigator integration flow', () => {
     }
   });
 
-  test('renders LoginScreen when unauthenticated and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {
+  test('skips the introduction, signs in and navigates to Home -> ChildHome -> SoundImitation with BackHandler locked', async () => {
     AsyncStorage.getItem.mockImplementation(async (key) => key === '@silent_screen/consent/c-1' ? consentFor('c-1') : null);
     jest.spyOn(api, 'post').mockResolvedValue({
       data: { token: 'jwt-1', guardian: { id: 'g-1', name: 'Awais', email: 'a@b.com', language: 'en' } },
@@ -149,6 +149,8 @@ describe('AppNavigator integration flow', () => {
     });
 
     const root = tree.root;
+    expect(root.findAllByProps({ testID: 'auth-email' })).toHaveLength(0);
+    await act(async () => { root.findByProps({ testID: 'welcome-skip' }).props.onPress(); });
     expect(root.findByProps({ testID: 'auth-email' })).toBeTruthy();
 
     await act(async () => {
@@ -171,7 +173,8 @@ describe('AppNavigator integration flow', () => {
     const soundTile = root.findByProps({ testID: 'game-sound_imitation' });
     expect(tileLabel(root, 'game-sound_imitation')).toBe('Copy the sound, Level 1');
     expect(soundTile.findByProps({ testID: 'level-1' }).findAllByType(Text).map((n) => n.props.children)).toEqual([1]);
-    expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2, '\u{1F512}']);
+    expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2]);
+    expect(soundTile.findByProps({ testID: 'level-2' }).findByProps({ name: 'lock' })).toBeTruthy();
     expect(addBackSpy).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
     const backCb = addBackSpy.mock.calls[addBackSpy.mock.calls.length - 1][1];
     expect(backCb()).toBe(true);
@@ -226,7 +229,8 @@ describe('AppNavigator integration flow', () => {
     expect(tileLabel(tree.root, 'game-sound_imitation')).toBe('Copy the sound, Level 2');
     expect(soundTile.findByProps({ testID: 'level-1' }).findAllByType(Text).map((n) => n.props.children)).toEqual([1]);
     expect(soundTile.findByProps({ testID: 'level-2' }).findAllByType(Text).map((n) => n.props.children)).toEqual([2]);
-    expect(soundTile.findByProps({ testID: 'level-3' }).findAllByType(Text).map((n) => n.props.children)).toEqual([3, '\u{1F512}']);
+    expect(soundTile.findByProps({ testID: 'level-3' }).findAllByType(Text).map((n) => n.props.children)).toEqual([3]);
+    expect(soundTile.findByProps({ testID: 'level-3' }).findByProps({ name: 'lock' })).toBeTruthy();
 
     await act(async () => {
       tree.unmount();

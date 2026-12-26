@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
-import { spacing } from '../../theme';
+import ParentIcon from '../../components/ParentIcon';
+import { colors, spacing } from '../../theme';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import BreathingCircle from './BreathingCircle';
@@ -33,9 +34,9 @@ export default function BreathingStep({ language, onDone, onSkip, breathMs = BRE
 
   return <View style={styles.wrap}>
     <BreathingCircle phase={phase} durationMs={breathMs} label={phase === 'in' ? text.breatheIn : text.breatheOut} language={language} />
-    <ChildDoctor size={150} speaking={speaking} language={language} />
+    <ChildDoctor size={114} speaking={speaking} language={language} />
     <View style={styles.action}>
-      <ActionButton testID="feel-better" title={text.feelBetter} variant="calm" language={language} onPress={onSkip} />
+      <ActionButton testID="feel-better" title={text.feelBetter} variant="finish" language={language} leading={<ParentIcon name="heart" color={colors.onMint} />} onPress={onSkip} />
     </View>
   </View>;
 }

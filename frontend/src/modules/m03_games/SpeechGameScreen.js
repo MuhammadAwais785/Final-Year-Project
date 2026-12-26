@@ -1,17 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
-import HoldToExitButton from '../../components/HoldToExitButton';
-import SpeechBubble, { isLongLine } from '../../components/SpeechBubble';
+import ChildPage from '../../components/ChildPage';
+import ParentIcon from '../../components/ParentIcon';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
-import { colors, radius, spacing, textStyle } from '../../theme';
-import ChildDoctor from '../m02_avatar/ChildDoctor';
+import { colors, spacing } from '../../theme';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { heardView, wordClarity } from './clarity';
+import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import HeardCard from './HeardCard';
 import ListenControl from './ListenControl';
 import { hintText } from './itemShape';
@@ -204,8 +203,6 @@ export default function SpeechGameScreen({
     message = wrong ? `${text.somethingElse} ${hintText(item, language, Math.max(1, round.hintLevel))}` : feedback === 'hint' ? hintText(item, language, round.hintLevel) : feedback === 'unclear' ? text.unclear : text.tryAgain;
   }
 
-  const long = isLongLine(message); // a paragraph goes above the Doctor, across the full width
-
   // Feedback is spoken as it appears (FR-5); the prompt itself is spoken by the listen effect above.
   useEffect(() => {
     if (phase === 'correct' || phase === 'moving_on' || phase === 'retry') say(message);
@@ -221,44 +218,29 @@ export default function SpeechGameScreen({
     } else say(message);
   };
 
-  return <SafeAreaView style={styles.screen}>
-    <ScrollView contentContainerStyle={styles.content}>
-      <View style={[styles.topBar, rtl && styles.rowRtl]}>
-        <RoundProgress total={total} done={phase === 'done' ? total : summary.practiced} language={language} />
-        <StarCounter count={stars} language={language} />
-      </View>
+  return <ChildPage language={language} exitLabel={text.exit} onExit={exit}>
+    <View style={[styles.topBar, rtl && styles.rowRtl]}>
+      <RoundProgress total={total} done={phase === 'done' ? total : summary.practiced} language={language} />
+      <StarCounter count={stars} language={language} />
+    </View>
 
-      {phase === 'done'
-        ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
-        : <>
-          {phase === 'correct' && <View style={styles.earned}>
-            <Text style={[textStyle('label', language), styles.earnedText]}>{text.earned(view.earned)}</Text>
-          </View>}
-          <PromptCard item={item} language={language} correct={phase === 'correct'} />
-          {view.heard && (phase === 'correct' || phase === 'retry') && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
-          <View style={long ? styles.doctorUnder : [styles.doctorRow, rtl && styles.rowRtl]}>
-            <ChildDoctor size={110} speaking={speaking} language={language} />
-            <View style={!long && styles.bubble}><SpeechBubble text={message} language={language} tail={long ? 'bottom' : 'side'} variant="childTitle" onReplay={replay}
-              tone={phase === 'retry' && (view.wrong || view.feedback === 'hint') ? 'hint' : 'default'} /></View>
-          </View>
-          {phase === 'correct' || phase === 'moving_on'
-            ? <ActionButton testID="next" title={text.next} icon="→" onPress={next} />
-            : <ListenControl listening={phase === 'listening'} label={phase === 'listening' ? text.listening : text.speak} language={language} onPress={listenAgain} />}
-        </>}
-
-      <HoldToExitButton label={text.exit} onExit={exit} language={language} />
-    </ScrollView>
-  </SafeAreaView>;
+    {phase === 'done'
+      ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
+      : <>
+        <PromptCard item={item} language={language} correct={phase === 'correct'}
+          earned={phase === 'correct' ? text.earned(view.earned) : undefined} />
+        {view.heard && (phase === 'correct' || phase === 'retry') && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
+        <DoctorPrompt message={message} language={language} speaking={speaking} onReplay={replay}
+          hint={phase === 'retry' && (view.wrong || view.feedback === 'hint')} />
+        {phase === 'correct' || phase === 'moving_on'
+          ? <ActionButton testID="next" title={text.next} variant="play" language={language} onPress={next}
+            leading={<ParentIcon name="chevron" rtl={rtl} color={colors.card} />} />
+          : <ListenControl listening={phase === 'listening'} label={phase === 'listening' ? text.listening : text.speak} language={language} onPress={listenAgain} />}
+      </>}
+  </ChildPage>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.childBackground },
-  content: { flexGrow: 1, gap: spacing.lg, padding: spacing.screen },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   rowRtl: { flexDirection: 'row-reverse' },
-  doctorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  doctorUnder: { flexDirection: 'column-reverse', gap: spacing.md },
-  bubble: { flex: 1 },
-  earned: { alignSelf: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.clayLight },
-  earnedText: { color: colors.onPeach },
 });

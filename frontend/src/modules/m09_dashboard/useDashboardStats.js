@@ -1,0 +1,104 @@
+import { useEffect, useMemo, useState } from 'react';
+import { fetchReports } from '../../api/reports';
+import { getGoals } from '../m01_onboarding/goalsStore';
+import { getRewards } from '../m03_games/rewardStore';
+import { getAttempts, getSessions } from '../m03_games/sessionStore';
+import { getStressSummaries } from '../m05_vision_ai/stressStore';
+import { getBreakEvents } from '../m07_intervention/breakStore';
+import { computeDashboardStats } from './dashboardStats';
+
+async function readLocal(childId, includeDetails) {
+  const [rewards, sessions, attempts, stressSummaries, breakEvents, goals] = await Promise.all([
+    getRewards(childId), getSessions(childId), getAttempts(childId),
+    includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
+  ]);
+  return { childId, rewards, sessions, attempts, stressSummaries, breakEvents, goals: goals || [] };
+}
+
+// Local entries win when an upload appears in both sources.
+function combine(local, remote = {}) {
+  function merge(field, keyOf = (entry) => entry.clientId) {
+    const entries = new Map();
+    for (const list of [remote[field], local[field]]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item || (item.childId && item.childId !== local.childId)) continue;
+        const key = keyOf(item);
+        if (key) entries.set(key, item);
+      }
+    }
+    return Array.from(entries.values());
+  }
+  const sessions = merge('sessions');
+  const ids = new Set(sessions.map((s) => s.clientId));
+  const attempts = merge('attempts', (a) => ids.has(a.sessionClientId)
+    ? `${a.sessionClientId}::${a.promptId}::${a.at}` : null);
+  return {
+    ...local, sessions, attempts, stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),
+  };
+}
+
+// Period changes reuse the same child-specific records. Only the dashboard needs stress and break history.
+export function useProgressRecords(childId, offline, includeDetails = false) {
+  const [snapshot, setSnapshot] = useState(null);
+  const [request, setRequest] = useState(0);
+  useEffect(() => {
+    if (!childId) return undefined;
+    let active = true;
+    const show = (phase, records) => {
+      if (active) setSnapshot({ childId, phase, records });
+    };
+
+    async function refresh() {
+      let local;
+      let records;
+      try {
+        local = await readLocal(childId, includeDetails);
+        if (!active) return;
+        records = combine(local);
+      } catch {
+        show('error');
+        return;
+      }
+      if (offline) {
+        show('offline', records);
+        return;
+      }
+      // A new phone may have no local history yet. Wait for the first report
+      // before showing zero totals or empty sections for that profile.
+      const hasHistory = records.sessions.length || records.rewards?.totalStars || local.stressSummaries.length || local.breakEvents.length;
+      if (hasHistory) show('refreshing', records);
+      else show('loading');
+      try {
+        const { data } = await fetchReports(childId);
+        if (!active) return;
+        if (!Array.isArray(data?.sessions) || (data.childId && data.childId !== childId)) {
+          show('local', records);
+          return;
+        }
+        show('ready', combine(local, data));
+      } catch {
+        show('local', records);
+      }
+    }
+    refresh();
+    return () => { active = false; };
+  }, [childId, offline, request, includeDetails]);
+
+  // Never render the last child's results while the next profile is loading.
+  const current = snapshot?.childId === childId ? snapshot : null;
+  return {
+    phase: current?.phase || 'loading',
+    records: current?.records,
+    retry: () => {
+      setSnapshot(null);
+      setRequest((n) => n + 1);
+    },
+  };
+}
+
+export default function useDashboardStats(childId, offline) {
+  const { records, phase, retry } = useProgressRecords(childId, offline, true);
+  const stats = useMemo(() => records && computeDashboardStats(records), [records]);
+  return { phase, retry, stats };
+}

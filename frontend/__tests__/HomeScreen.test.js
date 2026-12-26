@@ -1,7 +1,13 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import HomeScreen from '../src/modules/m01_onboarding/HomeScreen';
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ default: jest.fn() }));
+
+beforeEach(() => {
+  useWindowDimensions.mockReturnValue({ width: 360, height: 800, fontScale: 1 });
+});
 
 function render(props = {}) {
   let tree;
@@ -37,6 +43,29 @@ describe('HomeScreen (UI-1)', () => {
     expect(root.findByProps({ testID: 'child-mode' }).props.disabled).toBe(true);
     expect(texts()).toContain('Add a child in the Parent Portal first.');
     expect(root.findByProps({ testID: 'parent-portal' }).props.disabled).toBeFalsy();
+    expect(texts()).not.toContain('Start');
+    expect(root.findByProps({ testID: 'child-mode' }).props.accessibilityHint).toBe('Add a child in the Parent Portal first.');
+  });
+
+  test('the whole card is one named action and its picture mirrors in Urdu', () => {
+    const { root } = render({ language: 'ur' });
+    for (const id of ['child-mode', 'parent-portal']) {
+      const card = root.findByProps({ testID: id });
+      expect(card.props.accessibilityRole).toBe('button');
+      expect(card.props.accessibilityLabel).toMatch(/[؀-ۿ]/);
+      const picture = card.findByProps({ testID: `${id}-art` });
+      expect(picture.props.accessible).toBe(false);
+      expect(StyleSheet.flatten(picture.props.style).transform).toEqual([{ scaleX: -1 }]);
+    }
+  });
+
+  test('large text on a narrow phone moves above the illustration', () => {
+    useWindowDimensions.mockReturnValue({ width: 320, height: 600, fontScale: 1.5 });
+    const { root } = render();
+    const title = root.findAllByType(Text).find((n) => n.props.children === 'Child Mode');
+    const copy = StyleSheet.flatten(title.parent.props.style);
+    expect(copy.width).toBe('100%');
+    expect(copy.paddingBottom).toBeGreaterThan(150);
   });
 
   test('the language toggle marks the current language and reports a change', () => {

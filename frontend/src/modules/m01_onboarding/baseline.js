@@ -61,7 +61,11 @@ export const recordTryAgain = (b, now = Date.now()) =>
 export const recordSkip = (b, now = Date.now()) => answer(b, 'skipped', now);
 
 /** BR-6: a full re-assessment only once every 30 days after the last completed one. */
+export function nextScreeningAt(lastCompleted) {
+  return new Date(lastCompleted.completedAt).getTime() + REASSESS_DAYS * DAY_MS;
+}
+
 export function canStartNewBaseline(lastCompleted, now = Date.now()) {
   if (!lastCompleted?.completedAt) return true;
-  return now - Date.parse(lastCompleted.completedAt) >= REASSESS_DAYS * DAY_MS;
+  return now >= nextScreeningAt(lastCompleted);
 }

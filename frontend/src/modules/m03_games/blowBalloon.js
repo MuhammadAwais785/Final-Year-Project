@@ -10,5 +10,5 @@ export function nextFill(fill, level, dtMs, cfg = BLOW) {
   return Math.min(1, Math.max(0, next));
 }
 
-/** Balloon emoji scale: starts small, full size when full. */
+/** Balloon image scale: starts small, full size when full. */
 export const balloonScale = (fill) => 0.4 + 0.6 * fill;

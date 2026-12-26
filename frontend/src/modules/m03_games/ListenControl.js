@@ -1,41 +1,33 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import ParentIcon from '../../components/ParentIcon';
 import Waveform from '../../components/Waveform';
-import { colors, radius, shadows, spacing, textStyle, touch } from '../../theme';
+import { colors, radius, textStyle, touch } from '../../theme';
 
-/**
- * While listening: a visible "Listening…" indicator (UI-3).
- * Otherwise: a big mic button to listen again (UI-7).
- */
 export default function ListenControl({ listening, label, language, onPress }) {
-  const rtl = language === 'ur';
-  const body = <>
-    <View style={styles.mic}><Text style={styles.micIcon}>{'\u{1F3A4}'}</Text></View>
-    {listening && <Waveform active />}
-    <Text style={[textStyle('labelLg', language), styles.label]}>{label}</Text>
-  </>;
+  const row = [styles.row, language === 'ur' && styles.reverse];
   if (listening) {
-    return <View testID="listening" accessibilityRole="progressbar" accessibilityLabel={label} style={[styles.pill, rtl && styles.rtl]}>{body}</View>;
+    return <View testID="listening" accessible accessibilityRole="progressbar" accessibilityLabel={label}
+      accessibilityLiveRegion="polite" style={[row, styles.listening]}>
+      <ParentIcon name="mic" size={26} />
+      <Text style={[textStyle('labelLg', language), styles.label]}>{label}</Text>
+      <Waveform active />
+    </View>;
   }
   return <Pressable testID="listen-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => [styles.pill, rtl && styles.rtl, pressed && styles.pressed]}>{body}</Pressable>;
+    style={({ pressed }) => [row, styles.button, pressed && styles.pressed]}>
+    <ParentIcon name="mic" color={colors.card} size={30} />
+    <Text style={[textStyle('labelLg', language), styles.label, styles.bright]}>{label}</Text>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    gap: spacing.md,
-    minHeight: touch.childMain,
-    padding: spacing.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    ...shadows.raised,
-  },
-  rtl: { flexDirection: 'row-reverse' },
-  pressed: { opacity: 0.85 },
-  mic: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  micIcon: { fontSize: 28 },
-  label: { flexShrink: 1, color: colors.childText },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 12,
+    minHeight: touch.childMain, borderRadius: radius.bubble },
+  reverse: { flexDirection: 'row-reverse' },
+  listening: { backgroundColor: colors.portalSky },
+  button: { backgroundColor: colors.brand },
+  pressed: { opacity: 0.82 },
+  label: { flexShrink: 1, textAlign: 'center', color: colors.brandInk },
+  bright: { color: colors.onPrimary },
 });
