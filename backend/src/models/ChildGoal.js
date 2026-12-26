@@ -1,6 +1,6 @@
 const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
 const { badRequest, httpError } = require('../utils/httpError');
-const { limits, validatePlan } = require('../shared/goalPolicy');
+const { validatePlan } = require('../shared/goalPolicy');
 const catalog = require('./skillPrompts.json');
 
 function validateGoals(goals) {
@@ -43,4 +43,4 @@ async function replaceForChild(guardianId, childId, goals) {
   return (data || []).map(toResponse);
 }
 
-module.exports = { MAX_GOALS: limits.MAX, validateGoals, findByChild, replaceForChild, toResponse };
+module.exports = { findByChild, replaceForChild };

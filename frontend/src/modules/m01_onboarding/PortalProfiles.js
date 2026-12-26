@@ -4,7 +4,8 @@ import ActionButton from '../../components/ActionButton';
 import ParentIcon from '../../components/ParentIcon';
 import { colors, radius, shadows, spacing, textStyle, touch } from '../../theme';
 import { PORTAL_TEXT } from './portalText';
-import { CHILD_PROFILE_TEXT, PROFILE_LIMIT } from './childProfileText';
+import { PROFILE_LIMIT } from '../../utils/constants';
+import { CHILD_PROFILE_TEXT } from './childProfileText';
 import { useAuth } from '../../context/AuthContext';
 
 function ProfileChoice({ profile, selected, onSelect, language }) {

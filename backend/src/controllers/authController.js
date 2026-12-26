@@ -589,8 +589,6 @@ function verifyPin(req, res) {
 }
 
 module.exports = {
-  PIN_MAX_ATTEMPTS,
-  PIN_LOCK_MS,
   setResetCodeNotifier,
   setEmailVerificationNotifier,
   register,

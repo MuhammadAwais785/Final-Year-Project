@@ -47,18 +47,12 @@ function Stepper({ label, value, min, max, set, language, disabled }) {
   </View>;
 }
 
-export default function GoalSchedule({ goal, previous, language, disabled, onChange, onAction }) {
+export default function GoalSchedule({ goal, state, language, disabled, onChange, onAction }) {
   const [expanded, setExpanded] = useState(false);
   const t = SCHEDULE_TEXT[language];
   const { plan } = goal;
-  const old = previous?.goal;
-  const renewed = old && plan.start !== old.plan.start;
-  const closing = old && plan.closedAt && !old.plan.closedAt;
-  const item = renewed || closing ? null : previous;
-  const active = !previous || renewed || (!closing && previous.status === 'active');
-  const changed = active && !renewed && old && (old.target !== goal.target ||
-    old.plan.frequency !== plan.frequency || old.plan.weeks !== plan.weeks);
-  const missedWeek = active && item?.missedWeek;
+  const { item, editable, changed, renewed, closing } = state;
+  const missedWeek = editable && item?.missedWeek;
   const action = (title, name, variant = 'soft') => <ActionButton language={language} variant={variant}
     disabled={disabled} title={title} onPress={() => onAction(name)} />;
   const field = (key, label, min, max) => <Stepper language={language} label={label} min={min} max={max}
@@ -70,7 +64,7 @@ export default function GoalSchedule({ goal, previous, language, disabled, onCha
       {t.closedTopic}
     </Text>}
     {item?.status === 'expired' && <Text style={[textStyle('label', language), styles.body]}>{t.reminder}</Text>}
-    {active && <>
+    {editable && <>
       <ActionButton variant="soft" title={expanded ? t.hide : t.edit} language={language}
         disabled={disabled} onPress={() => setExpanded((was) => !was)} />
       {expanded && <>
@@ -81,10 +75,10 @@ export default function GoalSchedule({ goal, previous, language, disabled, onCha
         {renewed ? t.restart : t.updated}
       </Text>}
     </>}
-    {renewed || closing ? action(t.undo, 'undo') : previous && <>
+    {renewed || closing ? action(t.undo, 'undo') : item && <>
       {missedWeek && <Text style={[textStyle('label', language), styles.body]}>{t.missed}</Text>}
-      {(!active || missedWeek) && action(t.renew, 'renew')}
-      {previous.status !== 'closed' && action(t.close, 'close', 'quiet')}
+      {(!editable || missedWeek) && action(t.renew, 'renew')}
+      {item.status !== 'closed' && action(t.close, 'close', 'quiet')}
     </>}
   </View>;
 }

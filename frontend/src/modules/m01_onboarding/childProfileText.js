@@ -1,6 +1,4 @@
-import { CHILD_AGE, CHILD_NAME_MAX_LENGTH } from '../../utils/constants';
-
-export const PROFILE_LIMIT = 5;
+import { CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT } from '../../utils/constants';
 
 /** Profile management, language previews and validation (FR-1, UC-2, BR-2). */
 export const CHILD_PROFILE_TEXT = {

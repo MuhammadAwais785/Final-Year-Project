@@ -1,6 +1,4 @@
-export const LANGUAGES = { ENGLISH: 'en', URDU: 'ur' };
-export const CHILD_AGE = { MIN: 3, MAX: 7 }; // BR-1
-export const CHILD_NAME_MAX_LENGTH = 30;
+export { LANGUAGES, CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT } from '../../../backend/src/shared/childProfilePolicy';
 // Parent PIN (UC-23, BR-34): 4 digits; 5 wrong tries in a row lock it for 5 minutes (lock time: to confirm with supervisor).
 // HASH_ITERATIONS is low on purpose: pure-JS PBKDF2 costs ~0.55 ms per iteration on a mid-range phone (10000 took ~5.5 s). With only 10,000 possible PINs the real
 // protection is the lockout (pinLock) and the account PIN; the local hash just keeps the PIN out of plain storage (BR-34). LEGACY_ITERATIONS is for records saved before.

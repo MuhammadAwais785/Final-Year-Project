@@ -1,18 +1,13 @@
 import { SPEECH, GAME } from '../../utils/constants';
-import { MAX_ATTEMPTS } from './baseline';
+import { isScored, speechBreakdown } from '../../../../backend/src/shared/baselinePolicy';
+import { appendAnswer, currentTaskId, MAX_ATTEMPTS } from './baseline';
 
-export const isScored = ({ result }) => result === 'said' || result === 'incorrect';
-
-export function speechScore(responses) {
-  const scored = responses.filter(isScored);
-  const correct = scored.filter((r) => r.result === 'said').length;
-  return scored.length ? Math.round(100 * correct / scored.length) : null;
-}
+const speechScore = (responses) => speechBreakdown(responses).score;
 
 // Only store derived results. Never spread the recogniser's transcript into a record.
 export function scoreAttempt(record, outcome, now = Date.now()) {
   if (record.status !== 'incomplete' || outcome?.error) return record;
-  const taskId = record.taskIds[record.responses.length];
+  const taskId = currentTaskId(record);
   if (!taskId) return record;
   const skip = outcome.status === 'skipped';
   const reliable = Number.isFinite(outcome.confidence) && outcome.confidence >= SPEECH.CONFIDENCE_MIN &&
@@ -32,12 +27,5 @@ export function scoreAttempt(record, outcome, now = Date.now()) {
       answer.responseMs = outcome.responseMs;
     }
   }
-  const responses = [...record.responses, answer];
-  const done = responses.length === record.taskIds.length;
-  return {
-    ...record, responses, attempts: 1,
-    status: done ? 'complete' : 'incomplete',
-    baselineScore: done ? speechScore(responses) : null,
-    completedAt: done ? new Date(now).toISOString() : null,
-  };
+  return appendAnswer(record, answer, speechScore, now);
 }

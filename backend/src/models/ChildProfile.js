@@ -1,44 +1,21 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { validateAvatarInput } = require('../services/avatarValidator');
 const { badRequest, httpError } = require('../utils/httpError');
+const { CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT, validateChildFields } = require('../shared/childProfilePolicy');
 
-const MIN_AGE = 3;
-const MAX_AGE = 7;
-const MAX_NAME_LENGTH = 30;
-const MAX_PROFILES = 5;
-const LANGUAGES = new Set(['en', 'ur']);
+const profileErrors = {
+  nameRequired: 'Child name is required',
+  nameTooLong: `Child name must be ${CHILD_NAME_MAX_LENGTH} characters or fewer`,
+  ageRange: `Child age must be an integer between ${CHILD_AGE.MIN} and ${CHILD_AGE.MAX} (BR-1)`,
+  languageRequired: "Language must be 'en' or 'ur'"
+};
 
-/**
- * Validates and normalizes child profile fields against BR-1 (age 3-7) and UI-8 (en/ur).
- */
-function validateProfileFields({ name, age, language }, { partial = false } = {}) {
-  const payload = {};
-
-  if (!partial || name !== undefined) {
-    const trimmed = typeof name === 'string' ? name.trim() : '';
-    if (!trimmed) throw badRequest('Child name is required');
-    if (trimmed.length > MAX_NAME_LENGTH) {
-      throw badRequest(`Child name must be ${MAX_NAME_LENGTH} characters or fewer`);
-    }
-    payload.name = trimmed;
-  }
-
-  if (!partial || age !== undefined) {
-    const parsedAge = typeof age === 'number' || typeof age === 'string' ? Number(age) : NaN;
-    if (!Number.isInteger(parsedAge) || parsedAge < MIN_AGE || parsedAge > MAX_AGE) {
-      throw badRequest(`Child age must be an integer between ${MIN_AGE} and ${MAX_AGE} (BR-1)`);
-    }
-    payload.age = parsedAge;
-  }
-
-  if (!partial || language !== undefined) {
-    if (!LANGUAGES.has(language)) {
-      throw badRequest("Language must be 'en' or 'ur'");
-    }
-    payload.language = language;
-  }
-
-  return payload;
+function validateProfileFields({ name, age, language }, options) {
+  // Older API clients can submit a numeric string. The mobile picker supplies an integer.
+  const fields = { name, age: typeof age === 'string' ? Number(age) : age, language };
+  const result = validateChildFields(fields, options);
+  if (!result.ok) throw badRequest(profileErrors[Object.values(result.errors)[0]]);
+  return result.value;
 }
 
 /**
@@ -87,10 +64,10 @@ async function findByIdForGuardian(id, guardianId) {
 async function create({ guardianId, name, age, language }) {
   const fields = validateProfileFields({ name, age, language });
   const db = getSupabase();
-  const limitReached = () => httpError(409, `A parent can have up to ${MAX_PROFILES} child profiles`);
-  const existing = await db.from('child_profiles').select('id').eq('guardian_id', guardianId).limit(MAX_PROFILES);
+  const limitReached = () => httpError(409, `A parent can have up to ${PROFILE_LIMIT} child profiles`);
+  const existing = await db.from('child_profiles').select('id').eq('guardian_id', guardianId).limit(PROFILE_LIMIT);
   throwIfSupabaseError(existing.error);
-  if (existing.data?.length >= MAX_PROFILES) throw limitReached();
+  if (existing.data?.length >= PROFILE_LIMIT) throw limitReached();
 
   const { data, error } = await db
     .from('child_profiles')
@@ -111,13 +88,21 @@ async function create({ guardianId, name, age, language }) {
 
 // Match the exact version shown to the parent. A stale phone should never
 // overwrite a newly edited profile or remove one after its details changed.
-function ownedVersion(query, id, guardianId, version) {
-  const owned = query.eq('id', id).eq('guardian_id', guardianId);
-  if (version === undefined) return owned;
-  if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) {
-    throw badRequest('Invalid profile version');
+async function writeOwnedProfile(query, id, guardianId, version, columns) {
+  let owned = query.eq('id', id).eq('guardian_id', guardianId);
+  if (version !== undefined) {
+    if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) {
+      throw badRequest('Invalid profile version');
+    }
+    owned = owned.eq('updated_at', version);
   }
-  return owned.eq('updated_at', version);
+
+  const { data, error } = await owned.select(columns).maybeSingle();
+  throwIfSupabaseError(error);
+  if (!data && version && await findByIdForGuardian(id, guardianId)) {
+    throw httpError(409, 'Child profile has changed');
+  }
+  return data;
 }
 
 async function updateForGuardian(id, guardianId, updates) {
@@ -127,12 +112,7 @@ async function updateForGuardian(id, guardianId, updates) {
   }
 
   const query = getSupabase().from('child_profiles').update({ ...fields, updated_at: new Date().toISOString() });
-  const { data, error } = await ownedVersion(query, id, guardianId, updates.expectedUpdatedAt).select('*').maybeSingle();
-
-  throwIfSupabaseError(error);
-  if (!data && updates.expectedUpdatedAt && await findByIdForGuardian(id, guardianId)) {
-    throw httpError(409, 'Child profile has changed');
-  }
+  const data = await writeOwnedProfile(query, id, guardianId, updates.expectedUpdatedAt, '*');
   return data ? toResponse(data) : null;
 }
 
@@ -162,25 +142,15 @@ async function updateAvatarForGuardian(id, guardianId, avatarInput) {
  */
 async function removeForGuardian(id, guardianId, version) {
   const query = getSupabase().from('child_profiles').delete();
-  const { data, error } = await ownedVersion(query, id, guardianId, version).select('id').maybeSingle();
-
-  throwIfSupabaseError(error);
-  if (!data && version && await findByIdForGuardian(id, guardianId)) {
-    throw httpError(409, 'Child profile has changed');
-  }
-  if (!data) return null;
-
-  return { id: data.id, deleted: true };
+  const data = await writeOwnedProfile(query, id, guardianId, version, 'id');
+  return data ? { id: data.id, deleted: true } : null;
 }
 
 module.exports = {
-  MIN_AGE,
-  MAX_AGE,
   findByGuardian,
   findByIdForGuardian,
   create,
   updateForGuardian,
   updateAvatarForGuardian,
-  removeForGuardian,
-  toResponse
+  removeForGuardian
 };

@@ -69,5 +69,3 @@ router.post('/pin/verify', requireAuth, authLimiter, verifyPin);
 
 module.exports = router;
 module.exports.authLimiter = authLimiter;
-module.exports.forgotLimiter = forgotLimiter;
-module.exports.resetVerifyLimiter = resetVerifyLimiter;

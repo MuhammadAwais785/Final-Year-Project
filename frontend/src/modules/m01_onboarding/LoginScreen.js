@@ -1,23 +1,16 @@
-import React, { useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { forgotPassword, resetPassword, verifyEmail } from '../../api/auth';
 import ActionButton from '../../components/ActionButton';
 import TextField from '../../components/TextField';
-import { useAuth } from '../../context/AuthContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import { AuthIcon, AuthTabs, PasswordToggle } from './AuthControls';
 import AuthHeader, { AUTH_MAX_WIDTH } from './AuthHeader';
 import { AUTH_TEXT } from './authText';
+import useAuthForm from './useAuthForm';
 import useRegistrationKeyboard from './useRegistrationKeyboard';
 import { WELCOME_TEXT } from './welcomeText';
-import {
-  validateEmailOnly,
-  validateLogin,
-  validateRegister,
-  validateResetPassword,
-} from './validateAuth';
 
 // Keep the keyboard boundary outside the safe area so the top inset is counted once.
 function AuthFrame({ avoidKeyboard, children }) {
@@ -30,21 +23,6 @@ function AuthFrame({ avoidKeyboard, children }) {
   );
 }
 
-function mapApiError(error, apiErrors, { isForgotConfirm = false, isVerify = false, isRegister = false } = {}) {
-  const status = error?.response?.status;
-  if (status === 401) return apiErrors.invalidCredentials;
-  if (status === 409) return apiErrors.emailExists;
-  if (status === 429) return apiErrors.rateLimited;
-  if (isRegister && status >= 500) return apiErrors.verificationUnavailable;
-  if (status === 403 && error?.response?.data?.message) return error.response.data.message;
-  if (status === 400) {
-    if (isVerify) return apiErrors.invalidVerificationCode;
-    if (isForgotConfirm) return apiErrors.invalidResetCode;
-    if (error?.response?.data?.message) return error.response.data.message;
-  }
-  return apiErrors.network;
-}
-
 /**
  * Guardian Login, Registration, and Forgot-Password screen (DESIGN.md, UI-8).
  * Supports single-language English / Urdu switching and inline field validation.
@@ -53,180 +31,10 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
   const lang = useScreenLanguage(languageProp);
   const insets = useSafeAreaInsets();
   const t = AUTH_TEXT[lang];
-  const { login, register } = useAuth();
-
-  const [mode, setMode] = useState(initialMode); // 'login' | 'register' | 'verify' | 'forgot'
-  const [registrationId, setRegistrationId] = useState(null);
-  const [forgotStage, setForgotStage] = useState('request'); // 'request' | 'confirm'
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [resetCode, setResetCode] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [serverError, setServerError] = useState(null);
-  const [infoMessage, setInfoMessage] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const busyRef = useRef(false);
-
-  const switchMode = (nextMode) => {
-    Keyboard.dismiss();
-    setMode(nextMode);
-    setRegistrationId(null);
-    setForgotStage('request');
-    if (!(mode === 'verify' && nextMode === 'register')) {
-      setName('');
-      setPassword('');
-      setConfirmPassword('');
-    }
-    setResetCode('');
-    setShowPassword(false);
-    setErrors({});
-    setServerError(null);
-    setInfoMessage(null);
-  };
-
-  const clearFieldError = (field) => {
-    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
-    if (serverError) setServerError(null);
-  };
-
-  const requestVerification = async (details) => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setSubmitting(true);
-    setErrors({});
-    setServerError(null);
-    setInfoMessage(null);
-    try {
-      const result = await register({ ...details, language: lang });
-      setRegistrationId(result.registrationId);
-      setEmail(details.email);
-      setName(details.name);
-      setShowPassword(false);
-      setMode('verify');
-      setResetCode('');
-      setInfoMessage(t.verificationSentInfo);
-    } catch (error) {
-      setServerError(mapApiError(error, t.apiErrors, { isRegister: true }));
-    } finally {
-      busyRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
-  const submit = async () => {
-    if (busyRef.current) return;
-
-    if (mode === 'verify') {
-      if (!/^\d{6}$/.test(resetCode)) {
-        setErrors({ code: t.errors.verificationCodeRequired });
-        return;
-      }
-      busyRef.current = true;
-      setSubmitting(true);
-      setErrors({});
-      setServerError(null);
-      setInfoMessage(null);
-      try {
-        const response = await verifyEmail({ email, registrationId, code: resetCode });
-        if (!response?.data?.verified) throw new Error('Email verification failed');
-        try {
-          await login({ email, password });
-        } catch {
-          // The code has been consumed. A sign-in retry does not require another code.
-          switchMode('login');
-          setInfoMessage(t.verifiedSignIn);
-        }
-      } catch (error) {
-        setServerError(mapApiError(error, t.apiErrors, { isVerify: true }));
-      } finally {
-        busyRef.current = false;
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    if (mode === 'forgot') {
-      if (forgotStage === 'request') {
-        const check = validateEmailOnly(email, lang);
-        if (!check.ok) {
-          setErrors(check.errors);
-          setServerError(null);
-          return;
-        }
-        busyRef.current = true;
-        setSubmitting(true);
-        setErrors({});
-        setServerError(null);
-        try {
-          await forgotPassword(check.value.email);
-          setForgotStage('confirm');
-          setInfoMessage(t.codeSentInfo);
-        } catch (error) {
-          setServerError(mapApiError(error, t.apiErrors));
-        } finally {
-          busyRef.current = false;
-          setSubmitting(false);
-        }
-        return;
-      }
-
-      const check = validateResetPassword({ email, code: resetCode, newPassword: password }, lang);
-      if (!check.ok) {
-        setErrors(check.errors);
-        setServerError(null);
-        return;
-      }
-      busyRef.current = true;
-      setSubmitting(true);
-      setErrors({});
-      setServerError(null);
-      try {
-        await resetPassword(check.value);
-        setMode('login');
-        setForgotStage('request');
-        setResetCode('');
-        setPassword('');
-        setInfoMessage(t.resetDoneInfo);
-      } catch (error) {
-        setServerError(mapApiError(error, t.apiErrors, { isForgotConfirm: true }));
-      } finally {
-        busyRef.current = false;
-        setSubmitting(false);
-      }
-      return;
-    }
-
-    const isRegister = mode === 'register';
-    const check = isRegister
-      ? validateRegister({ name, email, password, confirmPassword }, lang)
-      : validateLogin({ email, password }, lang);
-
-    if (!check.ok) {
-      setErrors(check.errors);
-      setServerError(null);
-      return;
-    }
-    if (isRegister) return requestVerification(check.value);
-
-    busyRef.current = true;
-    setSubmitting(true);
-    setErrors({});
-    setServerError(null);
-    setInfoMessage(null);
-
-    try {
-      await login(check.value);
-    } catch (error) {
-      setServerError(mapApiError(error, t.apiErrors));
-    } finally {
-      busyRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
+  const {
+    mode, forgotStage, fields, errors, serverError, infoMessage, submitting, showPassword,
+    changeField, switchMode, submit, resend, togglePassword,
+  } = useAuthForm(initialMode, lang);
   const isRegister = mode === 'register';
   const isForgot = mode === 'forgot';
   const isVerify = mode === 'verify';
@@ -254,21 +62,16 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
         <View onLayout={keyboard.onCardLayout} style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
           {!isForgot && !isVerify && (
             <AuthTabs mode={mode} language={lang} disabled={submitting}
-              onChange={(value) => { if (!busyRef.current) switchMode(value); }} />
+              onChange={switchMode} />
           )}
-          {isForgot && (
+          {(isForgot || isVerify) && (
             <View style={styles.forgotHeader}>
-              <Text style={[textStyle('headlineSm', lang), styles.forgotTitle]}>{t.forgotHeading}</Text>
-              <Text style={[textStyle('body', lang), styles.subtitle]}>
-                {forgotStage === 'request' ? t.forgotIntro : t.forgotConfirmIntro}
+              <Text style={[textStyle('headlineSm', lang), styles.forgotTitle]}>
+                {isVerify ? t.verifyHeading : t.forgotHeading}
               </Text>
-            </View>
-          )}
-
-          {isVerify && (
-            <View style={styles.forgotHeader}>
-              <Text style={[textStyle('headlineSm', lang), styles.forgotTitle]}>{t.verifyHeading}</Text>
-              <Text style={[textStyle('body', lang), styles.subtitle]}>{t.verifyIntro}</Text>
+              <Text style={[textStyle('body', lang), styles.subtitle]}>
+                {isVerify ? t.verifyIntro : forgotStage === 'request' ? t.forgotIntro : t.forgotConfirmIntro}
+              </Text>
             </View>
           )}
 
@@ -280,8 +83,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
               editable={!submitting}
               label={t.nameLabel}
               placeholder={t.namePlaceholder}
-              value={name}
-              onChangeText={(v) => { setName(v); clearFieldError('name'); }}
+              value={fields.name}
+              onChangeText={(value) => changeField('name', value)}
               error={errors.name}
               language={lang}
               autoCapitalize="words"
@@ -295,8 +98,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
             editable={!isVerify && !submitting}
             label={t.emailLabel}
             placeholder={t.emailPlaceholder}
-            value={email}
-            onChangeText={(v) => { setEmail(v); clearFieldError('email'); }}
+            value={fields.email}
+            onChangeText={(value) => changeField('email', value)}
             error={errors.email}
             language={lang}
             autoCapitalize="none"
@@ -317,8 +120,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
               editable={!submitting}
               label={isVerify ? t.verificationCodeLabel : t.resetCodeLabel}
               placeholder={isVerify ? t.verificationCodePlaceholder : t.resetCodePlaceholder}
-              value={resetCode}
-              onChangeText={(v) => { setResetCode(v.replace(/\D/g, '').slice(0, 6)); clearFieldError('code'); }}
+              value={fields.code}
+              onChangeText={(value) => changeField('code', value)}
               error={errors.code}
               language={lang}
               keyboardType="number-pad"
@@ -328,7 +131,7 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
           {isVerify && (
             <Pressable
               testID="resend-verification-code"
-              onPress={() => requestVerification({ name, email, password })}
+              onPress={resend}
               disabled={submitting}
               accessibilityRole="button"
               style={styles.centerLink}>
@@ -342,13 +145,13 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
               outlined
               leading={<AuthIcon name="lock" />}
               trailing={<PasswordToggle buttonID="toggle-password" language={lang} visible={showPassword}
-                disabled={submitting} onPress={() => setShowPassword((show) => !show)} />}
+                disabled={submitting} onPress={togglePassword} />}
               testID="auth-password"
               editable={!submitting}
               label={isForgot ? t.newPasswordLabel : t.passwordLabel}
               placeholder={mode === 'login' ? t.loginPasswordPlaceholder : t.passwordPlaceholder}
-              value={password}
-              onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
+              value={fields.password}
+              onChangeText={(value) => changeField('password', value)}
               error={errors.password}
               language={lang}
               secureTextEntry={!showPassword}
@@ -371,8 +174,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
               editable={!submitting}
               label={t.confirmPasswordLabel}
               placeholder={t.confirmPasswordPlaceholder}
-              value={confirmPassword}
-              onChangeText={(v) => { setConfirmPassword(v); clearFieldError('confirmPassword'); }}
+              value={fields.confirmPassword}
+              onChangeText={(value) => changeField('confirmPassword', value)}
               error={errors.confirmPassword}
               language={lang}
               secureTextEntry={!showPassword}
@@ -401,9 +204,9 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
             language={lang}
           />
 
-          {isForgot && (
+          {(isForgot || isVerify) && (
             <Pressable
-              testID="back-to-signin-link"
+              testID={isVerify ? 'verification-back-to-signin' : 'back-to-signin-link'}
               disabled={submitting}
               onPress={() => switchMode('login')}
               accessibilityRole="button"
@@ -412,11 +215,6 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
             </Pressable>
           )}
 
-          {isVerify && (
-            <Pressable testID="verification-back-to-signin" onPress={() => switchMode('login')} disabled={submitting} accessibilityRole="button" style={styles.centerLink}>
-              <Text style={[textStyle('label', lang), styles.link]}>{t.backToSignIn}</Text>
-            </Pressable>
-          )}
           {onViewIntro && mode === 'login' && (
             <Pressable testID="view-intro" onPress={onViewIntro} accessibilityRole="button"
               disabled={submitting} style={[styles.introLink, rtl && styles.introRtl]}>

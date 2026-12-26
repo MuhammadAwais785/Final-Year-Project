@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FieldError } from '../../components/FieldText';
 import TextField from '../../components/TextField';
 import GoalSchedule from './GoalSchedule';
+import { goalEditState } from './goalPlan';
 import { PLAN, targetLimit } from './goalRules';
 import { SCHEDULE_TEXT } from './goalScheduleText';
 import ParentIcon from '../../components/ParentIcon';
@@ -60,13 +61,12 @@ export default function GoalCard({ goal, index, error, language = 'en', previous
   const skill = goal.type === GOAL_TYPES.SKILL;
   const copy = SCHEDULE_TEXT[language];
   const title = skill ? t.skills[goal.skill] : t[goal.type];
-  const editing = !previous || goal.plan.start !== previous.goal.plan.start ||
-    (!goal.plan.closedAt && previous.status === 'active');
+  const state = goalEditState(goal, previous);
 
   return <ParentCard testID={`goal-${index}`} title={title} language={language} style={styles.card}
     icon={daily ? 'time' : 'target'} iconColor={daily ? colors.portalViolet : colors.brand}
     iconBackground={daily ? colors.portalLilac : colors.portalSky}>
-    {editing ? <>
+    {state.editable ? <>
       {skill && <TextField language={language} label={copy.custom} outlined editable={!disabled}
         maxLength={PLAN.titleLimit} value={goal.plan.title || ''} placeholder={title}
         onChangeText={(name) => onChange({ ...goal, plan: { ...goal.plan, title: name } })} />}
@@ -79,7 +79,7 @@ export default function GoalCard({ goal, index, error, language = 'en', previous
       {goal.plan.title ? `${goal.plan.title} · ` : ''}{previous.current} / {previous.target}
     </Text>}
     <FieldError language={language}>{error && t.errors[error]}</FieldError>
-    <GoalSchedule goal={goal} previous={previous} language={language} disabled={disabled}
+    <GoalSchedule goal={goal} state={state} language={language} disabled={disabled}
       onChange={onChange} onAction={onAction} />
   </ParentCard>;
 }

@@ -55,11 +55,9 @@ router.put('/:id/avatar', requireAuth, ownedChild, async (req, res) => {
 });
 
 router.get('/:id/consent', requireAuth, ownedChild, async (req, res) => {
-  const [consent, history] = await Promise.all([
-    ConsentRecord.findLatestByChild(req.guardianId, req.params.id),
-    ConsentRecord.findHistoryByChild(req.guardianId, req.params.id)
-  ]);
-  res.json({ consent, history });
+  // Newest first. Use one snapshot so the latest permission always matches the history.
+  const history = await ConsentRecord.findHistoryByChild(req.guardianId, req.params.id);
+  res.json({ consent: history[0] ?? null, history });
 });
 
 router.post('/:id/consent', requireAuth, ownedChild, async (req, res) => {

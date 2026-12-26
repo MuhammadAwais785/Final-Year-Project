@@ -1,7 +1,7 @@
 import { scoreOf } from './baseline';
 import { AREA_OF_TASK, NAMING_AREAS } from './baselineChecklist';
 import { speechMap } from './speechMap';
-import { isScored } from './baselineScoring';
+import { isScored } from '../../../../backend/src/shared/baselinePolicy';
 
 export function summariseBaseline(record) {
   if (!record) return null;

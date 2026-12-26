@@ -3,9 +3,8 @@ import { soundItem } from '../m03_games/soundContent';
 import { NAMING_TEXT } from '../m03_games/objectNamingText';
 import { SOUND_TEXT } from '../m03_games/soundText';
 import { BASELINE_CHECKLIST } from './baselineChecklist';
+import { SPEECH_VERSIONS } from '../../../../backend/src/shared/baselinePolicy';
 
-// A changed task set or scoring rule gets a new version. Historic scores stay comparable.
-export const SPEECH_VERSIONS = { en: 'speech-v2-en', ur: 'speech-v2-ur' };
 export const speechLanguage = (record) =>
   Object.keys(SPEECH_VERSIONS).find((lang) => SPEECH_VERSIONS[lang] === record?.checklistVersion);
 
@@ -14,7 +13,7 @@ function task(section, item) {
   return { id, section, item, word: { en: item.en.word, ur: item.ur.word } };
 }
 
-export const SPEECH_TASKS = [
+const SPEECH_TASKS = [
   ...BASELINE_CHECKLIST.tasks.map(({ id }) => task('naming', objectItem(id))),
   ...['milk', 'book', 'mango', 'banana', 'ball'].map((id) => task('repeat', objectItem(id))),
   ...['aa', 'ee', 'oo', 'ma', 'ba'].map((id) => task('sound', soundItem(id))),

@@ -53,7 +53,20 @@ export function changeLifecycle(goal, action, now) {
   return { ...goal, plan };
 }
 
-export function originalProgress(draft, goal) {
+// The target fields and schedule actions must always agree about the saved period.
+export function goalEditState(goal, previous) {
+  const { plan } = goal;
+  const saved = previous?.goal;
+  const renewed = !!saved && plan.start !== saved.plan.start;
+  const closing = !!saved && !!plan.closedAt && !saved.plan.closedAt;
+  const item = renewed || closing ? null : previous;
+  const editable = !previous || renewed || (!closing && previous.status === 'active');
+  const changed = editable && !!item && (saved.target !== goal.target ||
+    saved.plan.frequency !== plan.frequency || saved.plan.weeks !== plan.weeks);
+  return { item, editable, changed, renewed, closing };
+}
+
+function originalProgress(draft, goal) {
   const item = draft.previous.get(goal.id);
   return item?.goal.plan.start === goal.plan.start ? item : null;
 }

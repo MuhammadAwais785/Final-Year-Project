@@ -4,7 +4,7 @@ import { spacing } from '../../theme';
 
 // Show the whole set of inputs if it fits. With a taller form, keep the focused
 // label and input in view and use the remaining space for the following fields.
-export function registrationOffset(cardY, viewport, focused, last) {
+function registrationOffset(cardY, viewport, focused, last) {
   const top = cardY + focused.y - spacing.md;
   const bottom = cardY + last.y + last.height + spacing.md;
   return Math.max(0, Math.min(top, bottom - viewport));
