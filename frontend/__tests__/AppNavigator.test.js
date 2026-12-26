@@ -206,7 +206,7 @@ describe('AppNavigator integration flow', () => {
     jest.spyOn(api, 'get').mockResolvedValue({
       data: [{ _id: 'c-1', id: 'c-1', name: 'Ali', age: 5, language: 'en' }],
     });
-    jest.spyOn(sessionStore, 'getSessions').mockResolvedValue([1, 2, 3].map((i) => ({
+    jest.spyOn(sessionStore, 'getPracticeHistory').mockResolvedValue({ attempts: [], sessions: [1, 2, 3].map((i) => ({
       clientId: `s-${i}`,
       childId: 'c-1',
       activity: 'sound_imitation',
@@ -214,7 +214,7 @@ describe('AppNavigator integration flow', () => {
       practiced: 3,
       correct: 3,
       partial: false,
-    })));
+    })) });
 
     let tree;
     await act(async () => {

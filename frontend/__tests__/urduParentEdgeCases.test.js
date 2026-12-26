@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { LANGUAGE_KEY, LanguageProvider, useLanguage, useScreenLanguage } from '../src/context/LanguageContext';
 import BaselineScreen from '../src/modules/m01_onboarding/BaselineScreen';
 import { BASELINE_TEXT, formatDate, URDU_MONTHS } from '../src/modules/m01_onboarding/baselineText';

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import SpeechBubble from '../src/components/SpeechBubble';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import DoctorAvatar from '../src/modules/m02_avatar/DoctorAvatar';
 import { createDoctorVoice } from '../src/modules/m02_avatar/doctorVoice';
 import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';

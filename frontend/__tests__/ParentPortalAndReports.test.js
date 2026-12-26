@@ -9,6 +9,7 @@ import * as reportsApi from '../src/api/reports';
 import * as syncApi from '../src/api/sync';
 import { AuthProvider } from '../src/context/AuthContext';
 import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider as ReportProfile } from '../test-utils/childProfile';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import AccountSettingsScreen from '../src/modules/m01_onboarding/AccountSettingsScreen';
 import ParentPortalScreen from '../src/modules/m01_onboarding/ParentPortalScreen';
@@ -118,6 +119,7 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
       },
     });
     const dismissSpy = jest.spyOn(interventionsApi, 'dismissIntervention').mockResolvedValue({ data: {} });
+    profilesApi.listProfiles.mockResolvedValue({ data: [{ _id: 'c1', name: 'Ali', age: 5, language: 'en' }] });
     jest.spyOn(syncApi, 'getSyncStatus').mockResolvedValue({
       data: { lastSyncedAt: '2026-12-04T05:00:00.000Z', counts: { sessions: 4 } },
     });
@@ -160,9 +162,9 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => {
       tree = ReactTestRenderer.create(
         <LanguageProvider>
-          <ChildProfileProvider>
+          <ReportProfile>
             <ReportsScreen childId="c1" language="ur" offline />
-          </ChildProfileProvider>
+          </ReportProfile>
         </LanguageProvider>,
       );
     });
@@ -199,10 +201,10 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => {
       tree = ReactTestRenderer.create(
         <LanguageProvider>
-          <ChildProfileProvider>
+          <ReportProfile>
             <SetChild child={{ _id: 'c1', name: 'Ali', age: 5, language: 'en' }} />
             <ReportsScreen language="en" onBack={jest.fn()} />
-          </ChildProfileProvider>
+          </ReportProfile>
         </LanguageProvider>,
       );
     });

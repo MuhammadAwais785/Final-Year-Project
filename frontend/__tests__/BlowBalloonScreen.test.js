@@ -4,7 +4,7 @@ import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import HoldToExitButton from '../src/components/HoldToExitButton';
 import SpeechBubble from '../src/components/SpeechBubble';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import BlowBalloonScreen from '../src/modules/m03_games/BlowBalloonScreen';
 import StarCounter from '../src/components/StarCounter';
 import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';

@@ -340,6 +340,11 @@ begin
 end;
 $$;
 
+-- Add an optional schedule so existing goals keep their values until a parent edits them.
+alter table public.child_goals add column if not exists plan jsonb
+  check (plan is null or jsonb_typeof(plan) = 'object');
+
+-- Replace one child's plan in a transaction. Never let an old client erase a schedule.
 create or replace function public.replace_child_goals(
   p_guardian_id uuid,
   p_child_id uuid,
@@ -348,47 +353,62 @@ create or replace function public.replace_child_goals(
 returns setof public.child_goals
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
+declare
+  scheduled boolean;
 begin
-  perform 1
-    from public.child_profiles
-   where id = p_child_id
-     and guardian_id = p_guardian_id
-     for update;
-
+  perform 1 from public.child_profiles
+   where id = p_child_id and guardian_id = p_guardian_id for update;
   if not found then
     raise exception 'Child profile not found' using errcode = '23503';
   end if;
 
-  delete from public.child_goals
-   where guardian_id = p_guardian_id
-     and child_id = p_child_id;
-
-  if coalesce(jsonb_array_length(p_goals), 0) = 0 then
-    return;
+  if p_goals is null or jsonb_typeof(p_goals) <> 'array' or jsonb_array_length(p_goals) > 5 then
+    raise exception 'Invalid number of goals' using errcode = '23514';
+  end if;
+  select exists(select 1 from jsonb_array_elements(p_goals) as g(item)
+                where g.item ? 'plan') into scheduled;
+  if not scheduled and exists (
+    select 1 from public.child_goals
+    where guardian_id = p_guardian_id and child_id = p_child_id and plan is not null
+  ) then
+    raise sqlstate 'PT409' using message = 'goal_plan_upgrade_required';
+  end if;
+  if scheduled and (
+    exists(select 1 from jsonb_array_elements(p_goals) as g(item)
+           where jsonb_typeof(g.item -> 'plan') is distinct from 'object')
+    or (select count(distinct g.item ->> 'type') from jsonb_array_elements(p_goals) as g(item)) <> 3
+  ) then
+    raise exception 'Incomplete goal plan' using errcode = '23514';
   end if;
 
+  delete from public.child_goals
+   where guardian_id = p_guardian_id and child_id = p_child_id;
+
   return query
-  insert into public.child_goals (
-    guardian_id,
-    child_id,
-    client_goal_id,
-    type,
-    target,
-    skill
-  )
-  select
-    p_guardian_id,
-    p_child_id,
-    g.item ->> 'client_goal_id',
-    g.item ->> 'type',
-    nullif(g.item ->> 'target', '')::integer,
-    nullif(g.item ->> 'skill', '')
+  insert into public.child_goals (guardian_id, child_id, client_goal_id, type, target, skill, plan)
+  select p_guardian_id, p_child_id,
+    g.item ->> 'client_goal_id', g.item ->> 'type',
+    nullif(g.item ->> 'target', '')::integer, nullif(g.item ->> 'skill', ''), g.item -> 'plan'
   from jsonb_array_elements(p_goals) as g(item)
   returning *;
 end;
 $$;
+
+-- The new API must never send a scheduled goal to an older function that drops plan.
+create or replace function public.replace_child_goals_v9(
+  p_guardian_id uuid, p_child_id uuid, p_goals jsonb
+)
+returns setof public.child_goals
+language sql
+set search_path = ''
+as $$
+  select * from public.replace_child_goals(p_guardian_id, p_child_id, p_goals);
+$$;
+
+revoke all on function public.replace_child_goals_v9(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.replace_child_goals_v9(uuid, uuid, jsonb) to service_role;
 
 revoke all on function public.bump_guardian_token_version(uuid) from public, anon, authenticated;
 revoke all on function public.set_guardian_password_atomic(uuid, text) from public, anon, authenticated;

@@ -82,8 +82,12 @@ router.get('/sessions/:childId', requireAuth, ownedChild, async (req, res) => {
     offset
   });
 
+  const attempts = req.query.includeAttempts === 'true'
+    ? await Attempt.findByGuardianSessions(req.guardianId, sessions.map((session) => session.clientId))
+    : undefined;
   res.json({
     sessions,
+    attempts,
     pagination: {
       activity: activity || null,
       limit,

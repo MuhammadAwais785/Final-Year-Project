@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useAuth } from './AuthContext';
 
-const ChildProfileContext = createContext(null);
+export const ChildProfileContext = createContext(null);
 
 export function ChildProfileProvider({ children }) {
   const { profiles } = useAuth();

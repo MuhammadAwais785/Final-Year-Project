@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import ToggleSwitch from '../src/components/ToggleSwitch';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { LanguageProvider, useLanguage } from '../src/context/LanguageContext';
 import BaselineScreen from '../src/modules/m01_onboarding/BaselineScreen';
 import { BASELINE_TEXT, formatDate } from '../src/modules/m01_onboarding/baselineText';

@@ -4,7 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import { createProfile } from '../src/api/profiles';
 import PrimaryButton from '../src/components/PrimaryButton';
 import ScreenHeader from '../src/components/ScreenHeader';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ChildProfileScreen from '../src/modules/m01_onboarding/ChildProfileScreen';
 
 jest.mock('../src/api/profiles', () => ({ createProfile: jest.fn() }));

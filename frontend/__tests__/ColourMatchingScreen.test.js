@@ -3,7 +3,7 @@ import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ColourMatchingScreen from '../src/modules/m03_games/ColourMatchingScreen';
 import { colourItem } from '../src/modules/m03_games/colourContent';
 import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';

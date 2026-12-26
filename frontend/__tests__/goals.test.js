@@ -79,7 +79,12 @@ describe('validateGoals', () => {
 
   test('rejects out-of-range or non-integer targets', () => {
     expect(validateGoals([words(0)]).errors).toEqual([{ index: 0, code: 'words_range' }]);
-    expect(validateGoals([words(GOALS.WORDS_MAX + 1)]).valid).toBe(false);
+    const plan = { start: 100, weeks: 2, frequency: 3, offset: 300 };
+    const scheduled = (n) => [words(n), mins(10), { ...skill('sounds'), target: 2 }].map((g) => ({ ...g, plan }));
+    expect(validateGoals(scheduled(GOALS.WORDS_MAX)).valid).toBe(true);
+    expect(validateGoals(scheduled(GOALS.WORDS_MAX + 1)).errors).toEqual([{ index: 0, code: 'words_range' }]);
+    expect(validateGoals([words(50)]).valid).toBe(true); // Existing unscheduled lists stay readable.
+    expect(validateGoals([words(51)]).valid).toBe(false);
     expect(validateGoals([words(null)]).valid).toBe(false);
     expect(validateGoals([words(2.5)]).valid).toBe(false);
     expect(validateGoals([mins(GOALS.MINUTES_MIN - 1)]).errors).toEqual([{ index: 0, code: 'minutes_range' }]);

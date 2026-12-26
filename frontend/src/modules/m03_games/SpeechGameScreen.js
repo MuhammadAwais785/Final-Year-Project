@@ -7,6 +7,7 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
 import { colors, spacing } from '../../theme';
+import { goalReachedBy } from '../m01_onboarding/goalMilestone';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { heardView, wordClarity } from './clarity';
@@ -86,6 +87,7 @@ export default function SpeechGameScreen({
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
   const [view, setView] = useState({ feedback: null, earned: 0, heard: null });
   const [milestone, setMilestone] = useState(false);
+  const [goalReached, setGoalReached] = useState(false);
   const roundRef = useRef(round);
   const mountedRef = useRef(true); // no setState after unmount
   const savedRoundRef = useRef(null); // the round whose stars are already saved
@@ -137,7 +139,14 @@ export default function SpeechGameScreen({
   const saveRound = (state) => {
     if (!childId || savedRoundRef.current === state || state.attemptLog.length === 0) return;
     savedRoundRef.current = state;
-    persist(sessions, childId, content.activity, level, startedAtRef.current, now(), state, !state.finished, onSessionSaved);
+    persist(sessions, childId, content.activity, level, startedAtRef.current, now(), state, !state.finished, (saved) => {
+      if (state.finished) {
+        goalReachedBy(saved).then((reached) => {
+          if (reached && mountedRef.current && roundRef.current === state) setGoalReached(true);
+        }).catch(() => {}); // The dashboard will derive progress from the stored round on its next read.
+      }
+      return onSessionSaved?.(saved);
+    });
     // Stars the child already saw count even if the round ends early (calming break, hold-to-exit) (BR-28).
     const earned = summarize(state).stars;
     if (earned <= 0) return;
@@ -186,6 +195,7 @@ export default function SpeechGameScreen({
     setShownId(id);
     setView({ feedback: null, earned: 0, heard: null });
     setMilestone(false);
+    setGoalReached(false);
     setPhase(fresh.finished ? 'done' : 'listening');
   };
 
@@ -234,7 +244,7 @@ export default function SpeechGameScreen({
     </View>
 
     {phase === 'done'
-      ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
+      ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} goalReached={goalReached} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
       : <>
         <PromptCard item={item} language={language} correct={phase === 'correct'}
           earned={phase === 'correct' ? text.earned(view.earned) : undefined} />

@@ -4,17 +4,17 @@ import { getGoals } from '../m01_onboarding/goalsStore';
 import { speechMap } from '../m01_onboarding/speechMap';
 import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { getRewards } from '../m03_games/rewardStore';
-import { getAttempts, getSessions } from '../m03_games/sessionStore';
+import { getPracticeHistory } from '../m03_games/sessionStore';
 import { getStressSummaries } from '../m05_vision_ai/stressStore';
 import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
 async function readLocal(childId, includeDetails) {
-  const [rewards, sessions, attempts, stressSummaries, breakEvents, goals] = await Promise.all([
-    getRewards(childId), getSessions(childId), getAttempts(childId),
+  const [rewards, { sessions, attempts, earlier }, stressSummaries, breakEvents, goals] = await Promise.all([
+    getRewards(childId), getPracticeHistory(childId),
     includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
   ]);
-  return { childId, rewards, sessions, attempts, stressSummaries, breakEvents, goals: goals || [] };
+  return { childId, rewards, sessions, attempts, earlier, stressSummaries, breakEvents, goals: goals || [] };
 }
 
 // Local entries win when an upload appears in both sources.

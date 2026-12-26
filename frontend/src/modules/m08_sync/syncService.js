@@ -10,6 +10,8 @@ import {
   saveChildGoals,
 } from '../../api/profiles';
 import { syncData } from '../../api/sync';
+import { historyStart } from '../m01_onboarding/goalHistory';
+import { sameGoals } from '../m01_onboarding/goalPlan';
 import { canStartNewBaseline } from '../m01_onboarding/baseline';
 import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
 import * as defaultConsentStore from '../m01_onboarding/consentStore';
@@ -274,6 +276,30 @@ async function syncBaselines({ childId, baselineStore, api, meta, confirm, isAct
   meta.inProgressBaselineFingerprint = keys.inProgress(open);
 }
 
+// Restoring a phone must include the early weeks of the current plan, even
+// if later practice already filled the regular 200-session cache.
+async function restorePractice(childId, goals, api, sessionStore, isActive) {
+  const start = historyStart(goals);
+  const limit = 200;
+  let offset = 0;
+  let lastId;
+  while (true) {
+    const { data } = await api.getChildGameSessions(childId, { limit, offset, includeAttempts: true });
+    checkActive(isActive);
+    const sessions = data?.sessions;
+    if (!Array.isArray(sessions) || sessions.some((s) => !s?.clientId || s.childId !== childId)) {
+      throw new Error('Invalid session history');
+    }
+    const hasAttempts = Array.isArray(data.attempts);
+    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : []);
+    const last = sessions[sessions.length - 1];
+    if (!hasAttempts || !last || !data.pagination?.hasMore || last.endedAt < start) return hasAttempts;
+    if (last.clientId === lastId || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
+    lastId = last.clientId;
+    offset += sessions.length;
+  }
+}
+
 async function syncChildDetails(
   childId,
   {
@@ -309,13 +335,12 @@ async function syncChildDetails(
     updated = true;
   };
 
-  const localGoals = await goalsStore.getGoals(childId, { strict: true });
+  let localGoals = await goalsStore.getGoals(childId, { strict: true });
   if (Array.isArray(localGoals)) {
     const fingerprint = keys.goals(localGoals);
     if (meta.goalsFingerprint !== fingerprint) {
       const saved = (await api.saveChildGoals(childId, localGoals))?.data?.goals;
-      if (!Array.isArray(saved) || saved.length !== localGoals.length ||
-        localGoals.some((goal) => !saved.some((item) => item.id === goal.id))) {
+      if (!sameGoals(localGoals, saved)) {
         throw new Error('Goal sync was not confirmed');
       }
       await confirm('goalsFingerprint', fingerprint);
@@ -325,7 +350,8 @@ async function syncChildDetails(
     const remoteGoals = res?.data?.goals;
     if (Array.isArray(remoteGoals) && remoteGoals.length > 0 && !(await goalsStore.getGoals(childId, { strict: true }))) {
       checkActive(isActive);
-      await goalsStore.saveGoals(childId, remoteGoals);
+      await goalsStore.saveGoals(childId, remoteGoals, { expected: null });
+      localGoals = remoteGoals;
       nextMeta.goalsFingerprint = keys.goals(remoteGoals);
     }
   }
@@ -375,20 +401,11 @@ async function syncChildDetails(
     }
   }
 
-  if (!meta.sessionsRestored && sessionStore?.getSessions && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    const localSessions = await sessionStore.getSessions(childId);
-    if (!localSessions || localSessions.length === 0) {
-      const sessionsRes = await api.getChildGameSessions(childId, { limit: 200 });
-      const remoteSessions = sessionsRes?.data?.sessions;
-      if (Array.isArray(remoteSessions)) {
-        if (remoteSessions.length > 0) {
-          await sessionStore.mergeSyncedSessions(childId, remoteSessions);
-        }
-        nextMeta.sessionsRestored = true;
-      }
-    } else {
-      nextMeta.sessionsRestored = true;
-    }
+  // Upgrade phones that previously restored only round totals. Attempts are needed
+  // even when every session already exists locally, e.g. after reinstalling the app.
+  if (!meta.goalAttemptsRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    nextMeta.goalAttemptsRestored = await restorePractice(childId, localGoals, api, sessionStore, isActive);
+    nextMeta.sessionsRestored = true;
   }
 
   checkActive(isActive);

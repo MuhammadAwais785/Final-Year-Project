@@ -9,6 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
   setItem: jest.fn(async () => {}),
   removeItem: jest.fn(async () => {}),
+  getAllKeys: jest.fn(async () => []),
+  removeMany: jest.fn(async () => {}),
 }));
 
 jest.mock('react-native-screens', () => {
@@ -87,6 +89,8 @@ jest.mock('react-native-blob-util', () => ({
   fs: {
     dirs: { CacheDir: '/mock/cache', DocumentDir: '/mock/docs' },
     writeFile: jest.fn(async () => 0),
+    ls: jest.fn(async () => []),
+    unlink: jest.fn(async () => {}),
   },
   open: {
     file: jest.fn(async () => {}),

@@ -2,7 +2,7 @@
 
 **26 December 2026** · Local branch `awais` · Base commit `536a5bd` · Working tree ke changes bhi dekhe gaye.
 
-**27 December 2026 · M-01 update** — Guided setup, practice topics aur voice baseline ka local code update hua. Sections 2 aur 3 mein flow, decisions aur verification ki tafseel hai. Word copy aur section 1 ki ginti 26 December ke audit ka record hain.
+**27 December 2026 · M-01 update** — Guided setup, voice baseline aur Advanced Learning Goals ka local code update hua. Sections 2 aur 3 mein flow, decisions aur verification ki tafseel hai. Word copy aur section 1 ki ginti 26 December ke audit ka record hain.
 
 **Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
 
@@ -29,7 +29,7 @@ Ye **29 functional requirements** ka hisaab hai. 32 use cases mein admin ke 3 al
 3. **Add child** — Naam, umar 3–7 aur English ya Urdu select kare. Nayi profile server par save hoti hai. Parent ki screen ki language aur bachay ki practice language alag settings hain.
 4. **Consent & permissions** — Nayi profile ke baad ye screen khulti hai. Bachay ki local voice practice ke liye ijazat de, PIN se confirm kare aur phone ka microphone allow kare. Camera aur uske results ki sharing alag hain aur shuru mein off hain. Camera deny ho to usay off rakh kar dobara save kare. Mic ke baghair speech games nahi khultin.
 5. **Parent Portal → Baseline screening** — Bachay ke saath neeche wala pehla jaiza le. Baad mein isi option se result ya adhoora jaiza dobara khulta hai.
-6. **Learning goals** — Haftay ke alfaaz, roz ka waqt aur 1 se 3 topics chunein. **Doctor customisation** mein naam aur background badal sakta hai.
+6. **Learning goals** — Haftay ke alag alfaaz, roz ka waqt aur 1 se 3 topics chunein. Har goal par **Edit schedule** se muddat aur har haftay ki practice set karein. **Doctor customisation** se naam aur background badal sakte hain.
 7. **Home → Child Mode** — Agar ek se zyada profiles hain to sahi bachay ko chune. Pehli dafa saath baith kar ek chhota round karwaye. Har game ek hi sitting mein karwana zaroori nahi.
 8. **Parent Portal → Progress dashboard → Weekly reports** — Date, minutes, sahi jawab, hints aur goals dekhe. Sync status check kare. PDF server ke paas pohanch chuke records se banti hai. Offline ya pending data ki wajah se screen aur PDF alag ho sakti hain.
 
@@ -58,9 +58,9 @@ Pehle guided setup ki local verification mein 8 guided setup tests samet 92 fron
 - Server ki tasdeeq ke baad usi profile ke local records aur naye cached PDF reports saaf hote hain. Doosray bachon aur parent account ko nahi chhera jata. Pehle export huay PDF jin ke filename mein child ID nahi thi aur bahar share ki gayi copies khud se delete nahi hotin. Doosray phone par list ka agla successful refresh zaroori hai.
 - FR-1 ki field validation ke mutabiq Add child mein language zaroori rakhi hai. UC-2 aur BR-3 mein default ka zikr hai. UC-1 mein DOB aur gender bhi hain. Filhal FR-1 ke name, age aur language use huay hain. Doctor ki customization apni screen par hai.
 
-**Local code** — [Profile screen](../frontend/src/modules/m01_onboarding/ManageChildScreen.js), [profile actions](../frontend/src/modules/m01_onboarding/useManageChild.js), [language sample](../frontend/src/modules/m01_onboarding/LanguagePreview.js), [cleanup](../frontend/src/modules/m01_onboarding/childDataStore.js) aur [profile API](../backend/src/routes/profileRoutes.js). Owner ki hidayat par sirf code parha gaya. Tests, app aur build nahi chalaye. Neeche pehle ke test results is tabdeeli se pehle ke hain.
+**Local code** — [Profile screen](../frontend/src/modules/m01_onboarding/ManageChildScreen.js), [profile actions](../frontend/src/modules/m01_onboarding/useManageChild.js), [language sample](../frontend/src/modules/m01_onboarding/LanguagePreview.js), [cleanup](../frontend/src/modules/m01_onboarding/childDataStore.js) aur [profile API](../backend/src/routes/profileRoutes.js). [App ke tests](../frontend/__tests__/guidedSetup.test.js) mein edit aur save, ghalat PIN par data bachna aur sahi PIN ke baad sirf usi bachay ke local records aur cached PDF hatna check hua. API aur file storage ke liye test data use hua.
 
-**Rollout** — Owner ne v7 par “No rows returned” report kiya. Ab [migration_v8_child_profiles.sql](../backend/supabase/migration_v8_child_profiles.sql) existing Supabase project mein chalayein. Is se 5 ki limit aur session delete hone par related attempts ka cleanup database mein lagta hai. Phir backend aur app update karein. Do phones, ghalat PIN, offline halat, last child removal, reports aur language preview ki device verification baqi hai.
+**Rollout** — Owner ne v7 par “No rows returned” report kiya. [Database schema](../backend/supabase/schema.sql) mein v8 ki 5 profiles ki limit aur session ke saath attempts delete hone ka rule hai. Live database mein `attempts_guardian_session_fk` ka rishta read-only check se mila. Trigger aur delete ka asal asar sirf temporary database par check hua. Do phones, offline halat, last child removal aur language preview ki device verification baqi hai.
 
 ## 3. Bachay se kya karwana hai
 
@@ -88,14 +88,28 @@ Pehle guided setup ki local verification mein 8 guided setup tests samet 92 fron
 
 **Local checks · 27 December** — 94 frontend suites ke 1,318 tests aur 3 backend suites ke 53 tests pass huay. Badli hui frontend JS files ka ESLint aur Metro se Android development bundle bhi pass huay. Games, dashboard aur report ke test mein 15 mein se 12 sahi jawab aur tamam 5 sounds sahi hon to pehla sound level 2 aaya.
 
-**Screening ki database requirement** — [migration_v7_speech_goals.sql](../backend/supabase/migration_v7_speech_goals.sql) sounds ko allow karti hai. Profile management ke liye section 2 ki v8 bhi lagayein. Fresh database ka schema update hai. Purani API naya speechSchema accept nahi karegi. Us waqt tak naya data local rehta hai.
+**Screening ki database requirement** — V7 mein `sounds` skill allow hoti hai. Profile management ke liye section 2 mein v8 ki tafseel hai. Fresh database ka schema update hai. Purani API naya speechSchema accept nahi karegi. Us waqt tak naya data local rehta hai.
 
 ### Learning goals ka istemal · 27 December 2026
 
-- **Daily practice time** — Parent 5 se 30 minute tak chun sakta hai. 10 minute ke liye subah 5 aur shaam 5 ek misaal hai. Dashboard aaj khatam huay speech games ka record jor kar poore minute dikhata hai. Balloon aur menus ka waqt shamil nahi. Game ka rest rule alag hai.
+- **Daily practice time** — 5 se 30 minute aur haftay mein 1 se 7 din chunein. Misal ke taur par subah 5 aur shaam 5 minute ke completed speech rounds mil kar 10 minute poore karte hain. Goal mein adhoora round, balloon aur menus ka waqt shamil nahi. Dashboard ke aam activity totals mein adhoori practice bhi aa sakti hai. Game ka rest rule alag hai.
 - **What to practise** — Objects, animals, food, colours aur sounds mein se 1 se 3 topics chunein. Child Mode mein mutaliqa games par **Try this** aata hai. Sirf Animals chunein to “What is this?” ki 6 mein se 4 tasveerein janwaron ki aur 2 doosri hoti hain. Ye taqseem app ka design faisla hai. Break ke baad asaan round pehle jaisa hai.
-- **Progress** — Har topic mein pichlay 7 din ke alag prompt IDs ginte hain jin par kam az kam ek jawab recognized hai. Hint ke saath sahi jawab bhi shamil hai. Ye mastery ka faisla nahi karta. Weekly word target abhi har sahi jawab ginta hai. Purane adhoore plans mein missing choices sirf save karne par likhi jati hain.
-- **Tasdeeq** — Local mobile aur backend checks mein practice suggestions, prompt selection, progress aur report output dekhe. Owner ne Animals focus par 4/6 tasveerein phone par confirm ki hain. Nayi screening ke saath dono zabanon mein poora flow aur deployed export abhi check karne hain.
+- **Apna goal** — Topic chun kar us ka naam, target aur schedule set karein. Misal ke taur par Animals ke liye “Ghar ke janwar” likhein, 2 items, 3 relevant sessions har haftay aur 4 haftay chunein. Ginti chune huay topic se hoti hai. Naam likhne se game mein naye lafz shamil nahi hote. Ek topic ka ek goal hai. Topic hatane ke liye us ka selection hata kar Save goals karein.
+- **Har goal ki muddat** — 1 se 12 haftay aur haftay mein 1 se 7 sessions ya din. Default 4 haftay aur 3 sessions ya din hain. Save ke lamhay se practice ginti hai. Har hafta shuru ki local tareekh se 7 calendar din ka hai. Plan banate waqt ka timezone offset rakha hai taake phone aur server ek hi deadline use karein.
+- **Weekly words** — Har haftay 1 se 26 alag naam, jin mein 16 tasveerein aur 10 rang hain. Ek hi lafz baar baar ya doosre game mein bhi sahi ho to ek baar ginte hain. Hint se sahi jawab chalta hai. Chhoti awaaz ya syllable ka apna sounds goal hai. Purane 26 se baray targets screen par 26 suggest hote hain. Save se pehle stored goal nahi badalta.
+- **Skill** — Ek item ka credit tab milta hai jab do alag completed rounds mein bina hint aur ghalat jawab ke sahi ho. Unclear response ghalti nahi hai. Skill ki ginti poori muddat mein hoti hai. Har haftay chune gaye topic ke required sessions bhi poore hon. Ye practice ka rule aur defaults design ke faislay hain. M-06 ka level unlock aur clinical assessment alag hain.
+- **Progress aur review** — Har completed round par [shared rules](../backend/src/shared/goalProgress.js) se dobara ginti hoti hai. Har haftay ki shart aur target poore ho jayein to Completed. Muddat khatam aur target baqi ho to Needs review. **Renew goal** se save par nayi muddat, **Close goal** se ginti band. Sirf edit karne se pehli start date rehti hai. Purani games ka record rehta hai. Alag goal revision history abhi nahi hai.
+- **Naya jaiza** — Bachay ki zaban mein nayi scored screening par Parent Portal mein reminder aata hai. Learning goals mein parent apne targets rakh sakta hai ya active goals ke suggested numbers le sakta hai. Topics apni marzi se badalta hai. Save ke baad isi screening ka reminder hat jata hai. Nayi screening purana plan khud nahi badalti.
+- **Offline aur restore** — Save pehle phone par hota hai. API ki tasdeeq mein ID, target aur poora schedule milaya jata hai. Purani app scheduled plan ko seedha overwrite nahi kar sakti. 200 recent sessions ke ilawa plan ke zaroori purane outcomes aur waqt ka chhota record rakha hai. Naye phone par sync se attempts bhi aate hain. Recording aur boli hui baat ka matn shamil nahi. Do phones se ek hi waqt edits ko merge karne ka hal baqi hai.
+- **Rollout** — Owner ne [v9 migration](../backend/supabase/migration_v9_advanced_goals.sql) chala di hai. Live Supabase ke schema mein `child_goals.plan` (JSONB) aur `replace_child_goals_v9` dono mile. Maujooda Render readiness check HTTP 200 tha. Naye backend ka deploy aur app update baqi hain. Metro restart karein kyun ke [metro.config.js](../frontend/metro.config.js) ab [shared rules](../backend/src/shared/goalPolicy.js) leta hai.
+- **Tasdeeq** — Owner ne pehle Animals focus par 4/6 tasveerein phone par confirm ki thin. [Goals screen](../frontend/__tests__/GoalsScreen.test.js) aur [progress tests](../frontend/__tests__/advancedGoals.test.js) mein custom naam, duration, frequency, close, renew, local midnight, alag alfaaz, do rounds mein bina madad jawab, screening review, ek waqt mein save aur restore, aur 200 sessions ke baad progress check hui.
+
+**27 December 2026 · Module 1 ki jaanch**
+
+- Poori app mein frontend ke 95 suites ke 1,329 aur backend ke 3 suites ke 55 tests pass huay. In 1,384 tests mein baqi modules bhi shamil hain. Jest mein shared rules ka import, alag screens ka test setup, PIN aur profile version ki shart, aur alag alfaaz ki counting ke checks update huay. API tests mein Supabase ki jagah test data use hua.
+- Badli hui frontend JS files mein ESLint errors nahi aaye. Android ka production JavaScript bundle 74 assets ke saath bana. Metro ne `@noble/hashes` aur `whisper.rn` ki files ke liye package exports ki warning di aur files seedha load kar lin.
+- Temporary PostgreSQL (PGlite) mein pichlay schema par v9 do baar lagai aur naya schema alag se check kiya. Purane goals, 5 profiles ki limit, owner aur role ki pabandi, sounds ka schedule, purani app se overwrite ki rok, ghalat insert par rollback aur delete ke baad related records ki safai pass hui. Server ke roles locally banaye gaye aur UUID ke liye PostgreSQL ka built-in function use hua.
+- Live Supabase mein koi test record nahi likha. Asal phone par English aur Urdu mic, OTP, offline se online sync aur doosray phone par restore ki tasdeeq baqi hai.
 
 ### Child Mode ki 4 activities
 
@@ -122,9 +136,9 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-1 H | Child profile | Bunyadi | Account se link, naam, 3–7 saal, required language, picker, 5 ki limit, audio sample, edit aur PIN se delete. | v8 migration, deployment aur phone par verification baqi. |
+| FR-1 H | Child profile | Bunyadi | Account se link, naam, 3–7 saal, required language, picker, 5 ki limit, audio sample, edit aur PIN se delete. | Live v8 trigger, deployment aur phone par verification baqi. |
 | FR-2 H | Baseline | Bunyadi | 20 tasks, local voice assessment, timing, clarity ka andaza, pause/resume, history, 30-day rule, chart, speech map aur pehle sound level ka rule. | Live sync, device par Urdu/English bachon ki accuracy aur level thresholds ki tasdeeq baqi. |
-| FR-3 H | Personal goals | Bunyadi | Age aur baseline se suggestions, dono editors mein teeno qisam lazmi, 5 tak goals, game focus, topic ke hisaab se sahi naam aur sync. | Naye result par saved plan ka formal review, deadline, renew/close aur skill mastery ka rule baqi. |
+| FR-3 H | Personal goals | Bunyadi | Age aur baseline se suggestions, 5 tak goals, custom topic name, frequency, deadline, game focus, alag alfaaz, skill progress, renew, close aur screening review. | Deployment, live sync, real device par English aur Urdu flow aur thresholds ki tasdeeq. |
 
 ### M-02 · Doctor aur feedback
 
@@ -210,7 +224,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-1 | Profile banana | Add, edit, delete aur 5 profiles ki limit ka local code hai. Form ke liye FR-1 ki fields use ki hain. |
 | UC-2 | Language select karna | Create/edit par preview aur practice language save ke baad apply hoti hai. Phone ki voice availability check karni hai. |
 | UC-3 | Screening karna | 10 naam, 5 alfaaz dohrana aur 5 sounds ki voice screening aur results local code mein hain. Asal device aur live sync baqi. |
-| UC-4 | Goals set karna | Suggest, edit aur save hai. Nayi assessment ke baad dobara review baqi. |
+| UC-4 | Goals set karna | Screening ke saath ya baghair plan, custom topic, edit, remove, schedule aur dobara review ka local code hai. Dashboard se editor khulta hai. Save pe Parent Portal ki confirmation aur guided setup ka apna completion step hai. Difficulty ke higher content sets baqi hain. |
 | UC-5 | Speech game khelna | Prompt, listen, retry, next, summary aur save hain. Live expression monitoring aur adaptive sequence adhoore hain. |
 | UC-6 | Doctor ko customize karna | Naam aur background hain. Outfit aur accessories baqi. |
 | UC-7 | Awaaz phone par process karna | Mic se local model tak connection hai. Offline aur traffic checks baqi. |
@@ -250,7 +264,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | --- | --- |
 | BR-1 se BR-3 | 3–7 saal, har parent ki 5 profiles aur har bachay ki ek editable zaban. FR-1 ke mutabiq language na dene par form aur API dono reject karte hain. |
 | BR-4 se BR-6 | Naye guided setup mein baseline complete ya explicit skip ke baad goals aate hain. 3 baseline attempts aur 30-day recheck hain. Baseline se sound game ka pehla level set hota hai. Object aur colour ke higher content sets baqi. |
-| BR-7 se BR-8 | Guided setup aur Parent Portal dono mein 2 numeric goals aur 1 se 3 topics lazmi hain. Purane records sync ke liye compatible hain. Goal expire, review, renew aur close baqi. |
+| BR-7 se BR-8 | Setup aur Parent Portal mein weekly words, daily minutes aur 1 se 3 topics hain. Har completed session par progress, expiry reminder, renew aur close local code mein hain. Purani list pehli dafa edit aur save karne par schedule mein badalti hai. |
 | BR-9 | Har bachay ka cosmetic Doctor, naam ki length aur blocked words ka check hai. |
 | BR-10 se BR-13 | Voice, positive feedback, ek reward aur graded hints hain. Ek waqt mein ek zaban dikh rahi hai. Wrong answer par pehla clue 2 failures se pehle aa sakta hai. |
 | BR-14 se BR-16 | Prompt shuffle aur sound tiers hain. Jawab aur round ki streak alag hain. Age/level sets, strict phonetic scoring aur adjustments ki history baqi. |
@@ -268,7 +282,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 
 1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) mein naya frame na aaye ya 2 seconds purana ho jaye to fixed snapshot mil sakta hai. [AppNavigator.js](../frontend/src/navigation/AppNavigator.js) use sunta hai aur consent ho to summary save kar sakta hai. Window bhi sirf aakhri 10 seconds ki hai. Missing frames ko unknown rakhein. Purane records mein data ka source confirm kiye baghair unhein verified measurements na kahein.
 2. **Unclear jawab se accuracy ghat sakti hai** — [round.js](../frontend/src/modules/m03_games/round.js) mein 5 tries ke baad inconclusive bhi practiced mein shamil hai. [practiceStats.js](../frontend/src/modules/m09_dashboard/practiceStats.js) correct ko practiced se divide karta hai. Agar 4 sahi aur 2 unscorable hon to 67% nazar aa sakta hai. BR-22 ke mutabiq 4 scoreable mein se 4 sahi aur 2 alag unscorable dikhayein. Nayi baseline mein unclear alag hain. Game rounds ka hisaab abhi baqi hai.
-3. **Lafz aur sahi jawab alag cheezein hain** — [dashboardStats.js](../frontend/src/modules/m09_dashboard/dashboardStats.js) aur [analyticsService.js](../backend/src/services/analyticsService.js) weekly goals mein 7 din lete hain. Ek hi lafz 5 baar sahi ho to 5 weekly words count ho sakte hain. Sounds aur hinted answers bhi shamil hain. Skill ki alag ginti ke bawajood weekly vocabulary mastery ka rule abhi baqi hai.
+3. **Weekly words aur aam game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein ek lafz 5 baar sahi ho to weekly target mein 1 count hota hai. Aam game totals aur accuracy mein repeat jawab bhi rehte hain. Vocabulary growth chart ki purani buckets ko alag lafzon par lana baqi hai.
 4. **Level aur hint** — [nextDifficulty.js](../frontend/src/modules/m06_difficulty/nextDifficulty.js) session ko ek result samajhta hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs default level se leta hai. Pehli ghalti par clue dikh bhi sakta hai jab log mein hint level 0 ho. Is se score, stars aur parent ka hint count alag ho sakte hain.
 5. **Local stars aur report** — Local reward total mein balloon aur partial round ke earned stars aa sakte hain. Report period ki stars calculation partial stars chhor deti hai aur balloon speech session hi nahi hai. Parent ko total stars aur completed speech stars ke labels alag dikhane chahiye.
 6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
@@ -307,7 +321,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 - **Scoring aur difficulty** — FR-7 voice ke baghair progress rokta hai. UC-5 limited attempts ke baad inconclusive par aage jana allow karta hai. FR-17 ke 3 correct answers, BR-14 ka between-round change aur BR-18 ki har word mastery ko alag rules ke taur par define karein. Permanent unlock aur agla asaan practice set do alag faislay ho sakte hain.
 - **Database** — CON-3, SI-2 aur FR-23 mein MongoDB Atlas hai. [db.js](../backend/src/config/db.js) aur [schema.sql](../backend/supabase/schema.sql) mein Supabase/PostgreSQL hai. Supervisor se approved architecture aur SRS ko ek jaisa karein. Is audit mein database migrate nahi kiya gaya.
 - **Framework aur models** — Mobile React Native 0.88.1 hai. Backend Node/Express hai. SI-3 ke muqablay mein voice library `@mhpdev/react-native-speech` aur clips hain. Speech ke liye `whisper.rn` hai. FR-14 mein TensorFlow.js hai. Design mein supported native runtime ka option bhi hai. ML Kit style adapter ki mojoodgi se actual detection sabit nahi hoti.
-- **API aur data** — Proposed `/api/v1/children` aur `/api/v1/sync/events` ki jagah actual [server.js](../backend/src/server.js) mein `/api/profiles`, `/api/sync`, `/api/games`, `/api/interventions`, `/api/reports`, `/api/auth` aur health routes hain. Consent write POST hai. Admin publishing missing hai. Design mein speech map, model version per session, goal source/period aur revision history bhi hain. Speech map ab baseline ke derived records se banta hai. Baqi history adhoori hai.
+- **API aur data** — Proposed `/api/v1/children` aur `/api/v1/sync/events` ki jagah actual [server.js](../backend/src/server.js) mein `/api/profiles`, `/api/sync`, `/api/games`, `/api/interventions`, `/api/reports`, `/api/auth` aur health routes hain. Consent write POST hai. Admin publishing missing hai. Design mein speech map, model version per session, goal source/period aur revision history bhi hain. Speech map ab baseline ke derived records se banta hai. Goal ka schedule aur last reviewed assessment ID ab save hote hain. Revision history adhoori hai.
 - **Appendix D** — TBD-01 final speech version, TBD-02 emotion model, TBD-03 scoring calibration, TBD-04 data aur PDF retention, TBD-05 notifications. Code mein stress settings ke comment mein TBD-04 likha hai. Appendix mein ye retention hai.
 - **Documentation** — Implementation aur test chapters ko current build ke mutabiq update karein. [Pehle ke test cases](testing/chapter6-test-cases.md) aur [usability checklist](testing/usability-checklist.md) madadgar hain. Mock speech ya screen preview se actual device accuracy aur privacy prove nahi hoti.
 
@@ -320,9 +334,9 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
 2. **Speech scoring** — M-04 ka low confidence aur silence alag rakhein. Unclear ko score aur accuracy se alag karein. Urdu routing aur short sounds ko real devices par check karein. Ek hi rule games, levels, dashboard aur PDF mein lagayein.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
-4. **Practice aur rewards** — Object/colour tiers, nature sounds, reviewed audio, hints, goal-based sets, mastery aur difficulty kam karna. Phir Doctor gestures, stickers aur trophy room.
+4. **Practice aur rewards** — Object/colour tiers, nature sounds, reviewed audio, hints, level ke hisaab se sets, level mastery aur difficulty kam karna. Phir Doctor gestures, stickers aur trophy room.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
-6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, unique words, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
+6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, vocabulary chart ke alag lafz, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
 7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.
 
 ### Demo aur acceptance checklist
@@ -333,7 +347,7 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 | TD-07 se TD-12 | Apple, mispronounced ball, سیب, unclear کتاب, silence aur denied microphone ke results alag hon. Audio phone se bahar na jaye. |
 | TD-13 se TD-16 | Session aur stars save hon. Airplane mode mein round chale. Net aane par ek hi copy sync ho. |
 | TD-17 se TD-18 | Report sahi child aur period ki ho. Sharing channel na ho to doosra option mile. |
-| Baseline aur goals | 10+5+5, pause/restart, technical error ke baad retry, 3 tries, skip, 30-day recheck, different age aur weak categories se suggestions check hon. |
+| Baseline aur goals | 10+5+5, resume, skip, retry, 30-day recheck aur weak categories. Goals ke liye repeat word, hinted aur partial session, 2 independent rounds, week boundary, review, renew, close, restore aur 200 se zyada sessions check hon. |
 | Camera aur consent | Off, denied, no face, old frame aur revoked permission par fake score na bane. Real sustained signal aur single spike alag behave karein. |
 | Parent aur recovery | Do profiles, doosra account, wrong PIN, auto-lock, offline reopen, pending sync aur interrupted PDF ko check karein. |
 

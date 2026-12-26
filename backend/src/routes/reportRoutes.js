@@ -58,7 +58,7 @@ router.get('/', requireAuth, async (req, res) => {
   }
 
   const [sessions, stressSummaries, breakEvents] = await Promise.all([
-    Session.findRecentByGuardian(req.guardianId, { childId }),
+    Session.findRecentByGuardian(req.guardianId, { childId, limit: childId ? 200 : 100 }),
     StressSummary.findRecentByGuardian(req.guardianId, { childId }),
     BreakEvent.findRecentByGuardian(req.guardianId, { childId })
   ]);

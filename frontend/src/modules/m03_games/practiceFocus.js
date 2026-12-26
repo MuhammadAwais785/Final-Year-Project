@@ -1,25 +1,18 @@
 import { ACTIVITIES } from '../../utils/constants';
-import { AREA_OF_TASK, NAMING_AREAS } from '../m01_onboarding/baselineChecklist';
+import { NAMING_AREAS } from '../m01_onboarding/baselineChecklist';
 import { GOAL_TYPES, SKILLS } from '../m01_onboarding/goals';
-import { colourItemIds } from './colourContent';
-import { SOUND_IMITATION } from './soundContent';
+import { activityOf, evaluateGoalsProgress, goalCatalog, pictureArea } from '../m01_onboarding/goalRules';
 
-const colourIds = new Set(colourItemIds());
-const soundIds = new Set(SOUND_IMITATION.items.map((item) => item.id));
+const colourIds = new Set(goalCatalog.colours);
+const soundIds = new Set(goalCatalog.sounds);
 
-// The speech game adds six pictures to the screening set. Use one classification
-// for choosing pictures and crediting practice on the dashboard.
-const pictureArea = {
-  ...AREA_OF_TASK, banana: 'naming_food', mango: 'naming_food', egg: 'naming_food',
-  duck: 'naming_animals', bird: 'naming_animals', tree: 'naming_objects',
-};
-
-export function practiceFocus(goals) {
+export function practiceFocus(goals, history = {}) {
   const focus = {};
-  for (const goal of goals ?? []) {
+  const items = evaluateGoalsProgress({ ...history, goals: goals || [] });
+  for (const { goal, status } of items) {
+    if (status && status !== 'active') continue;
     if (goal.type !== GOAL_TYPES.SKILL || !SKILLS.includes(goal.skill)) continue;
-    const game = goal.skill === 'sounds' ? ACTIVITIES.SOUND_IMITATION :
-      goal.skill === 'colours' ? ACTIVITIES.COLOUR_MATCHING : ACTIVITIES.OBJECT_NAMING;
+    const game = activityOf(goal.skill);
     if (!focus[game]) focus[game] = [];
     focus[game].push(goal.skill);
   }

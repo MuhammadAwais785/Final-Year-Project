@@ -36,7 +36,10 @@ beforeEach(() => {
   useChildProfile.mockReturnValue({ child: ali });
   storage = {
     '@silent_screen/sessions/a': {
-      sessions: [session], attempts: [{ sessionClientId: 'one', promptId: 'apple', hintLevel: 1, at: now }],
+      sessions: [session], attempts: [
+        { sessionClientId: 'one', promptId: 'apple', status: 'recognized', hintLevel: 1, at: now },
+        { sessionClientId: 'one', promptId: 'car', status: 'recognized', hintLevel: 0, at: now },
+      ],
     },
     '@silent_screen/rewards/a': { totalStars: 24 },
     '@silent_screen/goals/a': [
@@ -139,10 +142,14 @@ test('slow cloud refresh leaves local progress available and merges only the sel
     finish({ data: {
       sessions: [{ ...session, correct: 1 }, { ...session, clientId: 'two' },
         { ...session, clientId: 'three', childId: 'b' }],
-      attempts: [{ sessionClientId: 'three', promptId: 'mango', hintLevel: 1, at: now }],
+      attempts: [
+        { sessionClientId: 'two', promptId: 'apple', status: 'recognized', hintLevel: 0, at: now },
+        { sessionClientId: 'two', promptId: 'ball', status: 'recognized', hintLevel: 0, at: now },
+        { sessionClientId: 'three', promptId: 'mango', status: 'recognized', hintLevel: 1, at: now },
+      ],
     } });
   });
-  expect(texts()).toContain('4 / 5');
+  expect(texts()).toContain('3 / 5'); // apple appeared on both devices
   expect(texts()).not.toContain('mango');
   expect(texts()).not.toContain('Checking for updates…');
 });

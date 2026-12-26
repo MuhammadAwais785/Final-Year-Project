@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Text, View } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import BaselineScreen from '../src/modules/m01_onboarding/BaselineScreen';
 import ChildProfileScreen from '../src/modules/m01_onboarding/ChildProfileScreen';

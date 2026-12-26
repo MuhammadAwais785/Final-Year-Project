@@ -165,7 +165,7 @@ async function findRecentByGuardian(guardianId, { childId, activity, limit = 100
     query = query.eq('activity', activity);
   }
 
-  query = query.order('ended_at', { ascending: false });
+  query = query.order('ended_at', { ascending: false }).order('id', { ascending: false });
   const { data, error } = await applyLimitAndOffset(query, limit, offset);
 
   throwIfSupabaseError(error);

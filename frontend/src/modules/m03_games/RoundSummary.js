@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Meadow } from '../../components/ChildPage';
 import StoryPicture from '../../components/StoryPicture';
 import { colors, radius, spacing, textStyle } from '../../theme';
+import { SCHEDULE_TEXT } from '../m01_onboarding/goalScheduleText';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import ClarityMeter from './ClarityMeter';
@@ -15,7 +16,7 @@ import { pickPraise } from './rewardText';
  * End of a round (UI-4): praise, how many were named, stars earned, Play again / Done.
  * `words` ([{ word, level }], optional) is a small per-word clarity list for the grown-up (task 19); the word is in the child's language.
  */
-export default function RoundSummary({ summary, words = [], language, text = NAMING_TEXT[language], milestone = false, onPlayAgain, onDone, voice }) {
+export default function RoundSummary({ summary, words = [], language, text = NAMING_TEXT[language], milestone = false, goalReached = false, onPlayAgain, onDone, voice }) {
   const [praise] = useState(() => pickPraise(language)); // picked once so it does not change on re-render
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
@@ -31,6 +32,9 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
       </View>
     </Meadow>
     {milestone && <MilestoneBadge language={language} />}
+    {goalReached && <Text accessibilityLiveRegion="polite" style={[textStyle('labelLg', language), styles.title]}>
+      {SCHEDULE_TEXT[language].round}
+    </Text>}
     <Text style={[textStyle('headlineMd', language), styles.title]}>{summary.correct === 0 ? text.tried(summary.practiced) : text.summary(summary.correct, summary.practiced)}</Text>
     <PlayActions text={text} language={language} onPlayAgain={onPlayAgain} onDone={onDone} />
     {words.length > 0 && <View testID="word-list" style={styles.words}>

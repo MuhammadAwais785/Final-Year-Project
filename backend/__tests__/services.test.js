@@ -53,9 +53,11 @@ describe('Backend domain services', () => {
       const dashboard = computeDashboardStats(data);
       const report = buildPeriodReport({ ...data, period: '30d' });
       expect(report.goalProgress).toEqual(dashboard.goalProgress);
-      expect(report.goalProgress.map((goal) => goal.current)).toEqual([1, 0, 9, 2]);
+      expect(report.goalProgress.map((goal) => goal.current)).toEqual([1, 0, 9, 1]);
       expect(report.goalProgress[0].percent).toBeNull();
-      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('Animals - 1 different name said correctly in 7 days');
+      const pdf = buildReportPdfBuffer(report).toString('latin1');
+      expect(pdf).toContain('Animals');
+      expect(pdf).toContain('1 different name said correctly in 7 days');
       const html = buildReportHtml({ ...report, language: 'ur' });
       expect(html).toContain('جانور');
       expect(html).not.toContain('null%');
@@ -99,6 +101,9 @@ describe('Backend domain services', () => {
         at: now - 2 * dayMs
       }));
 
+      for (const promptId of ['cat', 'ball', 'dog']) {
+        attempts.push({ sessionClientId: 's-curr', promptId, status: 'recognized', hintLevel: 0, at: now - 2 * dayMs });
+      }
       const dashboard = computeDashboardStats({
         child: { id: 'c-1', name: 'علی', age: 5, language: 'ur', avatar: { name: null, background: 'none' } },
         sessions,

@@ -9,13 +9,14 @@ export function buildWeeklyReport({
   child,
   sessions = [],
   attempts = [],
+  earlier = [],
   goals = [],
   rewards,
   periodDays = 7,
   now = Date.now(),
 }) {
   // Daily and weekly targets keep their own windows when the summary period changes.
-  const stats = computeDashboardStats({ sessions, attempts, goals, rewards, now });
+  const stats = computeDashboardStats({ sessions, attempts, earlier, goals, rewards, now });
   const practice = periodDays === 7 ? stats.practice : practicePeriod(sessions, periodDays, now).practice;
   return {
     childName: child?.name || '',

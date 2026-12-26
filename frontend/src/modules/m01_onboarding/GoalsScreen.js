@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
-import ParentPage, { ParentIntro, ParentLoading, ProfileName } from '../../components/ParentPage';
+import ParentPage, { ParentCard, ParentIntro, ParentLoading, ProfileName } from '../../components/ParentPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, textStyle } from '../../theme';
 import GoalCard from './GoalCard';
-import { GOAL_TYPES, hasSetupGoals, toggleSkill, validateGoals } from './goals';
+import { GOAL_TYPES } from './goals';
 import PracticeSkillPicker from './PracticeSkillPicker';
 import { GOALS_TEXT } from './goalsText';
-import { loadGoalPlan, saveGoals } from './goalsStore';
+import { SCHEDULE_TEXT } from './goalScheduleText';
+import useGoalEditor from './useGoalEditor';
 
 /**
  * Both onboarding and the Parent Portal edit the same three parts of the child's plan (FR-3, BR-7).
@@ -24,72 +25,55 @@ export default function GoalsScreen({ childId, language: languageProp, onSaved, 
     language={language} onSaved={onSaved} onBack={onBack} progress={progress} />;
 }
 
+function ScreeningReview({ draft, language, disabled, onReview }) {
+  const t = SCHEDULE_TEXT[language];
+  const label = [textStyle('label', language), styles.muted];
+  if (!draft.recommendations.length) return null;
+  const [words, minutes] = draft.recommendations;
+  return <ParentCard icon="bulb" title={t.review} language={language}>
+    <Text style={label}>{t.compare(words.target, minutes.target)}</Text>
+    {draft.review ? <>
+      <ActionButton variant="soft" language={language} title={t.apply} disabled={disabled} onPress={() => onReview(true)} />
+      <ActionButton variant="quiet" language={language} title={t.keep} disabled={disabled} onPress={() => onReview(false)} />
+    </> : <Text style={label} accessibilityLiveRegion="polite">{t.reviewed}</Text>}
+  </ParentCard>;
+}
+
 function GoalEditor({ id, child, language, onSaved, onBack, progress }) {
   const t = GOALS_TEXT[language];
-  const [loadError, setLoadError] = useState(false);
-  const [reload, setReload] = useState(0);
-  const [plan, setPlan] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const busy = useRef(false);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    let active = true;
-    mounted.current = true;
-    setLoadError(false);
-    loadGoalPlan(id, child?.age, child?.language)
-      .then((loaded) => { if (active) setPlan(loaded); })
-      .catch(() => { if (active) setLoadError(true); });
-    return () => { active = false; mounted.current = false; };
-  }, [id, child?.age, child?.language, reload]);
-
-  const edit = (update) => {
-    setPlan((prev) => ({ ...prev, goals: update(prev.goals) }));
-    setSaveError(false);
-  };
-  const change = (goalId, target) => edit((list) => list.map((g) => g.id === goalId ? { ...g, target } : g));
-
+  const copy = SCHEDULE_TEXT[language];
+  const editor = useGoalEditor(id, child?.age, child?.language, onSaved);
+  const { draft, blocked, errors, saveError, saving } = editor;
   const page = { title: t.title, onBack, language };
-  if (!plan) return <ParentPage {...page}>
-    <ParentLoading language={language} error={loadError && t.loadFailed} onRetry={() => setReload((n) => n + 1)} />
+  if (!draft) return <ParentPage {...page}>
+    <ParentLoading language={language} error={editor.loadError && t.loadFailed} onRetry={editor.reload} />
   </ParentPage>;
 
-  const { goals } = plan;
-  const skills = goals.filter((goal) => goal.type === GOAL_TYPES.SKILL).map((goal) => goal.skill);
-  const { errors } = validateGoals(goals);
-  const problem = hasSetupGoals(goals) ? errors[0]?.code : 'needed';
-  const save = async () => {
-    if (busy.current || problem) return;
-    busy.current = true;
-    setSaveError(false);
-    setSaving(true);
-    try {
-      await saveGoals(id, goals);
-      if (mounted.current) onSaved?.(goals);
-    } catch {
-      if (mounted.current) setSaveError(true);
-    } finally {
-      busy.current = false;
-      if (mounted.current) setSaving(false);
-    }
-  };
-
+  const skills = draft.goals.filter((goal) => goal.type === GOAL_TYPES.SKILL).map((goal) => goal.skill);
+  const cards = (topic) => draft.goals.map((goal, index) => {
+    if ((goal.type === GOAL_TYPES.SKILL) !== topic) return null;
+    return <GoalCard key={goal.id} goal={goal} index={index} language={language}
+      previous={draft.previous.get(goal.id)} disabled={blocked} error={errors.find((e) => e.index === index)?.code}
+      onChange={editor.replace} onAction={(action) => editor.lifecycle(goal.id, action)} />;
+  });
+  const issue = errors[0]?.code;
   return <ParentPage {...page}>
     {progress}
     <ParentIntro icon="child" language={language}>
       <ProfileName language={language}>{child?.name}</ProfileName>
-      <Text style={[textStyle('label', language), styles.muted]}>{t[plan.intro]}</Text>
+      <Text style={[textStyle('label', language), styles.muted]}>{t[draft.intro]}</Text>
+      {draft.adjusted && <Text style={[textStyle('label', language), styles.muted]}>{copy.adjusted}</Text>}
     </ParentIntro>
-    {goals.map((goal, index) => goal.type !== GOAL_TYPES.SKILL &&
-      <GoalCard key={goal.id} goal={goal} index={index} language={language}
-        disabled={saving} error={errors.find((e) => e.index === index)?.code} onChange={change} />)}
-    <PracticeSkillPicker skills={skills} suggestions={plan.suggestions} language={language} disabled={saving}
-      onToggle={(skill) => edit((list) => toggleSkill(list, skill))} />
-    <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
-    <FieldError language={language}>{problem && t.errors[problem]}</FieldError>
+    <ScreeningReview draft={draft} language={language} disabled={blocked} onReview={editor.review} />
+    {cards(false)}
+    <PracticeSkillPicker skills={skills} suggestions={draft.suggestions} language={language} disabled={blocked}
+      onToggle={editor.toggle} />
+    {cards(true)}
+    <FieldError language={language}>{saveError === 'stale' ? copy.stale : saveError && t.saveFailed}</FieldError>
+    {saveError === 'stale' && <ActionButton variant="soft" title={copy.reload} language={language} onPress={editor.reload} />}
+    <FieldError language={language}>{draft.review ? copy.review : issue && t.errors[issue]}</FieldError>
     <ActionButton testID="save-goals" language={language} variant="brand"
-      title={saving ? t.saving : t.save} disabled={saving || !!problem} onPress={save} />
+      title={saving ? t.saving : t.save} disabled={blocked || !!issue || draft.review} onPress={editor.save} />
   </ParentPage>;
 }
 

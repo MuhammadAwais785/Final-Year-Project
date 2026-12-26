@@ -1,6 +1,10 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FieldError } from '../../components/FieldText';
+import TextField from '../../components/TextField';
+import GoalSchedule from './GoalSchedule';
+import { PLAN, targetLimit } from './goalRules';
+import { SCHEDULE_TEXT } from './goalScheduleText';
 import ParentIcon from '../../components/ParentIcon';
 import { ParentCard } from '../../components/ParentPage';
 import { colors, radius, spacing, textStyle, touch } from '../../theme';
@@ -26,18 +30,19 @@ function readTarget(text) {
 function TargetPicker({ goal, index, language, onChange, disabled, invalid }) {
   const t = GOALS_TEXT[language];
   const weekly = goal.type === GOAL_TYPES.WEEKLY_WORDS;
-  const min = weekly ? GOALS.WORDS_MIN : GOALS.MINUTES_MIN;
-  const max = weekly ? GOALS.WORDS_MAX : GOALS.MINUTES_MAX;
-  const unit = weekly ? t.wordsUnit : t.minutesUnit;
+  const skill = goal.type === GOAL_TYPES.SKILL;
+  const min = skill ? 1 : weekly ? GOALS.WORDS_MIN : GOALS.MINUTES_MIN;
+  const max = skill ? targetLimit(goal.skill) : weekly ? GOALS.WORDS_MAX : GOALS.MINUTES_MAX;
+  const unit = skill ? SCHEDULE_TEXT[language].items : weekly ? t.wordsUnit : t.minutesUnit;
   const current = goal.target;
-  const set = (target) => onChange(goal.id, target);
+  const set = (target) => onChange({ ...goal, target });
   const adjust = (delta) => set(Math.max(min, Math.min(max, (current ?? 0) + delta)));
 
   return <View style={styles.picker}>
     <View style={[styles.controls, language === 'ur' && styles.reverse]}>
       <IconButton icon="minus" testID={`decrease-${index}`} disabled={disabled || !current || current <= min}
         label={`${t.decrease} ${unit}`} onPress={() => adjust(-1)} />
-      <TextInput testID={`target-${index}`} accessibilityLabel={unit} keyboardType="number-pad" maxLength={3}
+      <TextInput testID={`target-${index}`} accessibilityLabel={skill ? `${t.skills[goal.skill]} ${unit}` : unit} keyboardType="number-pad" maxLength={3}
         selectTextOnFocus editable={!disabled} value={current == null ? '' : String(current)}
         style={[textStyle('headlineMd'), styles.number, invalid && styles.invalid]}
         onChangeText={(text) => set(readTarget(text))} />
@@ -48,20 +53,34 @@ function TargetPicker({ goal, index, language, onChange, disabled, invalid }) {
   </View>;
 }
 
-export default function GoalCard({ goal, index, error, language = 'en', onChange, disabled = false }) {
+export default function GoalCard({ goal, index, error, language = 'en', previous, onChange, onAction, disabled = false }) {
   const t = GOALS_TEXT[language];
   const daily = goal.type === GOAL_TYPES.DAILY_MINUTES;
   const split = daily && practiceSplit(goal.target);
+  const skill = goal.type === GOAL_TYPES.SKILL;
+  const copy = SCHEDULE_TEXT[language];
+  const title = skill ? t.skills[goal.skill] : t[goal.type];
+  const editing = !previous || goal.plan.start !== previous.goal.plan.start ||
+    (!goal.plan.closedAt && previous.status === 'active');
 
-  return <ParentCard testID={`goal-${index}`} title={t[goal.type]} language={language} style={styles.card}
+  return <ParentCard testID={`goal-${index}`} title={title} language={language} style={styles.card}
     icon={daily ? 'time' : 'target'} iconColor={daily ? colors.portalViolet : colors.brand}
     iconBackground={daily ? colors.portalLilac : colors.portalSky}>
-    <Text style={[textStyle('label', language), styles.body]}>{daily ? t.timeHelp : t.wordsHelp}</Text>
-    <TargetPicker goal={goal} index={index} language={language} onChange={onChange} disabled={disabled} invalid={!!error} />
-    {split && <View style={styles.tip}>
-      <Text style={[textStyle('label', language), styles.tipText]}>{t.timeExample(...split)}</Text>
-    </View>}
+    {editing ? <>
+      {skill && <TextField language={language} label={copy.custom} outlined editable={!disabled}
+        maxLength={PLAN.titleLimit} value={goal.plan.title || ''} placeholder={title}
+        onChangeText={(name) => onChange({ ...goal, plan: { ...goal.plan, title: name } })} />}
+      <Text style={[textStyle('label', language), styles.body]}>{skill ? copy.mastery : daily ? t.timeHelp : t.wordsHelp}</Text>
+      <TargetPicker goal={goal} index={index} language={language} onChange={onChange} disabled={disabled} invalid={!!error} />
+      {split && <View style={styles.tip}>
+        <Text style={[textStyle('label', language), styles.tipText]}>{t.timeExample(...split)}</Text>
+      </View>}
+    </> : <Text style={[textStyle('label', language), styles.body]}>
+      {goal.plan.title ? `${goal.plan.title} · ` : ''}{previous.current} / {previous.target}
+    </Text>}
     <FieldError language={language}>{error && t.errors[error]}</FieldError>
+    <GoalSchedule goal={goal} previous={previous} language={language} disabled={disabled}
+      onChange={onChange} onAction={onAction} />
   </ParentCard>;
 }
 

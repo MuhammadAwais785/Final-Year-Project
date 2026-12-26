@@ -4,6 +4,8 @@
  * are preserved as readable ASCII-safe labels without corrupting the PDF stream.
  */
 
+const { planEndDate } = require('../shared/goalPolicy');
+
 const ACTIVITY_LABELS = {
   object_naming: 'Object Naming',
   colour_matching: 'Colour Matching',
@@ -21,10 +23,22 @@ const SKILL_LABELS = {
   ur: { naming_objects: 'روزمرہ کی چیزیں', naming_animals: 'جانور', naming_food: 'کھانے پینے کی چیزیں', colours: 'رنگ', sounds: 'آوازیں دہرانا' }
 };
 
-function describeGoal({ goal, current, target, percent }, urdu = false) {
+function describeGoal({ goal, current, target, percent, status, weeksMet, frequencyMet }, urdu = false) {
   const labels = urdu
     ? { weekly_words: 'ہفتہ وار الفاظ', daily_minutes: 'آج کی مشق (منٹ)', skill: 'خاص مہارت' }
     : GOAL_LABELS;
+  if (goal.plan) {
+    const { title, frequency, weeks } = goal.plan;
+    const daily = goal.type === 'daily_minutes';
+    const dailyLabel = daily && status !== 'active' ? (urdu ? 'روزانہ کی مشق (منٹ)' : 'Daily practice (min)') : labels[goal.type];
+    const name = title || SKILL_LABELS[urdu ? 'ur' : 'en'][goal.skill] || dailyLabel;
+    const end = planEndDate(goal.plan);
+    const state = { active: 'جاری', completed: 'مکمل', expired: 'مدت ختم', closed: 'بند' };
+    const value = urdu
+      ? `${current}/${target} · ${frequencyMet}/${frequency} ${daily ? 'دن' : 'سیشن'} · ${weeksMet}/${weeks} کامیاب ہفتے · ${state[status]} · اختتام ${end}`
+      : `${current}/${target} | ${frequencyMet}/${frequency} ${daily ? 'days' : 'sessions'} | ${weeksMet}/${weeks} weeks met | ${status} | End ${end}`;
+    return { name, value };
+  }
   if (goal.type === 'skill') {
     const name = SKILL_LABELS[urdu ? 'ur' : 'en'][goal.skill] || labels.skill;
     if (goal.skill === 'sounds') {
@@ -98,7 +112,9 @@ function buildReportPdfBuffer(report) {
   } else {
     for (const gp of report.goalProgress) {
       const { name, value } = describeGoal(gp);
-      lines.push({ font: 'F1', size: 10, text: `- ${name} - ${value}` });
+      const label = toPdfSafeAscii(name, SKILL_LABELS.en[gp.goal.skill] || 'Goal');
+      lines.push({ font: 'F1', size: 10, text: `- ${label}` });
+      lines.push({ font: 'F1', size: 10, text: `  ${value}` });
     }
   }
 

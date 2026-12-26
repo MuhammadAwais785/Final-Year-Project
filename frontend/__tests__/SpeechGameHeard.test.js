@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ClarityMeter from '../src/modules/m03_games/ClarityMeter';
 import HeardCard from '../src/modules/m03_games/HeardCard';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';

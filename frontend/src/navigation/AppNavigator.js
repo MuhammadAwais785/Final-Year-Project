@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
-import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
+import { NavigationContainer, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../theme';
 import AppLogo from '../components/AppLogo';
@@ -32,7 +32,7 @@ import { easyRoundFor } from '../modules/m03_games/easyRound';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
 import { practiceFocus, screeningReview } from '../modules/m03_games/practiceFocus';
 import { getRewards } from '../modules/m03_games/rewardStore';
-import { getSessions } from '../modules/m03_games/sessionStore';
+import { getPracticeHistory, getSessions } from '../modules/m03_games/sessionStore';
 import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
 import { saveStressSummary } from '../modules/m05_vision_ai/stressStore';
@@ -83,9 +83,9 @@ function ChildHomeContent({ navigation }) {
   useFocusEffect(useCallback(() => {
     if (!childId) return undefined;
     let active = true;
-    Promise.all([getRewards(childId).catch(() => null), getSessions(childId).catch(() => []),
+    Promise.all([getRewards(childId).catch(() => null), getPracticeHistory(childId).catch(() => ({ sessions: [], attempts: [] })),
       getGoals(childId).catch(() => null), loadLastCompleted(childId).catch(() => null)])
-      .then(([rewards, sessions, goals, baseline]) => {
+      .then(([rewards, { sessions, attempts, earlier }, goals, baseline]) => {
         if (!active) return;
         const result = speechMap(baseline);
         const map = result?.language === child?.language ? result : null;
@@ -94,7 +94,7 @@ function ChildHomeContent({ navigation }) {
         for (const { activity, level, unlocked } of summarizeActivityLevels(childId, sessions, map)) {
           levels[activity] = { level, unlocked };
         }
-        setSnapshot({ childId, stars: rewards?.totalStars ?? 0, levels, focus: practiceFocus(goals), sessions, review });
+        setSnapshot({ childId, stars: rewards?.totalStars ?? 0, levels, focus: practiceFocus(goals, { sessions, attempts, earlier }), sessions, review });
       });
     return () => { active = false; };
   }, [childId, child?.language]));
@@ -269,10 +269,12 @@ function HomeRoute({ navigation }) {
 }
 
 function PortalRoute({ navigation, route, syncChild, syncStatus }) {
+  const focused = useIsFocused();
   const removed = ['removed', 'cleanup'].includes(route.params?.savedNotice?.kind);
   const pending = useSetupEntry(navigation, 'GuidedSetup', !removed);
   const { child } = useChildProfile();
   return <ParentPortalScreen
+    focused={focused}
     pinNotice={route.params?.pinNotice}
     consentNotice={route.params?.consentNotice}
     savedNotice={route.params?.savedNotice}
@@ -417,6 +419,7 @@ export default function AppNavigator() {
                   onBack={() => navigation.goBack()}
                   onOpenReports={() => navigation.navigate('Reports')}
                   onOpenBaseline={() => navigation.navigate('Baseline')}
+                  onOpenGoals={() => navigation.navigate('Goals')}
                 />
               )}
             </Stack.Screen>

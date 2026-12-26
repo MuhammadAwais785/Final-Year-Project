@@ -12,6 +12,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
 import ChildSyncCard from '../m08_sync/ChildSyncCard';
+import GoalReviewNotice from './GoalReviewNotice';
 import PortalActions from './PortalActions';
 import PortalProfiles from './PortalProfiles';
 import { PORTAL_TEXT } from './portalText';
@@ -22,7 +23,7 @@ const illustration = require('../../assets/welcome/grow.png');
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
+export default function ParentPortalScreen({ focused = true, onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -100,6 +101,9 @@ export default function ParentPortalScreen({ onBack, onNavigate, onResumeSetup, 
           <ActionButton testID="setup-resume" title={SETUP_TEXT[language].resume}
             language={language} variant="brand" onPress={onResumeSetup} />
         </View>}
+        {focused && childId && !onResumeSetup && <GoalReviewNotice key={childId} childId={childId}
+          childLanguage={child.language} language={language} syncing={syncStatus?.phase === 'syncing'}
+          onReview={() => onNavigate('Goals')} />}
         {alerts.map((alert) => (
           <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
             <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>

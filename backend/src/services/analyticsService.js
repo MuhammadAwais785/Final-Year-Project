@@ -1,5 +1,6 @@
 const GameProgress = require('../models/GameProgress');
-const { namedBySkill } = require('./practiceSkills');
+const { createProgressTracker } = require('../shared/goalProgress');
+const { evaluate: evaluateGoalsProgress } = createProgressTracker(require('../models/skillPrompts.json'));
 const { badRequest } = require('../utils/httpError');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,38 +68,6 @@ function resolvePeriod({ period = '7d', from, to, now = Date.now() } = {}) {
     prevStartAt: now - span * 2,
     prevEndAt: now - span
   };
-}
-
-function evaluateGoalsProgress({ goals = [], periodSessions = [], attempts = [], todayMinutes = 0 }) {
-  const wordsCorrect = periodSessions.reduce((sum, s) => sum + (s.correct || 0), 0);
-  const named = namedBySkill(periodSessions, attempts);
-
-  return goals.map((goal) => {
-    if (goal.type === 'weekly_words') {
-      const target = goal.target || 1;
-      return {
-        goal,
-        current: wordsCorrect,
-        target,
-        percent: Math.min(100, Math.round((wordsCorrect / target) * 100))
-      };
-    }
-    if (goal.type === 'daily_minutes') {
-      const target = goal.target || 1;
-      return {
-        goal,
-        current: todayMinutes,
-        target,
-        percent: Math.min(100, Math.round((todayMinutes / target) * 100))
-      };
-    }
-    return {
-      goal,
-      current: named.get(goal.skill)?.size ?? 0,
-      target: null,
-      percent: null
-    };
-  });
 }
 
 function summarizeHintHotspots(attempts = [], limit = 5) {
@@ -209,7 +178,7 @@ function computeDashboardStats({
       stars: weeklyStars
     },
     todayMinutes,
-    goalProgress: evaluateGoalsProgress({ goals, periodSessions: weekly, attempts: weeklyAttempts, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, sessions: sorted, attempts, now, tzOffsetMinutes }),
     activityLevels: progress.activities,
     vocabularyGrowth: computeVocabularyGrowth(sorted, now, 8),
     topHintedPrompts: summarizeHintHotspots(weeklyAttempts.length > 0 ? weeklyAttempts : attempts),
@@ -273,7 +242,6 @@ function buildPeriodReport({
 }) {
   const language = lang === 'ur' ? 'ur' : 'en';
   const range = resolvePeriod({ period, from, to, now });
-  const dayStart = GameProgress.startOfDayWithOffset(now, tzOffsetMinutes);
 
   const inRange = sessions.filter((s) => {
     const ts = s.endedAt || s.startedAt || 0;
@@ -283,13 +251,6 @@ function buildPeriodReport({
     const ts = s.endedAt || s.startedAt || 0;
     return ts >= range.prevStartAt && ts < range.prevEndAt;
   });
-  // Current goals keep their own time windows, even on a longer report.
-  const weekly = sessions.filter((s) => {
-    const at = s.endedAt || s.startedAt;
-    return at >= now - WEEK_MS && at <= now;
-  });
-  const today = weekly.filter((s) => (s.endedAt || s.startedAt || 0) >= dayStart);
-
   const { totalStars, levels } = GameProgress.computeChildProgress(sessions, now, {
     tzOffsetMinutes, latestBaseline, language: child?.language
   });
@@ -297,7 +258,6 @@ function buildPeriodReport({
   const correct = inRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const prevCorrect = inPrevRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const minutes = Math.round(inRange.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-  const todayMinutes = Math.floor(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
   const starsEarned = inRange.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0);
   const accuracyPercent = practiced > 0 ? Math.round((correct / practiced) * 100) : 0;
 
@@ -336,7 +296,7 @@ function buildPeriodReport({
     },
     primaryFocusActivity: topActivity && topActivity.sessionsCount > 0 ? topActivity.activity : null,
     activityBreakdown: activityProgress,
-    goalProgress: evaluateGoalsProgress({ goals, periodSessions: weekly, attempts, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, sessions, attempts, now, tzOffsetMinutes }),
     topHintedPrompts: summarizeHintHotspots(rangeAttempts),
     stressOverview: summarizeStressEvents(rangeStress, range.startAt),
     breaksCount: rangeBreaks.length,

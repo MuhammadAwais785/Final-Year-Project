@@ -2,6 +2,7 @@ import React from 'react';
 import { AppState, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Renderer from 'react-test-renderer';
+import { fs } from 'react-native-blob-util';
 import App from '../App';
 import { api } from '../src/api/client';
 import PrimaryButton from '../src/components/PrimaryButton';
@@ -50,6 +51,8 @@ beforeEach(() => {
   AsyncStorage.getItem.mockImplementation(async (key) => storage[key] ?? null);
   AsyncStorage.setItem.mockImplementation(async (key, value) => { storage[key] = value; });
   AsyncStorage.removeItem.mockImplementation(async (key) => { delete storage[key]; });
+  AsyncStorage.getAllKeys.mockImplementation(async () => Object.keys(storage));
+  AsyncStorage.removeMany.mockImplementation(async (keys) => { for (const key of keys) delete storage[key]; });
   jest.spyOn(api, 'get').mockImplementation(async (path) => {
     if (path === '/auth/me') return { data: { guardian } };
     if (path === '/profiles') return { data: profiles };
@@ -86,6 +89,60 @@ async function addProfile() {
   });
   await submit();
 }
+
+async function openEditor() {
+  profiles = [{ ...child, updatedAt: '2026-11-01T00:00:00Z' }, { ...child, _id: 'other', name: 'Ali' }];
+  await launch();
+  await press('parent-portal');
+  await pin();
+  await press('manage-child');
+}
+
+test('editing an existing child sends only changed fields with the original version and updates the cache', async () => {
+  const patch = jest.spyOn(api, 'patch').mockImplementation(async () => {
+    profiles[0] = { ...profiles[0], name: 'Sana', updatedAt: '2026-11-02T00:00:00Z' };
+    return { data: profiles[0] };
+  });
+  await openEditor();
+  await act(async () => { find('child-name').props.onChangeText('Sana'); });
+  await submit();
+  expect(patch).toHaveBeenCalledWith('/profiles/new', { name: 'Sana', expectedUpdatedAt: '2026-11-01T00:00:00Z' });
+  expect(JSON.parse(storage[AUTH_PROFILES_KEY]).map((p) => p.name)).toEqual(['Sana', 'Ali']);
+  expect(find('manage-child')).toBeTruthy();
+});
+
+test('a rejected PIN keeps all data, then confirmed deletion cleans only the selected child', async () => {
+  const remove = jest.spyOn(api, 'delete')
+    .mockRejectedValueOnce({ response: { status: 401, data: { code: 'INVALID_CREDENTIALS', attemptsLeft: 4 } } })
+    .mockImplementationOnce(async () => {
+      profiles = profiles.slice(1);
+      return { data: { deleted: true, id: child._id } };
+    });
+  const key = '@silent_screen/goals/';
+  storage[key + child._id] = '[]';
+  storage[key + 'other'] = '[]';
+  fs.ls.mockResolvedValueOnce(['progress-report-new_week.pdf', 'progress-report-other_week.pdf']);
+  await openEditor();
+  await press('review-child-delete');
+  await press('confirm-child-delete');
+  expect(remove).not.toHaveBeenCalled();
+  for (const digit of '6789') await press('pin-key-' + digit);
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(storage[AUTH_PROFILES_KEY])).toHaveLength(2);
+  expect(storage[key + 'new']).toBe('[]');
+  expect(fs.unlink).not.toHaveBeenCalled();
+  await pin();
+  expect(remove).toHaveBeenLastCalledWith('/profiles/new/confirmed', {
+    data: { pin: '1234', expectedUpdatedAt: '2026-11-01T00:00:00Z' },
+  });
+  expect(JSON.parse(storage[AUTH_PROFILES_KEY]).map((p) => p._id)).toEqual(['other']);
+  expect(storage[key + 'new']).toBeUndefined();
+  expect(storage[key + 'other']).toBe('[]');
+  expect(fs.unlink).toHaveBeenCalledTimes(1);
+  expect(fs.unlink).toHaveBeenCalledWith('/mock/cache/progress-report-new_week.pdf');
+  expect(find('manage-child')).toBeTruthy();
+});
 
 test('first account creates a PIN, profile and consent, explicitly skips screening and starts Child Mode', async () => {
   guardian = { id: parent.id, hasPin: false };

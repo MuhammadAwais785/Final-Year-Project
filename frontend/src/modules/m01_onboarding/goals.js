@@ -2,22 +2,18 @@ import { GOALS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
 import { NAMING_AREAS } from './baselineChecklist';
 import { summariseBaseline } from './baselineAnalysis';
+import { GOAL_TYPES, hasSetupGoals } from './goalRules';
+
+export { GOAL_TYPES, hasSetupGoals, validateGoals } from './goalRules';
 
 /**
- * Goals rules (FR-3, BR-7) as pure functions. A goal is { id, type, target?, skill? }:
+ * Goals rules (FR-3, BR-7) as pure functions. A goal is { id, type, target?, skill?, plan? }:
  *   weekly_words  -> target = words per week
  *   daily_minutes -> target = minutes per day
  *   skill         -> skill = one id from SKILLS
  */
-export const GOAL_TYPES = { WEEKLY_WORDS: 'weekly_words', DAILY_MINUTES: 'daily_minutes', SKILL: 'skill' };
-
 export const SKILLS = [...NAMING_AREAS, 'colours', 'sounds'];
 export const MAX_SKILLS = GOALS.MAX - 2; // Reserve both weekly words and daily practice time (BR-7).
-
-// BR-7: setup needs all three targets. Keep reading older, smaller goal lists.
-export function hasSetupGoals(goals) {
-  return Object.values(GOAL_TYPES).every((type) => goals.some((goal) => goal.type === type));
-}
 
 const newGoal = (fields) => ({ id: createClientId(), ...fields });
 
@@ -69,30 +65,6 @@ export function suggestGoals(baselineResult, childAge) {
 }
 
 const inRange = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-
-/**
- * Checks a goal list. Errors are { index, code } (index null = the whole list); the screen turns codes into text.
- * Codes: too_many (BR-7), bad_type, words_range, minutes_range, bad_skill, duplicate.
- * Weekly words and daily minutes may appear once; a skill may appear once per skill.
- * @returns {{ valid: boolean, errors: Array<{ index: number|null, code: string }> }}
- */
-export function validateGoals(goals) {
-  const errors = [];
-  if (!Array.isArray(goals)) return { valid: false, errors: [{ index: null, code: 'bad_type' }] };
-  if (goals.length > GOALS.MAX) errors.push({ index: null, code: 'too_many' });
-  const seen = new Set();
-  goals.forEach((goal, index) => {
-    const { type } = goal || {};
-    if (type === GOAL_TYPES.WEEKLY_WORDS && !inRange(goal.target, GOALS.WORDS_MIN, GOALS.WORDS_MAX)) errors.push({ index, code: 'words_range' });
-    else if (type === GOAL_TYPES.DAILY_MINUTES && !inRange(goal.target, GOALS.MINUTES_MIN, GOALS.MINUTES_MAX)) errors.push({ index, code: 'minutes_range' });
-    else if (type === GOAL_TYPES.SKILL && !SKILLS.includes(goal.skill)) errors.push({ index, code: 'bad_skill' });
-    else if (!Object.values(GOAL_TYPES).includes(type)) { errors.push({ index, code: 'bad_type' }); return; }
-    const key = type === GOAL_TYPES.SKILL ? `skill:${goal.skill}` : type;
-    if (seen.has(key)) errors.push({ index, code: 'duplicate' });
-    seen.add(key);
-  });
-  return { valid: errors.length === 0, errors };
-}
 
 // Older profiles can have missing targets. Offer defaults in the editor only,
 // preserving every saved goal and its sync ID until the parent confirms the plan.

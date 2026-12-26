@@ -1,6 +1,6 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest } = require('../utils/httpError');
-const { chunkArray } = require('../utils/pagination');
+const { chunkArray, fetchAllPaged, applyLimitAndOffset } = require('../utils/pagination');
 
 const ALLOWED_STATUSES = new Set(['recognized', 'incorrect', 'inconclusive', 'no_response']);
 const ALLOWED_ATTEMPT_KEYS = new Set([
@@ -116,18 +116,22 @@ async function findByGuardianSessions(guardianId, sessionClientIds) {
   const uniqueIds = Array.from(new Set(sessionClientIds));
   const results = [];
 
-  for (const chunk of chunkArray(uniqueIds)) {
-    const { data, error } = await getSupabase()
-      .from('attempts')
-      .select('*')
-      .eq('guardian_id', guardianId)
-      .in('session_client_id', chunk)
-      .order('at', { ascending: true });
-
-    throwIfSupabaseError(error);
-    for (const row of data || []) {
-      results.push(toResponse(row));
-    }
+  // A page of 200 sessions can hold thousands of attempts. Keep URLs bounded
+  // and paginate each query so the database row limit never drops later answers.
+  for (const chunk of chunkArray(uniqueIds, 80)) {
+    const rows = await fetchAllPaged(async (offset, limit) => {
+      const query = getSupabase()
+        .from('attempts')
+        .select('*')
+        .eq('guardian_id', guardianId)
+        .in('session_client_id', chunk)
+        .order('at', { ascending: true })
+        .order('id', { ascending: true });
+      const { data, error } = await applyLimitAndOffset(query, limit, offset);
+      throwIfSupabaseError(error);
+      return (data || []).map(toResponse);
+    });
+    results.push(...rows);
   }
 
   return results.sort((a, b) => a.at - b.at);

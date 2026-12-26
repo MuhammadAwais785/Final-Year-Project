@@ -19,7 +19,7 @@ function promptName(id, language) {
   return item?.[language]?.word || id;
 }
 
-function ProgressDetails({ stats, language }) {
+function ProgressDetails({ stats, language, onOpenGoals }) {
   const t = DASHBOARD_TEXT[language];
   const body = [textStyle('body', language), styles.body];
   const stress = stats.stressOverview;
@@ -27,7 +27,7 @@ function ProgressDetails({ stats, language }) {
   const mostHints = stats.topHintedPrompts[0]?.hints || 1;
   return (
     <>
-      <CurrentGoals items={stats.goalProgress} language={language} />
+      <CurrentGoals items={stats.goalProgress} onOpenGoals={onOpenGoals} language={language} />
       <ParentCard icon="time" iconBackground={colors.welcomeApricot} iconColor={colors.portalGold} title={t.recentHeading} language={language}>
         {stats.recentSessions.length === 0 && <Text style={body}>{t.noSessions}</Text>}
         {stats.recentSessions.map((s, index) => (
@@ -68,25 +68,25 @@ function ProgressDetails({ stats, language }) {
 }
 
 /** Parent progress dashboard for the selected child only (BR-19). */
-export default function DashboardScreen({ childId, onBack, onOpenReports, onOpenBaseline, offline = false, language: languageProp }) {
+export default function DashboardScreen({ childId, onBack, onOpenReports, onOpenBaseline, onOpenGoals, offline = false, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
   const result = useDashboardStats(activeId, offline, child?.language);
   return (
-    <DashboardView {...result} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
+    <DashboardView {...result} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />
   );
 }
 
-export function DashboardView({ language, baseline, onOpenBaseline, name, phase, stats, retry, onBack, onOpenReports }) {
+export function DashboardView({ language, baseline, onOpenBaseline, onOpenGoals, name, phase, stats, retry, onBack, onOpenReports }) {
   const t = DASHBOARD_TEXT[language];
   return (
     <ParentPage title={t.title} onBack={onBack} language={language}>
       <ProgressStatus phase={phase} language={language} retry={retry} />
       {stats && <ProgressSummary stats={stats} language={language} name={name} onOpenReports={onOpenReports} />}
       {baseline && <BaselineDashboardCard {...baseline} language={language} onOpen={onOpenBaseline} />}
-      {stats && <ProgressDetails stats={stats} language={language} />}
+      {stats && <ProgressDetails stats={stats} onOpenGoals={onOpenGoals} language={language} />}
     </ParentPage>
   );
 }
