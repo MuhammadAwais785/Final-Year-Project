@@ -79,40 +79,42 @@ export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, play
    * Speaks one line in the child's language. Resolves when it finishes, is stopped, fails,
    * has no voice, or after VOICE.TIMEOUT_MS. `soft` is quieter and slower (calm breathing, BR-30).
    */
-  const speakLine = async (text, language, { soft = false } = {}) => {
+  const speakPrompt = async (text, language, { soft = false, isActive = () => true } = {}) => {
     try {
-      if (!text) return;
+      if (!text || !isActive()) return false;
       const clip = language === LANGUAGES.URDU ? clips[text] : undefined;
       if (clip != null) {
         if (active.size) await stopSpeaking(); // one line at a time
-        if (await playClip(clip, soft)) return; // false: the clip could not play, so TTS speaks it
+        if (!isActive()) return false;
+        if (await playClip(clip, soft)) return true;
       }
       const picked = await localeFor(language);
-      if (!picked) return;
+      if (!picked || !isActive()) return false;
       const { RATE, PITCH } = VOICE.BY_LANGUAGE[language === LANGUAGES.URDU ? LANGUAGES.URDU : LANGUAGES.ENGLISH];
       if (active.size) await stopSpeaking(); // one line at a time
-      await new Promise((resolve) => {
+      if (!isActive()) return false;
+      return await new Promise((resolve) => {
         let id = null;
         let idKnown = false;
         let done = false;
-        const early = new Set(); // events that arrived before speak() gave us the id
+        const early = new Map(); // events that arrived before speak() gave us the id
         const subs = [];
         let timer;
-        const finish = () => {
+        const finish = (played = false) => {
           if (done) return;
           done = true;
           clearTimeout(timer);
           subs.forEach((s) => { try { s?.remove?.(); } catch { /* already removed */ } });
           active.delete(finish);
-          resolve();
+          resolve(played);
         };
-        const onEvent = (e) => {
-          if (!idKnown) early.add(e?.id);
-          else if (id == null || e?.id === id) finish();
+        const onEvent = (played) => (e) => {
+          if (!idKnown) early.set(e?.id, played);
+          else if (id == null || e?.id === id) finish(played);
         };
         active.add(finish);
         try {
-          subs.push(speechImpl.onFinish(onEvent), speechImpl.onStopped(onEvent), speechImpl.onError(onEvent));
+          subs.push(speechImpl.onFinish(onEvent(true)), speechImpl.onStopped(onEvent(false)), speechImpl.onError(onEvent(false)));
         } catch { /* events unavailable: the timeout covers it */ }
         timer = setTimeout(() => {
           finish();
@@ -128,15 +130,16 @@ export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, play
           id = result;
           idKnown = true;
           if (done) { speechImpl.stop?.()?.catch?.(() => {}); return; } // stopped while queueing
-          if (early.size && (id == null || early.has(id))) finish();
-        }).catch(finish);
+          if (early.size && (id == null || early.has(id))) finish(id == null ? early.values().next().value : early.get(id));
+        }).catch(() => finish(false));
       });
     } catch {
-      // never reject: speech is an extra, the text is always shown (SI-3)
+      return false;
     }
   };
 
-  return { speakLine, stopSpeaking, hasVoice };
+  const speakLine = async (...args) => { await speakPrompt(...args); };
+  return { speakLine, speakPrompt, stopSpeaking, hasVoice };
 }
 
 const doctorVoice = createDoctorVoice();

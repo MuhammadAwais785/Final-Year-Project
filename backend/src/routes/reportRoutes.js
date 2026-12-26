@@ -24,12 +24,12 @@ function parseTzOffset(raw) {
 }
 
 async function loadChildReportData(guardianId, childId) {
-  const [sessions, stressSummaries, breakEvents, goals, baselineData] = await Promise.all([
+  const [sessions, stressSummaries, breakEvents, goals, latestBaseline] = await Promise.all([
     Session.findAllByGuardian(guardianId, { childId }),
     StressSummary.findAllByGuardian(guardianId, { childId }),
     BreakEvent.findAllByGuardian(guardianId, { childId }),
     ChildGoal.findByChild(guardianId, childId),
-    Baseline.findByChild(guardianId, childId)
+    Baseline.findLatestCompleted(guardianId, childId)
   ]);
 
   const attempts = await Attempt.findByGuardianSessions(
@@ -43,7 +43,7 @@ async function loadChildReportData(guardianId, childId) {
     stressSummaries,
     breakEvents,
     goals,
-    latestBaseline: baselineData.latestCompleted
+    latestBaseline
   };
 }
 
@@ -58,7 +58,7 @@ router.get('/', requireAuth, async (req, res) => {
   }
 
   const [sessions, stressSummaries, breakEvents] = await Promise.all([
-    Session.findRecentByGuardian(req.guardianId, { childId }),
+    Session.findRecentByGuardian(req.guardianId, { childId, limit: childId ? 200 : 100 }),
     StressSummary.findRecentByGuardian(req.guardianId, { childId }),
     BreakEvent.findRecentByGuardian(req.guardianId, { childId })
   ]);

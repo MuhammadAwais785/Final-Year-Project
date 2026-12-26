@@ -3,6 +3,8 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { ParentCard } from '../../components/ParentPage';
 import { colors, radius, spacing, textStyle } from '../../theme';
+import { GoalPeriod } from '../m01_onboarding/GoalSchedule';
+import { SCHEDULE_TEXT } from '../m01_onboarding/goalScheduleText';
 import { GOAL_TYPES } from '../m01_onboarding/goals';
 import { DASHBOARD_TEXT } from './dashboardText';
 
@@ -18,28 +20,35 @@ export function Detail({ label, value, language }) {
 function Goal({ item, language }) {
   const t = DASHBOARD_TEXT[language];
   const { goal, target, current, percent } = item;
-  if (goal.type === GOAL_TYPES.SKILL) {
-    return <Detail label={t.skillFocus} value={t.skills[goal.skill] || goal.skill} language={language} />;
+  if (goal.type === GOAL_TYPES.SKILL && !goal.plan) {
+    const describe = goal.skill === 'sounds' ? t.copiedThisWeek : t.namedThisWeek;
+    return <Detail label={t.skills[goal.skill] || t.skillFocus} value={describe(current)} language={language} />;
   }
   const minutes = goal.type === GOAL_TYPES.DAILY_MINUTES;
-  const label = minutes ? t.dailyMinutes : t.weeklyWords;
+  const dailyLabel = item.status && item.status !== 'active' ? SCHEDULE_TEXT[language].practice : t.dailyMinutes;
+  const label = goal.plan?.title || t.skills[goal.skill] || (minutes ? dailyLabel : t.weeklyWords);
   const value = `${current} / ${target}${minutes ? ' ' + t.minuteUnit : ''}`;
   return (
-    <View style={styles.goal} accessible accessibilityRole="progressbar"
-      accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: percent, text: value }}>
-      <Detail label={label} value={value} language={language} />
+    <View style={styles.goal}>
+      <View accessible accessibilityRole="progressbar"
+        accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: percent, text: value }}>
+        <Detail label={label} value={value} language={language} />
+      </View>
       <View style={[styles.track, language === 'ur' && styles.reverse]}>
         <View style={[styles.fill, minutes && styles.minutes, { width: `${percent}%` }]} />
       </View>
+      {goal.plan && <GoalPeriod goal={goal} item={item} language={language} />}
     </View>
   );
 }
 
-export function CurrentGoals({ items, title, language }) {
+export function CurrentGoals({ items, title, language, onOpenGoals }) {
   const t = DASHBOARD_TEXT[language];
   return <ParentCard icon="target" title={title || t.goalsHeading} language={language}>
     {items.length === 0 && <Text style={[textStyle('body', language), styles.body]}>{t.noGoals}</Text>}
     {items.map((item) => <Goal key={item.goal.id} item={item} language={language} />)}
+    {onOpenGoals && <ActionButton variant="soft" title={SCHEDULE_TEXT[language].reviewGoals}
+      language={language} onPress={onOpenGoals} />}
   </ParentCard>;
 }
 

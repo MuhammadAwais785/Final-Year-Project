@@ -1,4 +1,5 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
+const { badRequest, httpError } = require('../utils/httpError');
 
 const ALLOWED_KEYS = new Set([
   'childId',
@@ -8,12 +9,6 @@ const ALLOWED_KEYS = new Set([
   'version',
   'updatedAt'
 ]);
-
-function badRequest(message) {
-  const err = new Error(message);
-  err.status = 400;
-  return err;
-}
 
 function validateConsentInput(input, expectedChildId) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -79,12 +74,16 @@ function toResponse(row) {
   };
 }
 
-async function findLatestByChild(guardianId, childId) {
-  const { data, error } = await getSupabase()
+function childConsents(guardianId, childId) {
+  return getSupabase()
     .from('consent_records')
     .select('*')
     .eq('guardian_id', guardianId)
-    .eq('child_id', childId)
+    .eq('child_id', childId);
+}
+
+async function findLatestByChild(guardianId, childId) {
+  const { data, error } = await childConsents(guardianId, childId)
     .order('version', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -94,13 +93,7 @@ async function findLatestByChild(guardianId, childId) {
 }
 
 async function findHistoryByChild(guardianId, childId) {
-  const { data, error } = await getSupabase()
-    .from('consent_records')
-    .select('*')
-    .eq('guardian_id', guardianId)
-    .eq('child_id', childId)
-    .order('version', { ascending: false });
-
+  const { data, error } = await childConsents(guardianId, childId).order('version', { ascending: false });
   throwIfSupabaseError(error);
   return (data || []).map(toResponse);
 }
@@ -108,11 +101,7 @@ async function findHistoryByChild(guardianId, childId) {
 const MAX_VERSION_RETRIES = 4;
 
 async function findByChildAndVersion(guardianId, childId, version) {
-  const { data, error } = await getSupabase()
-    .from('consent_records')
-    .select('*')
-    .eq('guardian_id', guardianId)
-    .eq('child_id', childId)
+  const { data, error } = await childConsents(guardianId, childId)
     .eq('version', version)
     .maybeSingle();
 
@@ -130,7 +119,8 @@ async function saveForChild(guardianId, childId, input) {
   for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
     const latest = await findLatestByChild(guardianId, childId);
 
-    if (fields.version !== null && latest && fields.version <= latest.version) {
+    if (latest && fields.version === latest.version) return latest;
+    if (fields.version !== null && latest && fields.version < latest.version) {
       const existing = await findByChildAndVersion(guardianId, childId, fields.version);
       if (existing) return existing;
     }
@@ -170,14 +160,11 @@ async function saveForChild(guardianId, childId, input) {
     throwIfSupabaseError(error);
   }
 
-  const conflict = new Error('Concurrent consent version conflict, please retry');
-  conflict.status = 409;
-  throw conflict;
+  throw httpError(409, 'Concurrent consent version conflict, please retry');
 }
 
 module.exports = {
   findLatestByChild,
   findHistoryByChild,
-  saveForChild,
-  toResponse
+  saveForChild
 };

@@ -1,12 +1,7 @@
 import { createClientId } from '../../utils/helpers';
+import { MAX_ATTEMPTS, nextScreeningAt } from '../../../../backend/src/shared/baselinePolicy';
 
-/**
- * Baseline screening rules (FR-2, BR-4 to BR-6) as pure functions over a
- * BaselineAssessment record (Table 4.2), so the screen stays simple and testable.
- */
-export const MAX_ATTEMPTS = 3; // BR-5: then the task is marked inconclusive
-export const REASSESS_DAYS = 30; // BR-6
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { MAX_ATTEMPTS, nextScreeningAt };
 
 export function createBaseline(childId, checklist, now = Date.now()) {
   return {
@@ -14,7 +9,7 @@ export function createBaseline(childId, checklist, now = Date.now()) {
     childId,
     checklistVersion: checklist.version,
     taskIds: checklist.tasks.map((t) => t.id),
-    responses: [], // { taskId, result: 'said' | 'inconclusive' | 'skipped', attempts }
+    responses: [],
     attempts: 1, // attempt number on the current task
     baselineScore: null,
     status: 'incomplete',
@@ -36,19 +31,24 @@ export function scoreOf(responses) {
   return Math.round((100 * attempted.filter((r) => r.result === 'said').length) / attempted.length);
 }
 
-function answer(b, result, now) {
-  const taskId = currentTaskId(b);
-  if (taskId === undefined || taskId === null) return b;
-  const responses = [...b.responses, { taskId, result, attempts: b.attempts }];
+// Both checklists advance one task at a time. Each version supplies its own scoring rule.
+export function appendAnswer(b, answer, score, now) {
+  const responses = [...b.responses, answer];
   const done = responses.length === b.taskIds.length;
   return {
     ...b,
     responses,
     attempts: 1,
     status: done ? 'complete' : 'incomplete',
-    baselineScore: done ? scoreOf(responses) : null,
+    baselineScore: done ? score(responses) : null,
     completedAt: done ? new Date(now).toISOString() : null,
   };
+}
+
+function answer(b, result, now) {
+  const taskId = currentTaskId(b);
+  if (taskId === undefined || taskId === null) return b;
+  return appendAnswer(b, { taskId, result, attempts: b.attempts }, scoreOf, now);
 }
 
 /** The parent heard the child say the word. */
@@ -61,10 +61,6 @@ export const recordTryAgain = (b, now = Date.now()) =>
 export const recordSkip = (b, now = Date.now()) => answer(b, 'skipped', now);
 
 /** BR-6: a full re-assessment only once every 30 days after the last completed one. */
-export function nextScreeningAt(lastCompleted) {
-  return new Date(lastCompleted.completedAt).getTime() + REASSESS_DAYS * DAY_MS;
-}
-
 export function canStartNewBaseline(lastCompleted, now = Date.now()) {
   if (!lastCompleted?.completedAt) return true;
   return now >= nextScreeningAt(lastCompleted);

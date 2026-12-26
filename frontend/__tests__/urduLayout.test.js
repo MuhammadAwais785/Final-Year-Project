@@ -4,9 +4,9 @@ import ReactTestRenderer from 'react-test-renderer';
 import ActionButton from '../src/components/ActionButton';
 import OptionPicker from '../src/components/OptionPicker';
 import SpeechBubble from '../src/components/SpeechBubble';
-import GoalCard from '../src/modules/m01_onboarding/GoalCard';
+import PracticeSkillPicker from '../src/modules/m01_onboarding/PracticeSkillPicker';
 import HomeScreen from '../src/modules/m01_onboarding/HomeScreen';
-import { GOAL_TYPES, SKILLS } from '../src/modules/m01_onboarding/goals';
+import { SKILLS } from '../src/modules/m01_onboarding/goals';
 import { URDU_GLYPH_PAD } from '../src/theme';
 
 function render(element) {
@@ -82,21 +82,20 @@ describe('Home cards in Urdu', () => {
   });
 });
 
-describe('Goal skill chips', () => {
-  const goal = { id: 'g1', type: GOAL_TYPES.SKILL, skill: SKILLS[0] };
-
-  test('use wrap mode in English and Urdu, one chip per skill, each a full touch target', () => {
-    ['en', 'ur'].forEach((language) => {
-      const root = render(<GoalCard goal={goal} index={0} language={language} onChange={() => {}} onRemove={() => {}} />);
-      const chips = root.findAll((n) => n.props.accessibilityRole === 'radio' && typeof n.type !== 'string');
-      const unique = [...new Set(chips.map((c) => c.props.accessibilityLabel))];
-      expect(unique).toHaveLength(SKILLS.length);
-      root.findAll((n) => n.props.accessibilityRole === 'radio' && n.props.style && flat(n).flexBasis)
-        .forEach((c) => expect(flat(c).minHeight).toBeGreaterThanOrEqual(48));
-      const row = root.findAll((n) => n.props.style && flat(n) && flat(n).flexWrap === 'wrap');
-      expect(row.length).toBeGreaterThan(0);
-      expect(flat(row[0]).flexDirection).toBe(language === 'ur' ? 'row-reverse' : 'row');
+describe('Practice choices', () => {
+  test.each(['en', 'ur'])('each %s skill has a full touch target with wrap-safe text and correct direction', (language) => {
+    const root = render(<PracticeSkillPicker skills={[SKILLS[0]]} language={language} onToggle={() => {}} />);
+    const labels = SKILLS.map((skill) => {
+      const row = root.findByProps({ testID: `skill-${skill}` });
+      expect(row.props.accessibilityRole).toBe('checkbox');
+      expect(row.props.accessibilityState.checked).toBe(skill === SKILLS[0]);
+      const style = StyleSheet.flatten(row.props.style({ pressed: false }));
+      expect(style.minHeight).toBeGreaterThanOrEqual(48);
+      expect(style.flexDirection).toBe(language === 'ur' ? 'row-reverse' : 'row');
+      for (const text of row.findAllByType(Text)) expect(text.props.numberOfLines).toBeUndefined();
+      return row.props.accessibilityLabel;
     });
+    expect(new Set(labels).size).toBe(SKILLS.length);
   });
 
   test('picking a wrapped chip reports the skill once and marks it selected', () => {

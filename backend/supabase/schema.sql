@@ -48,7 +48,7 @@ create table if not exists public.child_goals (
   client_goal_id text not null,
   type text not null check (type in ('weekly_words', 'daily_minutes', 'skill')),
   target integer check (target >= 1),
-  skill text check (skill in ('naming_objects', 'naming_animals', 'naming_food', 'colours')),
+  skill text check (skill in ('naming_objects', 'naming_animals', 'naming_food', 'colours', 'sounds')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -132,6 +132,44 @@ create table if not exists public.break_events (
   created_at timestamptz not null default now(),
   unique (guardian_id, client_id)
 );
+
+-- BR-2. Serialize creation for a single parent, including simultaneous phone requests.
+-- Existing families keep their profiles even if already over the new cap.
+create or replace function public.check_child_profile_limit()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform 1 from public.guardians where id = new.guardian_id for update;
+  if (select count(*) from public.child_profiles where guardian_id = new.guardian_id) >= 5 then
+    raise sqlstate 'PT409' using message = 'child_profile_limit';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.check_child_profile_limit() from public, anon, authenticated;
+
+drop trigger if exists enforce_child_profile_limit on public.child_profiles;
+create trigger enforce_child_profile_limit
+  before insert on public.child_profiles
+  for each row execute function public.check_child_profile_limit();
+
+-- Sessions belong to one child. The client id is unique only inside a guardian's account.
+-- NOT VALID leaves any pre-existing unmatched rows alone while enforcing new writes and deletes.
+do $$
+begin
+  if not exists (
+    select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.attempts'::regclass and conname = 'attempts_guardian_session_fk'
+  ) then
+    alter table public.attempts add constraint attempts_guardian_session_fk
+      foreign key (guardian_id, session_client_id)
+      references public.sessions (guardian_id, client_id) on delete cascade not valid;
+  end if;
+end;
+$$;
 
 alter table public.guardians enable row level security;
 alter table public.child_profiles enable row level security;
@@ -302,6 +340,11 @@ begin
 end;
 $$;
 
+-- Add an optional schedule so existing goals keep their values until a parent edits them.
+alter table public.child_goals add column if not exists plan jsonb
+  check (plan is null or jsonb_typeof(plan) = 'object');
+
+-- Replace one child's plan in a transaction. Never let an old client erase a schedule.
 create or replace function public.replace_child_goals(
   p_guardian_id uuid,
   p_child_id uuid,
@@ -310,47 +353,62 @@ create or replace function public.replace_child_goals(
 returns setof public.child_goals
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
+declare
+  scheduled boolean;
 begin
-  perform 1
-    from public.child_profiles
-   where id = p_child_id
-     and guardian_id = p_guardian_id
-     for update;
-
+  perform 1 from public.child_profiles
+   where id = p_child_id and guardian_id = p_guardian_id for update;
   if not found then
     raise exception 'Child profile not found' using errcode = '23503';
   end if;
 
-  delete from public.child_goals
-   where guardian_id = p_guardian_id
-     and child_id = p_child_id;
-
-  if coalesce(jsonb_array_length(p_goals), 0) = 0 then
-    return;
+  if p_goals is null or jsonb_typeof(p_goals) <> 'array' or jsonb_array_length(p_goals) > 5 then
+    raise exception 'Invalid number of goals' using errcode = '23514';
+  end if;
+  select exists(select 1 from jsonb_array_elements(p_goals) as g(item)
+                where g.item ? 'plan') into scheduled;
+  if not scheduled and exists (
+    select 1 from public.child_goals
+    where guardian_id = p_guardian_id and child_id = p_child_id and plan is not null
+  ) then
+    raise sqlstate 'PT409' using message = 'goal_plan_upgrade_required';
+  end if;
+  if scheduled and (
+    exists(select 1 from jsonb_array_elements(p_goals) as g(item)
+           where jsonb_typeof(g.item -> 'plan') is distinct from 'object')
+    or (select count(distinct g.item ->> 'type') from jsonb_array_elements(p_goals) as g(item)) <> 3
+  ) then
+    raise exception 'Incomplete goal plan' using errcode = '23514';
   end if;
 
+  delete from public.child_goals
+   where guardian_id = p_guardian_id and child_id = p_child_id;
+
   return query
-  insert into public.child_goals (
-    guardian_id,
-    child_id,
-    client_goal_id,
-    type,
-    target,
-    skill
-  )
-  select
-    p_guardian_id,
-    p_child_id,
-    g.item ->> 'client_goal_id',
-    g.item ->> 'type',
-    nullif(g.item ->> 'target', '')::integer,
-    nullif(g.item ->> 'skill', '')
+  insert into public.child_goals (guardian_id, child_id, client_goal_id, type, target, skill, plan)
+  select p_guardian_id, p_child_id,
+    g.item ->> 'client_goal_id', g.item ->> 'type',
+    nullif(g.item ->> 'target', '')::integer, nullif(g.item ->> 'skill', ''), g.item -> 'plan'
   from jsonb_array_elements(p_goals) as g(item)
   returning *;
 end;
 $$;
+
+-- The new API must never send a scheduled goal to an older function that drops plan.
+create or replace function public.replace_child_goals_v9(
+  p_guardian_id uuid, p_child_id uuid, p_goals jsonb
+)
+returns setof public.child_goals
+language sql
+set search_path = ''
+as $$
+  select * from public.replace_child_goals(p_guardian_id, p_child_id, p_goals);
+$$;
+
+revoke all on function public.replace_child_goals_v9(uuid, uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.replace_child_goals_v9(uuid, uuid, jsonb) to service_role;
 
 revoke all on function public.bump_guardian_token_version(uuid) from public, anon, authenticated;
 revoke all on function public.set_guardian_password_atomic(uuid, text) from public, anon, authenticated;

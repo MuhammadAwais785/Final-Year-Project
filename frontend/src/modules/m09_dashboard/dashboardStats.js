@@ -1,41 +1,11 @@
-import { ACTIVITIES } from '../../utils/constants';
 import { practicePeriod } from './practiceStats';
-import { GOAL_TYPES } from '../m01_onboarding/goals';
-import { nextDifficulty, sessionsToHistory } from '../m06_difficulty/nextDifficulty';
+import { evaluateGoalsProgress } from '../m01_onboarding/goalRules';
+import { summarizeActivityLevels } from '../m06_difficulty/nextDifficulty';
+
+export { summarizeActivityLevels, evaluateGoalsProgress };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
-
-export function evaluateGoalsProgress({ goals = [], weeklySessions = [], todayMinutes = 0 }) {
-  const weeklyWords = weeklySessions.reduce((sum, s) => sum + (s.correct || 0), 0);
-
-  return goals.map((goal) => {
-    if (goal.type === GOAL_TYPES.WEEKLY_WORDS) {
-      const target = goal.target || 1;
-      return {
-        goal,
-        current: weeklyWords,
-        target,
-        percent: Math.min(100, Math.round((weeklyWords / target) * 100)),
-      };
-    }
-    if (goal.type === GOAL_TYPES.DAILY_MINUTES) {
-      const target = goal.target || 1;
-      return {
-        goal,
-        current: todayMinutes,
-        target,
-        percent: Math.min(100, Math.round((todayMinutes / target) * 100)),
-      };
-    }
-    return {
-      goal,
-      current: weeklySessions.length,
-      target: null,
-      percent: weeklySessions.length > 0 ? 100 : 0,
-    };
-  });
-}
 
 export function summarizeHintHotspots(attempts = [], limit = 4) {
   const counts = new Map();
@@ -51,17 +21,6 @@ export function summarizeHintHotspots(attempts = [], limit = 4) {
     .filter((item) => item.hints > 0)
     .sort((a, b) => b.hints - a.hints || b.attempts - a.attempts)
     .slice(0, limit);
-}
-
-/**
- * Derives current & unlocked levels per activity using M-06 nextDifficulty (BR-14).
- */
-export function summarizeActivityLevels(childId, sessions = []) {
-  return Object.values(ACTIVITIES).map((activity) => {
-    const history = sessionsToHistory(sessions, activity);
-    const { level, unlocked } = nextDifficulty(childId, activity, history);
-    return { activity, level, unlocked };
-  });
 }
 
 /**
@@ -87,8 +46,10 @@ export function summarizeStressEvents(stressSummaries = [], now = Date.now()) {
  */
 export function computeDashboardStats({
   childId = null,
+  map = null,
   sessions = [],
   attempts = [],
+  earlier = [],
   goals = [],
   stressSummaries = [],
   breakEvents = [],
@@ -98,8 +59,9 @@ export function computeDashboardStats({
   const weekCutoff = now - WEEK_MS;
   const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-  const { practice, included: weekly } = practicePeriod(sorted, 7, now);
-  const todayMinutes = Math.round(practice.daily[practice.daily.length - 1].minutes);
+  const { practice } = practicePeriod(sorted, 7, now);
+  // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
+  const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
 
   return {
@@ -112,10 +74,10 @@ export function computeDashboardStats({
     weeklyPracticed: practice.practiced,
     weeklyCorrect: practice.correct,
     weeklyStars: practice.stars,
-    goalProgress: evaluateGoalsProgress({ goals, weeklySessions: weekly, todayMinutes }),
+    goalProgress: evaluateGoalsProgress({ goals, sessions: sorted, attempts, earlier, now }),
     recentSessions: sorted.slice(0, 5),
     topHintedPrompts: summarizeHintHotspots(attempts),
-    activityLevels: summarizeActivityLevels(childId, sorted),
+    activityLevels: summarizeActivityLevels(childId, sorted, map),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,
   };

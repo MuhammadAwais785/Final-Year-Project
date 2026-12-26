@@ -99,9 +99,14 @@ test('failed manual sync preserves the count and offers a working retry', async 
 });
 
 test('a storage read failure or a wrong child in the status response cannot confirm success', async () => {
-  AsyncStorage.getItem.mockRejectedValueOnce(new Error('storage error'));
+  const read = AsyncStorage.getItem.getMockImplementation();
+  AsyncStorage.getItem.mockImplementation(async (key) => {
+    if (key === '@silent_screen/sessions/a') throw new Error('storage error');
+    return read(key);
+  });
   await act(async () => { tree = ReactTestRenderer.create(<ParentPortalScreen />); });
   expect(texts()).toContain('Could not check sync status. Try again.');
+  AsyncStorage.getItem.mockImplementation(read);
   pending = false;
   syncApi.getSyncStatus.mockResolvedValueOnce(status('b', 30));
   await act(async () => { tree.update(<ParentPortalScreen syncStatus={{ phase: 'done' }} />); });

@@ -23,7 +23,7 @@ function pinErrorKey(error, offline, fallback) {
   return isOffline(error) ? offline : fallback;
 }
 
-export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language, verifyOnly = false, verifyHint, autoLocked = false }) {
+export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForgotPin, now = Date.now, language, verifyOnly = false, verifyHint, verifyProgress, autoLocked = false }) {
   const lang = useScreenLanguage(language);
   const [mode, setMode] = useState('loading');
   const [retry, setRetry] = useState(0);
@@ -89,6 +89,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
       if (mode !== 'create') {
         setChecking(true);
         await nextFrame(); // let the filled dots and "checking" paint before the hash blocks the JS thread
+        if (!mounted.current) return;
       }
       if (mode === 'create') {
         firstPin.current = pin;
@@ -101,8 +102,10 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
       } else if (await store.checkPin(pin, (remaining) => { attemptsLeft = remaining; })) {
         const next = registerSuccess();
         await store.saveLockState(next);
-        setLock(next);
-        if (mounted.current) onUnlocked?.();
+        if (mounted.current) {
+          setLock(next);
+          onUnlocked?.();
+        }
       } else {
         const at = now();
         // A server lock (429) is saved by the store; reload it so it is not overwritten by the in-memory state.
@@ -153,7 +156,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
   const messageText = shown && (typeof t[shown.key] === 'function' ? t[shown.key](shown.n) : t[shown.key]);
 
   return (
-    <PinLayout language={lang} onBack={onBack} mode={mode} hint={hint} message={messageText}
+    <PinLayout language={lang} onBack={onBack} mode={mode} hint={hint} message={messageText} verifyProgress={verifyProgress}
       connectionIssue={connectionIssue} onRetry={() => setRetry((n) => n + 1)}
       count={entry.length} checking={checking} locked={locked}
       onDigit={pressDigit} onDelete={() => setEntry((e) => e.slice(0, -1))} onForgotPin={onForgotPin} />
@@ -162,7 +165,7 @@ export default function PinScreen({ store, pinStatus, onUnlocked, onBack, onForg
 
 // Keep the actual PIN out of the layout, including its accessibility labels.
 function PinLayout({
-  language, onBack, mode, hint, message, connectionIssue, onRetry, count, checking,
+  language, onBack, mode, hint, message, connectionIssue, onRetry, count, checking, verifyProgress,
   locked, onDigit, onDelete, onForgotPin,
 }) {
   const t = PIN_TEXT[language];
@@ -170,11 +173,11 @@ function PinLayout({
   const insets = useSafeAreaInsets();
   const rtl = language === 'ur';
   const compact = height - insets.top - insets.bottom < (rtl ? 760 : 680) || fontScale > 1.1;
-  const feedback = checking ? (mode === 'confirm' ? t.saving : t.checking) : hint;
+  const feedback = checking ? (mode === 'confirm' ? t.saving : verifyProgress || t.checking) : hint;
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <PinHeader onBack={onBack} language={language} compact={compact} />
+        <PinHeader onBack={onBack} language={language} compact={compact} disabled={checking && !!verifyProgress} />
         {mode === 'loading' ? (
           <View style={styles.notice}>
             <ActivityIndicator color={colors.brand} />

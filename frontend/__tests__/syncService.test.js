@@ -283,7 +283,7 @@ describe('M-08 syncService', () => {
     });
 
     expect(JSON.parse(storage['@silent_screen/consent/c2'])).toEqual(remoteConsent);
-    expect(saveGoals).toHaveBeenCalledWith('c2', remoteGoals);
+    expect(saveGoals).toHaveBeenCalledWith('c2', remoteGoals, { expected: null });
     expect(saveBaseline).toHaveBeenCalledWith(remoteBaseline);
     expect(addStars).toHaveBeenCalledWith('c2', 14);
   });
@@ -370,6 +370,8 @@ describe('M-08 syncService', () => {
       },
     ];
     const mergeSyncedSessions = jest.fn(async () => 1);
+    const attempts = [{ sessionClientId: 'srv-1', promptId: 'aa', status: 'recognized', hintLevel: 0, at: 150 }];
+    const getChildGameSessions = jest.fn(async () => ({ data: { sessions: remoteSessions, attempts } }));
 
     await syncChildOnboarding('c4', {
       consentStore: { loadConsent: async () => null },
@@ -388,10 +390,11 @@ describe('M-08 syncService', () => {
         getChildAvatar: async () => ({ data: { avatar: { name: null, background: 'none' } } }),
         saveChildAvatar: jest.fn(),
         getChildGameProgress: async () => ({ data: { totalStars: 0 } }),
-        getChildGameSessions: async () => ({ data: { sessions: remoteSessions } }),
+        getChildGameSessions,
       },
     });
 
-    expect(mergeSyncedSessions).toHaveBeenCalledWith('c4', remoteSessions);
+    expect(getChildGameSessions).toHaveBeenCalledWith('c4', { limit: 200, offset: 0, includeAttempts: true });
+    expect(mergeSyncedSessions).toHaveBeenCalledWith('c4', remoteSessions, attempts);
   });
 });

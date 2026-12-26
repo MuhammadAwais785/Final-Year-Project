@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { clearAvatarCache, saveAvatar } from '../src/modules/m02_avatar/avatarStore';
 import DoctorAvatar from '../src/modules/m02_avatar/DoctorAvatar';
 import { useAvatar } from '../src/modules/m02_avatar/useAvatar';

@@ -1,15 +1,15 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { httpError } = require('../utils/httpError');
+const { isSpeech, validateSpeech } = require('./speechBaseline');
 
-const MAX_ATTEMPTS = 3; // BR-5
-const REASSESS_DAYS = 30; // BR-6
-const DAY_MS = 24 * 60 * 60 * 1000;
+const { MAX_ATTEMPTS, REASSESS_DAYS, DAY_MS, nextScreeningAt } = require('../shared/baselinePolicy');
 const ALLOWED_RESULTS = new Set(['said', 'inconclusive', 'skipped']);
 const ALLOWED_STATUSES = new Set(['incomplete', 'complete']);
 const ALLOWED_KEYS = new Set([
   'baselineId',
   'childId',
   'checklistVersion',
+  'speechSchema',
   'taskIds',
   'responses',
   'attempts',
@@ -34,9 +34,8 @@ function computeEligibility(latestCompleted, now = Date.now()) {
   if (!latestCompleted?.completedAt) {
     return { canStart: true, daysRemaining: 0, nextAllowedAt: null };
   }
-  const completedMs = Date.parse(latestCompleted.completedAt);
-  const nextAllowedMs = completedMs + REASSESS_DAYS * DAY_MS;
-  if (!Number.isFinite(completedMs) || now >= nextAllowedMs) {
+  const nextAllowedMs = nextScreeningAt(latestCompleted);
+  if (!Number.isFinite(nextAllowedMs) || now >= nextAllowedMs) {
     return { canStart: true, daysRemaining: 0, nextAllowedAt: null };
   }
   return {
@@ -64,6 +63,12 @@ function validateBaselineInput(input, expectedChildId) {
   const checklistVersion = String(input.checklistVersion || '').trim();
   if (!baselineId) throw httpError(400, 'baselineId is required');
   if (!checklistVersion) throw httpError(400, 'checklistVersion is required');
+  const speech = isSpeech(checklistVersion);
+  if (input.speechSchema !== undefined && (!speech || input.speechSchema !== 2)) {
+    throw httpError(400, 'Unsupported speech schema');
+  }
+  if (speech) validateSpeech(input);
+  else if (checklistVersion.startsWith('speech-')) throw httpError(400, 'Unsupported screening version');
 
   if (input.childId !== undefined && String(input.childId) !== String(expectedChildId)) {
     throw httpError(400, 'Baseline childId does not match route child');
@@ -98,11 +103,17 @@ function validateBaselineInput(input, expectedChildId) {
       throw httpError(400, `Duplicate response for taskId '${taskId}'`);
     }
     seenResponseTaskIds.add(taskId);
-    if (!ALLOWED_RESULTS.has(r.result)) throw httpError(400, 'Invalid baseline response result');
+    if (!speech && (!ALLOWED_RESULTS.has(r.result) ||
+        Object.keys(r).some((key) => !['taskId', 'result', 'attempts'].includes(key)))) {
+      throw httpError(400, 'Invalid baseline response result');
+    }
     if (!Number.isInteger(r.attempts) || r.attempts < 1 || r.attempts > MAX_ATTEMPTS) {
       throw httpError(400, `Response attempts must be between 1 and ${MAX_ATTEMPTS} (BR-5)`);
     }
-    return { taskId, result: r.result, attempts: r.attempts };
+    const response = { taskId, result: r.result, attempts: r.attempts };
+    if (speech && r.clarity !== undefined) response.clarity = r.clarity;
+    if (speech && r.responseMs !== undefined) response.responseMs = r.responseMs;
+    return response;
   });
 
   if (!ALLOWED_STATUSES.has(input.status)) {
@@ -160,6 +171,20 @@ function toResponse(row) {
   };
 }
 
+async function findLatestCompleted(guardianId, childId) {
+  const { data, error } = await getSupabase()
+    .from('baselines')
+    .select('*')
+    .eq('guardian_id', guardianId)
+    .eq('child_id', childId)
+    .eq('status', 'complete')
+    .order('completed_at', { ascending: false })
+    .limit(1);
+
+  throwIfSupabaseError(error);
+  return data?.length ? toResponse(data[0]) : null;
+}
+
 async function findByChild(guardianId, childId, now = Date.now()) {
   const { data, error } = await getSupabase()
     .from('baselines')
@@ -195,17 +220,18 @@ async function saveForChild(guardianId, childId, input) {
 
   throwIfSupabaseError(existingError);
 
+  if (existing && (existing.child_id !== childId || existing.checklist_version !== fields.checklist_version)) {
+    throw httpError(409, 'Screening belongs to a different child or checklist');
+  }
   if (existing && existing.status === 'complete') {
     return toResponse(existing);
   }
 
   if (fields.status === 'complete') {
-    const { latestCompleted } = await findByChild(guardianId, childId);
-    if (latestCompleted && latestCompleted.baselineId !== fields.baseline_id) {
-      const elapsed = Date.parse(fields.completed_at) - Date.parse(latestCompleted.completedAt);
-      if (elapsed < REASSESS_DAYS * DAY_MS) {
-        throw httpError(409, `A new baseline assessment is allowed once every ${REASSESS_DAYS} days (BR-6)`);
-      }
+    const latestCompleted = await findLatestCompleted(guardianId, childId);
+    if (latestCompleted?.completedAt && latestCompleted.baselineId !== fields.baseline_id &&
+        Date.parse(fields.started_at) < nextScreeningAt(latestCompleted)) {
+      throw httpError(409, `A new baseline assessment is allowed once every ${REASSESS_DAYS} days (BR-6)`);
     }
   }
 
@@ -231,10 +257,4 @@ async function saveForChild(guardianId, childId, input) {
   return toResponse(data);
 }
 
-module.exports = {
-  REASSESS_DAYS,
-  computeEligibility,
-  findByChild,
-  saveForChild,
-  toResponse
-};
+module.exports = { findByChild, findLatestCompleted, saveForChild };

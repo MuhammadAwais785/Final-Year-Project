@@ -27,7 +27,7 @@ jest.mock('../src/config/db', () => {
       _inFilters: [],
       _payload: null,
       _upsertOpts: null,
-      _order: null,
+      _orders: [],
       _limit: null,
       _range: null,
       _single: false,
@@ -69,7 +69,7 @@ jest.mock('../src/config/db', () => {
         return query;
       },
       order(col, opts = {}) {
-        query._order = { col, ascending: opts.ascending !== false };
+        query._orders.push({ col, ascending: opts.ascending !== false });
         return query;
       },
       limit(n) {
@@ -158,12 +158,21 @@ jest.mock('../src/config/db', () => {
               table.splice(i, 1);
             }
           }
+          // Reproduce schema.sql's child -> session -> attempt cascade in the in-memory DB.
+          if (tableName === 'child_profiles' && deleted.length) {
+            const ids = new Set(deleted.map((r) => r.id));
+            const sessions = state.sessions.filter((s) => ids.has(s.child_id));
+            state.attempts = state.attempts.filter((a) => !sessions.some((s) =>
+              s.guardian_id === a.guardian_id && s.client_id === a.session_client_id));
+            for (const table of ['sessions', 'child_goals', 'baselines', 'consent_records', 'stress_summaries', 'break_events']) {
+              state[table] = state[table].filter((r) => !ids.has(r.child_id));
+            }
+          }
           return { data: query._maybeSingle ? (deleted[0] || null) : deleted, error: null };
         }
 
         let rows = table.filter(matches);
-        if (query._order) {
-          const { col, ascending } = query._order;
+        for (const { col, ascending } of [...query._orders].reverse()) {
           rows = [...rows].sort((a, b) => {
             if (a[col] === b[col]) return 0;
             return (a[col] < b[col] ? -1 : 1) * (ascending ? 1 : -1);
@@ -241,19 +250,26 @@ jest.mock('../src/config/db', () => {
           g.pin_locked_until = nextLocked;
           return { data: { pin_failed_attempts: nextAttempts, pin_locked_until: nextLocked, locked }, error: null };
         }
-        if (fnName === 'replace_child_goals') {
+        if (fnName === 'replace_child_goals' || fnName === 'replace_child_goals_v9') {
           const ownsChild = state.child_profiles.some(
             (c) => c.id === params.p_child_id && c.guardian_id === params.p_guardian_id
           );
           if (!ownsChild) {
             return { data: null, error: { code: '23503', message: 'Child profile not found' } };
           }
+          const scheduled = params.p_goals.some((g) => g.plan);
+          if (scheduled && fnName !== 'replace_child_goals_v9') throw new Error('Scheduled plan needs v9 RPC');
+          if (!scheduled && state.child_goals.some((g) => g.guardian_id === params.p_guardian_id &&
+              g.child_id === params.p_child_id && g.plan)) {
+            return { data: null, error: { code: 'PT409', message: 'goal_plan_upgrade_required' } };
+          }
           state.child_goals = state.child_goals.filter(
             (g) => !(g.guardian_id === params.p_guardian_id && g.child_id === params.p_child_id)
           );
           const nowIso = new Date().toISOString();
           const inserted = (params.p_goals || []).map((g) => {
-            const row = { id: `uuid-${state.nextId++}`, created_at: nowIso, updated_at: nowIso, ...g };
+            const row = { id: `uuid-${state.nextId++}`, created_at: nowIso, updated_at: nowIso,
+              guardian_id: params.p_guardian_id, child_id: params.p_child_id, ...g };
             state.child_goals.push(row);
             return row;
           });
@@ -590,11 +606,28 @@ describe('Silent Screen Syndrome Backend API', () => {
         .send({ name: 'Sara', age: 12, language: 'ur' });
       expect(badUpdate.status).toBe(400);
 
-      const deleted = await request(app)
-        .delete(`/api/profiles/${created.body._id}`)
-        .set('Authorization', `Bearer ${token}`);
+      const auth = { Authorization: `Bearer ${token}` };
+      await request(app).put('/api/auth/pin').set(auth).send({ pin: '1284' }).expect(200);
+      const path = `/api/profiles/${created.body._id}`;
+      await request(app).delete(path).set(auth).expect(400);
+      await request(app).delete(path + '/confirmed').set(auth).send({ pin: '0000' }).expect(401);
+      await request(app).delete(path + '/confirmed').set(auth)
+        .send({ pin: '1284', expectedUpdatedAt: '2020-01-01T00:00:00.000Z' }).expect(409);
+      const deleted = await request(app).delete(path + '/confirmed').set(auth)
+        .send({ pin: '1284', expectedUpdatedAt: updated.body.updatedAt });
       expect(deleted.status).toBe(200);
       expect(deleted.body.deleted).toBe(true);
+    });
+
+    test('limits each parent to five profiles without replacing a sibling', async () => {
+      const auth = { Authorization: `Bearer ${token}` };
+      for (let n = 2; n <= 5; n++) {
+        await request(app).post('/api/profiles').set(auth).send({ name: 'Child ' + n, age: 4, language: 'ur' }).expect(201);
+      }
+      await request(app).post('/api/profiles').set(auth).send({ name: 'Extra', age: 6, language: 'en' }).expect(409);
+      const list = await request(app).get('/api/profiles').set(auth).expect(200);
+      expect(list.body).toHaveLength(5);
+      expect(list.body).toContainEqual(expect.objectContaining({ _id: childId }));
     });
 
     test('prevents another guardian from modifying or deleting a child profile', async () => {
@@ -788,6 +821,86 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(fetched.status).toBe(200);
       expect(fetched.body.goals).toEqual(validGoals);
+    });
+
+    test('v9 retains the last valid plan on invalid, legacy and unsupported replacements', async () => {
+      const auth = { Authorization: `Bearer ${token}` };
+      const path = `/api/profiles/${childId}/goals`;
+      const save = (goals) => request(app).put(path).set(auth).send({ goals });
+      const plan = { start: Date.now(), offset: 300, frequency: 3, weeks: 4, reviewed: 'screening-1' };
+      const words = { id: 'w', type: 'weekly_words', target: 26, plan };
+      const daily = { id: 'd', type: 'daily_minutes', target: 5, plan };
+      const topic = { id: 's', type: 'skill', skill: 'sounds', target: 2, plan: { ...plan, title: 'آوازیں' } };
+      const goals = [words, daily, topic];
+      await save(goals).expect(200, { goals });
+      await save([words, daily]).expect(400);
+      await save([words, daily, { ...topic, id: 'd' }]).expect(400);
+      await save([{ ...words, target: 27 }, daily, topic]).expect(400);
+      await save([words, daily, { ...topic, target: 6 }]).expect(400);
+      for (const invalid of [{ frequency: 0 }, { weeks: 13 }, { offset: 900 }, { title: ' ' }, { audio: 'extra' }]) {
+        await save([words, daily, { ...topic, plan: { ...plan, ...invalid } }]).expect(400);
+      }
+      await save([{ id: 'old', type: 'daily_minutes', target: 10 }]).expect(409);
+      await request(app).get(path).set(auth).expect(200, { goals });
+      db.__state.disableRpc = true;
+      await save([{ ...words, target: 15 }, daily, topic]).expect(503);
+      await request(app).get(path).set(auth).expect(200, { goals });
+    });
+
+    test('speech screening keeps measurements, scores only clear answers and rejects extra fields', async () => {
+      const taskIds = require('../src/models/speechTasks.json');
+      const responses = taskIds.map((taskId, index) => {
+        if (index === 0) return { taskId, result: 'said', attempts: 2, clarity: 85, responseMs: 420 };
+        if (index === 1) return { taskId, result: 'incorrect', attempts: 3, clarity: 0, responseMs: 1240 };
+        return { taskId, result: index % 2 ? 'skipped' : 'inconclusive', attempts: 3 };
+      });
+      const base = {
+        baselineId: 'spoken-1', childId, checklistVersion: 'speech-v2-ur', speechSchema: 2, taskIds, responses,
+        attempts: 1, status: 'complete', baselineScore: 50, startedAt: '2026-12-01T10:00:00.000Z',
+        completedAt: '2026-12-01T10:08:00.000Z'
+      };
+      const post = (body) => request(app).post(`/api/profiles/${childId}/baselines`)
+        .set('Authorization', `Bearer ${token}`).send(body);
+      const draft = await post({ ...base, responses: responses.slice(0, 1), status: 'incomplete', baselineScore: null, completedAt: null });
+      expect(draft.status).toBe(201);
+      expect(draft.body.baseline.responses[0]).toEqual(responses[0]);
+      for (const change of [{ heard: 'private' }, { audio: 'private' }, { responseMs: 6001 }, { clarity: -1 }]) {
+        expect((await post({ ...base, responses: [{ ...responses[0], ...change }, ...responses.slice(1)] })).status).toBe(400);
+      }
+      expect((await post({ ...base, baselineScore: 5 })).status).toBe(400);
+      expect((await post({ ...base, responses: responses.slice(1) })).status).toBe(400);
+      expect((await post({ ...base, taskIds: [...taskIds].reverse() })).status).toBe(400);
+      const saved = await post(base);
+      expect(saved.status).toBe(201);
+      expect(saved.body.baseline.responses).toEqual(responses);
+      const loaded = await request(app).get(`/api/profiles/${childId}/baselines`).set('Authorization', `Bearer ${token}`);
+      expect(loaded.body.latestCompleted).toMatchObject({ baselineScore: 50, responses });
+      const savedGoals = await request(app).put(`/api/profiles/${childId}/goals`).set('Authorization', `Bearer ${token}`)
+        .send({ goals: [{ id: 'speech', type: 'skill', skill: 'sounds' }] });
+      expect(savedGoals.body.goals).toContainEqual(expect.objectContaining({ skill: 'sounds' }));
+    });
+
+    test('the first sound level agrees across games and reports, independent of report language', async () => {
+      const taskIds = require('../src/models/speechTasks.json');
+      const answers = taskIds.map((taskId, i) => {
+        if (i < 5) return { taskId, result: 'skipped', attempts: 1 };
+        if (i < 8) return { taskId, result: 'incorrect', attempts: 3, clarity: 0 };
+        return { taskId, result: 'said', attempts: 1, clarity: 90 };
+      });
+      const auth = `Bearer ${token}`;
+      const result = await request(app).post(`/api/profiles/${childId}/baselines`).set('Authorization', auth).send({
+        baselineId: 'starting-level', childId, checklistVersion: 'speech-v2-en', speechSchema: 2, taskIds, responses: answers,
+        attempts: 1, status: 'complete', baselineScore: 80, startedAt: '2026-12-01T10:00:00.000Z',
+        completedAt: '2026-12-01T10:08:00.000Z'
+      });
+      expect(result.status).toBe(201);
+      for (const path of ['games/levels', 'games/progress', 'reports/dashboard']) {
+        const response = await request(app).get(`/api/${path}/${childId}`).set('Authorization', auth);
+        expect(response.body.levels.sound_imitation).toEqual({ level: 2, unlocked: [1, 2] });
+        expect(response.body.levels.object_naming.level).toBe(1);
+      }
+      const summary = await request(app).get(`/api/reports/summary/${childId}?lang=ur`).set('Authorization', auth);
+      expect(summary.body.activityBreakdown.find((a) => a.activity === 'sound_imitation').currentLevel).toBe(2);
     });
 
     test('saves baseline screening, enforces 30-day rule (BR-6), and blocks extra fields (BR-20)', async () => {
@@ -1319,10 +1432,12 @@ describe('Silent Screen Syndrome Backend API', () => {
         });
 
       expect(db.__state.attempts).toHaveLength(1);
-
-      await request(app)
-        .delete(`/api/profiles/${childId}`)
-        .set('Authorization', `Bearer ${token}`);
+      const auth = { Authorization: `Bearer ${token}` };
+      const restore = await request(app).get(`/api/games/sessions/${childId}?includeAttempts=true`).set(auth).expect(200);
+      expect(restore.body.attempts).toEqual([expect.objectContaining({ sessionClientId: 'del-sess-1', promptId: 'apple' })]);
+      await request(app).put('/api/auth/pin').set(auth).send({ pin: '1284' }).expect(200);
+      await request(app).delete(`/api/profiles/${childId}/confirmed`).set(auth).send({ pin: '1284' }).expect(200);
+      expect(db.__state.sessions).toHaveLength(0);
 
       // Orphaned attempts belonging to deleted child's sessions are cleaned up too
       expect(db.__state.attempts).toHaveLength(0);
@@ -1562,23 +1677,24 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(lockedRes.body.locked).toBe(true);
     });
 
-    test('goal replacement preserves previous goals on fallback insert error & consent retries duplicate races', async () => {
+    test('goal replacement fails safely without the RPC and consent retries duplicate races', async () => {
       const initial = await request(app)
         .put(`/api/profiles/${childId}/goals`)
         .set('Authorization', `Bearer ${token}`)
         .send({ goals: [{ id: 'g-1', type: 'weekly_words', target: 10 }] });
       expect(initial.status).toBe(200);
 
-      // Simulate missing v6 RPC + failing insert mid-replacement
+      // No separate delete and insert should run without the RPC
       db.__state.disableRpc = true;
       db.__state.failInsertTableOnce = 'child_goals';
       const failedReplace = await request(app)
         .put(`/api/profiles/${childId}/goals`)
         .set('Authorization', `Bearer ${token}`)
         .send({ goals: [{ id: 'g-2', type: 'daily_minutes', target: 15 }] });
-      expect(failedReplace.status).toBe(400);
+      expect(failedReplace.status).toBe(503);
+      expect(db.__state.failInsertTableOnce).toBe('child_goals');
 
-      // Original goal must still be present via rollback compensation
+      // The previous goal is intact because the write was refused
       const preserved = await request(app)
         .get(`/api/profiles/${childId}/goals`)
         .set('Authorization', `Bearer ${token}`);

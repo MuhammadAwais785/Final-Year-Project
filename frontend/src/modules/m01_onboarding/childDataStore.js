@@ -1,0 +1,26 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { removeReports } from '../m10_reports/reportCache';
+
+// Restrict cleanup to the stores owned by a child. Account credentials, PIN,
+// parent preferences, and every other child's records must remain untouched.
+const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards',
+  'stress', 'breaks', 'onboarding_sync_meta'];
+const pendingPrefix = '@silent_screen/removed_child/';
+
+export async function removeChildData(id) {
+  if (!id || !/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('Invalid child ID');
+  const marker = pendingPrefix + id;
+  const keys = childStores.map((name) => `@silent_screen/${name}/${id}`);
+  keys.push(`@silent_screen/baseline/${id}/completed`, `@silent_screen/baseline/${id}/in_progress`);
+  // A crash or storage failure must not cause a second server DELETE.
+  // If storage is full, still attempt to free the data.
+  await AsyncStorage.setItem(marker, '1').catch(() => {});
+  await Promise.all([AsyncStorage.removeMany(keys), removeReports(id)]);
+  await AsyncStorage.removeItem(marker);
+}
+
+export async function retryChildCleanup() {
+  const keys = await AsyncStorage.getAllKeys();
+  const ids = keys.filter((key) => key.startsWith(pendingPrefix)).map((key) => key.slice(pendingPrefix.length));
+  await Promise.all(ids.map(removeChildData));
+}

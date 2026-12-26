@@ -28,9 +28,9 @@ export const GAMES = [
 export const BALLOON_GAME = { id: 'blow_balloon', icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
 
 const TEXT = {
-  en: { greeting: GREETING.en, title: 'My games', exit: 'Grown-ups: hold to exit',
+  en: { greeting: GREETING.en, title: 'My games', exit: 'Grown-ups: hold to exit', suggested: 'Try this',
     more: `Grown-ups: hold for ${PLAY_LIMIT.EXTRA_MINUTES} more minutes`, moreHint: 'Press and hold to add play time' },
-  ur: { greeting: GREETING.ur, title: 'میرے کھیل', exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں',
+  ur: { greeting: GREETING.ur, title: 'میرے کھیل', exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں', suggested: 'یہ کھیلیں',
     more: `والدین: مزید ${PLAY_LIMIT.EXTRA_MINUTES} منٹ کے لیے دبا کر رکھیں`, moreHint: 'وقت بڑھانے کے لیے دبا کر رکھیں' },
 };
 
@@ -41,7 +41,8 @@ const TEXT = {
  * After the day's play time (PLAY_LIMIT) the games give way to a rest message; a grown-up can hold a button for more time.
  * Checked only here, so a round is never cut short. The balloon game is not timed: it saves no session.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, balloonProps, loadSessions = getSessions, now = Date.now }) {
+export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, focus, sessions,
+  balloonProps, loadSessions = getSessions, now = Date.now }) {
   const [balloonOpen, setBalloonOpen] = useState(false);
   const [bonus, setBonus] = useState(0); // stars from the balloon game, until the parent's count catches up
   useEffect(() => setBonus(0), [stars]);
@@ -58,15 +59,16 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
   const [extra, setExtra] = useState({ childId: null, allowed: 0 }); // time a grown-up added for this child
   // `stars` and `levels` are reloaded each time the screen is shown again, so this runs after every game.
   useEffect(() => {
-    if (!childId) return undefined;
+    if (!childId || sessions) return undefined;
     let active = true;
     loadSessions(childId)
-      .then((sessions) => { if (active) setPlayed({ childId, minutes: minutesPlayedToday(sessions, now()) }); })
+      .then((stored) => { if (active) setPlayed({ childId, minutes: minutesPlayedToday(stored, now()) }); })
       .catch(() => {}); // unreadable storage must not block the games
     return () => { active = false; };
-  }, [childId, stars, levels, loadSessions, now]);
-  const resting = !!childId && played.childId === childId
-    && needsRest(played.minutes, extra.childId === childId ? Math.max(PLAY_LIMIT.DAILY_MINUTES, extra.allowed) : undefined);
+  }, [childId, stars, levels, sessions, loadSessions, now]);
+  const minutes = sessions ? minutesPlayedToday(sessions, now()) : played.childId === childId ? played.minutes : 0;
+  const resting = !!childId && needsRest(minutes,
+    extra.childId === childId ? Math.max(PLAY_LIMIT.DAILY_MINUTES, extra.allowed) : undefined);
   const greeting = resting ? REST[language] : text.greeting(name);
   const { speaking, replay, stop: stopGreeting } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
 
@@ -79,11 +81,17 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
     const balloon = game.id === BALLOON_GAME.id;
     const entry = !balloon && levels?.[game.id];
     const hasLevel = LEVELS.includes(entry?.level);
+    const suggested = !!focus?.[game.id]?.length;
+    const badgeLabel = [suggested && text.suggested, hasLevel && levelSummary(entry.level, language)]
+      .filter(Boolean).join(rtl ? '، ' : ', ');
     return <GameTile key={game.id} testID={`game-${game.id}`}
       title={game.title[language]} icon={game.icon} tone={game.tone} language={language}
       horizontal={single} size={pictureSize}
-      badge={hasLevel ? <LevelBadges {...entry} language={language} tone={game.tone} /> : undefined}
-      badgeLabel={hasLevel ? levelSummary(entry.level, language) : undefined}
+      badge={<>
+        {suggested && <Text style={[textStyle('labelSm', language), styles.suggestion]}>{text.suggested}</Text>}
+        {hasLevel && <LevelBadges {...entry} language={language} tone={game.tone} />}
+      </>}
+      badgeLabel={badgeLabel}
       onPress={() => {
         if (!balloon) return onSelectGame?.(game.id);
         stopGreeting();
@@ -102,7 +110,7 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
     {resting ? <View style={styles.rest}>
       <StoryPicture name="moon" size={136} />
       <HoldToExitButton label={text.more} hint={text.moreHint} language={language}
-        onExit={() => setExtra({ childId, allowed: played.minutes + PLAY_LIMIT.EXTRA_MINUTES })} />
+        onExit={() => setExtra({ childId, allowed: minutes + PLAY_LIMIT.EXTRA_MINUTES })} />
     </View> : <View style={styles.games}>
       {single ? [...GAMES, BALLOON_GAME].map(tile) : <>
         <View style={row}>{tile(GAMES[0])}{tile(GAMES[1])}</View>
@@ -119,4 +127,6 @@ const styles = StyleSheet.create({
   greeting: { padding: spacing.md, minHeight: 156, justifyContent: 'center' },
   rest: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   games: { gap: 12 },
+  suggestion: { alignSelf: 'center', color: colors.onPrimary, backgroundColor: colors.brand,
+    textAlign: 'center', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, overflow: 'hidden' },
 });

@@ -4,7 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import GameTile from '../src/components/GameTile';
 import HoldToExitButton from '../src/components/HoldToExitButton';
 import SpeechBubble from '../src/components/SpeechBubble';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';
 import { REST } from '../src/modules/m03_games/homeText';
 import { minutesPlayedToday, needsRest } from '../src/modules/m03_games/playLimit';

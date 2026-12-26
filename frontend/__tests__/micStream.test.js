@@ -1,11 +1,14 @@
 // The real micStream with a fake native module: nothing is recorded (BR-20).
 jest.unmock('../src/modules/m04_speech_ai/micStream');
-jest.mock('@fugood/react-native-audio-pcm-stream', () => ({
-  __esModule: true,
-  default: { init: jest.fn(), on: jest.fn(), start: jest.fn(), stop: jest.fn() },
+jest.mock('react-native', () => ({
+  Platform: { OS: 'android' },
+  NativeModules: { RNLiveAudioStream: { init: jest.fn(), start: jest.fn(), stop: jest.fn() } },
+  DeviceEventEmitter: { addListener: jest.fn() },
+  NativeEventEmitter: jest.fn(),
 }));
 
-const LiveAudioStream = require('@fugood/react-native-audio-pcm-stream').default;
+const { NativeModules, DeviceEventEmitter, NativeEventEmitter } = require('react-native');
+const LiveAudioStream = NativeModules.RNLiveAudioStream;
 const { micStream } = require('../src/modules/m04_speech_ai/micStream');
 
 let clock = Date.now();
@@ -14,6 +17,7 @@ beforeEach(() => {
   clock += 1e6; // the module remembers when it last stopped, so each test starts later than the last
   jest.setSystemTime(clock);
   Object.values(LiveAudioStream).forEach((f) => f.mockReset());
+  DeviceEventEmitter.addListener.mockReset().mockImplementation(() => ({ remove: jest.fn() }));
   LiveAudioStream.init.mockResolvedValue(undefined);
 });
 afterEach(async () => {
@@ -32,16 +36,63 @@ test('init never asks for a wav file and start follows init', async () => {
   expect(LiveAudioStream.start).toHaveBeenCalledTimes(1);
 });
 
-test('chunks reach the handler until stop', async () => {
+test('Android subscribes directly to device data and removes only its subscription on stop', async () => {
   const handler = jest.fn();
   micStream.start(handler);
   await settle();
-  const listener = LiveAudioStream.on.mock.calls[0][1];
+  expect(NativeEventEmitter).not.toHaveBeenCalled();
+  expect(DeviceEventEmitter.addListener).toHaveBeenCalledWith('data', expect.any(Function));
+  const listener = DeviceEventEmitter.addListener.mock.calls[0][1];
+  const { remove } = DeviceEventEmitter.addListener.mock.results[0].value;
   listener('abc');
   expect(handler).toHaveBeenCalledWith('abc');
-  micStream.stop();
+  const stopped = micStream.stop();
   listener('def');
+  await stopped;
   expect(handler).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+test('reopening the microphone cannot deliver stale events to either handler', async () => {
+  const first = jest.fn();
+  const second = jest.fn();
+  await micStream.start(first);
+  const previous = DeviceEventEmitter.addListener.mock.calls[0][1];
+  const restarted = micStream.start(second);
+  await settle();
+  await restarted;
+  expect(DeviceEventEmitter.addListener.mock.results[0].value.remove).toHaveBeenCalledTimes(1);
+  previous('late');
+  DeviceEventEmitter.addListener.mock.calls[1][1]('current');
+  expect(first).not.toHaveBeenCalled();
+  expect(second.mock.calls).toEqual([['current']]);
+});
+
+test('a native start failure releases its subscription and allows retry', async () => {
+  LiveAudioStream.start.mockImplementationOnce(() => { throw new Error('busy'); });
+  await expect(micStream.start(jest.fn())).rejects.toThrow('busy');
+  expect(DeviceEventEmitter.addListener.mock.results[0].value.remove).toHaveBeenCalledTimes(1);
+  const retry = micStream.start(jest.fn());
+  await settle();
+  await retry;
+  expect(LiveAudioStream.start).toHaveBeenCalledTimes(2);
+});
+
+test('iOS uses the recorder’s native emitter and removes the listener on stop', async () => {
+  const subscription = { remove: jest.fn() };
+  const emitter = { addListener: jest.fn(() => subscription) };
+  let ios;
+  jest.isolateModules(() => {
+    const rn = require('react-native');
+    rn.Platform.OS = 'ios';
+    rn.NativeEventEmitter.mockImplementation(() => emitter);
+    ios = require('../src/modules/m04_speech_ai/micStream').micStream;
+    expect(rn.NativeEventEmitter).toHaveBeenCalledWith(rn.NativeModules.RNLiveAudioStream);
+  });
+  await ios.start(jest.fn());
+  expect(emitter.addListener).toHaveBeenCalledWith('data', expect.any(Function));
+  await ios.stop();
+  expect(subscription.remove).toHaveBeenCalledTimes(1);
 });
 
 test('a slow init of a cancelled run cannot interleave with the next run', async () => {
@@ -62,7 +113,7 @@ test('a slow init of a cancelled run cannot interleave with the next run', async
   release();
   await settle();
   expect(order).toEqual(['init1-done', 'stop', 'init2', 'start']);
-  LiveAudioStream.on.mock.calls.at(-1)[1]('x');
+  DeviceEventEmitter.addListener.mock.calls.at(-1)[1]('x');
   expect(second).toHaveBeenCalledWith('x');
   expect(first).not.toHaveBeenCalled();
 });

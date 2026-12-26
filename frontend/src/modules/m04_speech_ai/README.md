@@ -24,11 +24,25 @@ speechRecognizer.cancel()
 | Output | Type | Meaning |
 | --- | --- | --- |
 | `heard` | `string \| null` | Best guess of the word said; `null` if no speech |
-| `confidence` | `number` 0–1 | How sure the model is |
-| `score` | `number` 0–100 | Pronunciation clarity (BR-23) |
+| `confidence` | `number` 0–1 | Reliability estimate from the audio and transcript. It is a heuristic, separate from model probability. |
+| `score` | `number` 0–100 | Estimated match with an accepted answer (BR-23) |
 | `status` | see below | The result the game acts on |
 
 `cancel()` stops listening at once. A pending `recognize()` then resolves with `status: 'no_response'`.
+
+## M01 voice screening
+
+The screening passes `screening: true` and an `onPhase` callback. The recorder signals `listening` once capture starts and `processing` after capture stops. `responseMs` estimates the first sustained speech onset from the captured frames. It excludes prompt playback, model startup and transcription. If onset cannot be measured, the result omits that measurement from the average.
+
+All three sections use the child's language model. Screening supplies no expected answer to Whisper and requires a transcript to accept a sound. A microphone, permission or model failure sets `error` so the parent can retry without spending a child's attempt. The controller discards late results and removes transcripts before handing measurements to the scoring code.
+
+The Urdu model was trained on words. Verify isolated sounds separately on real devices. Clarity and response times are practice estimates. The simulated tests do not establish accuracy with children.
+
+## Microphone events
+
+Speech recognition and the balloon game share `micStream.js`. The installed `@fugood/react-native-audio-pcm-stream` package supplies the native `RNLiveAudioStream` recorder on both platforms. Android sends its `data` events through `DeviceEventEmitter`. The iOS recorder uses `NativeEventEmitter` to track subscriptions. Keep the native dependency installed even though the app calls the recorder directly.
+
+Stopping a run immediately blocks its remaining chunks. The stream removes its own subscription when the recorder stops, including after a failed start. The tests in `__tests__/micStream.test.js` use simulated chunks. On a phone, open the balloon game twice and then a speech game to check microphone handoff.
 
 ## Status rule (apply in this order)
 

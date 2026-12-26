@@ -6,7 +6,7 @@ import HoldToExitButton, { HOLD_MS } from '../src/components/HoldToExitButton';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StoryPicture from '../src/components/StoryPicture';
 import StarCounter from '../src/components/StarCounter';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import LevelBadges from '../src/modules/m03_games/LevelBadges';
 import ChildHomeScreen, { GAMES } from '../src/modules/m03_games/ChildHomeScreen';
 

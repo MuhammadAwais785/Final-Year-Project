@@ -1,45 +1,21 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { validateAvatarInput } = require('../services/avatarValidator');
-const { badRequest } = require('../utils/httpError');
-const Attempt = require('./Attempt');
+const { badRequest, httpError } = require('../utils/httpError');
+const { CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT, validateChildFields } = require('../shared/childProfilePolicy');
 
-const MIN_AGE = 3;
-const MAX_AGE = 7;
-const MAX_NAME_LENGTH = 30;
-const LANGUAGES = new Set(['en', 'ur']);
+const profileErrors = {
+  nameRequired: 'Child name is required',
+  nameTooLong: `Child name must be ${CHILD_NAME_MAX_LENGTH} characters or fewer`,
+  ageRange: `Child age must be an integer between ${CHILD_AGE.MIN} and ${CHILD_AGE.MAX} (BR-1)`,
+  languageRequired: "Language must be 'en' or 'ur'"
+};
 
-/**
- * Validates and normalizes child profile fields against BR-1 (age 3-7) and UI-8 (en/ur).
- */
-function validateProfileFields({ name, age, language }, { partial = false } = {}) {
-  const payload = {};
-
-  if (!partial || name !== undefined) {
-    const trimmed = String(name || '').trim();
-    if (!trimmed) throw badRequest('Child name is required');
-    if (trimmed.length > MAX_NAME_LENGTH) {
-      throw badRequest(`Child name must be ${MAX_NAME_LENGTH} characters or fewer`);
-    }
-    payload.name = trimmed;
-  }
-
-  if (!partial || age !== undefined) {
-    const parsedAge = Number(age);
-    if (!Number.isInteger(parsedAge) || parsedAge < MIN_AGE || parsedAge > MAX_AGE) {
-      throw badRequest(`Child age must be an integer between ${MIN_AGE} and ${MAX_AGE} (BR-1)`);
-    }
-    payload.age = parsedAge;
-  }
-
-  if (!partial || language !== undefined) {
-    const lang = language === undefined ? 'en' : language;
-    if (!LANGUAGES.has(lang)) {
-      throw badRequest("Language must be 'en' or 'ur'");
-    }
-    payload.language = lang;
-  }
-
-  return payload;
+function validateProfileFields({ name, age, language }, options) {
+  // Older API clients can submit a numeric string. The mobile picker supplies an integer.
+  const fields = { name, age: typeof age === 'string' ? Number(age) : age, language };
+  const result = validateChildFields(fields, options);
+  if (!result.ok) throw badRequest(profileErrors[Object.values(result.errors)[0]]);
+  return result.value;
 }
 
 /**
@@ -87,7 +63,13 @@ async function findByIdForGuardian(id, guardianId) {
 
 async function create({ guardianId, name, age, language }) {
   const fields = validateProfileFields({ name, age, language });
-  const { data, error } = await getSupabase()
+  const db = getSupabase();
+  const limitReached = () => httpError(409, `A parent can have up to ${PROFILE_LIMIT} child profiles`);
+  const existing = await db.from('child_profiles').select('id').eq('guardian_id', guardianId).limit(PROFILE_LIMIT);
+  throwIfSupabaseError(existing.error);
+  if (existing.data?.length >= PROFILE_LIMIT) throw limitReached();
+
+  const { data, error } = await db
     .from('child_profiles')
     .insert({
       guardian_id: guardianId,
@@ -98,8 +80,29 @@ async function create({ guardianId, name, age, language }) {
     .select('*')
     .single();
 
+  // The database serializes competing creates from different phones.
+  if (error?.code === 'PT409' && error.message === 'child_profile_limit') throw limitReached();
   throwIfSupabaseError(error);
   return toResponse(data);
+}
+
+// Match the exact version shown to the parent. A stale phone should never
+// overwrite a newly edited profile or remove one after its details changed.
+async function writeOwnedProfile(query, id, guardianId, version, columns) {
+  let owned = query.eq('id', id).eq('guardian_id', guardianId);
+  if (version !== undefined) {
+    if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) {
+      throw badRequest('Invalid profile version');
+    }
+    owned = owned.eq('updated_at', version);
+  }
+
+  const { data, error } = await owned.select(columns).maybeSingle();
+  throwIfSupabaseError(error);
+  if (!data && version && await findByIdForGuardian(id, guardianId)) {
+    throw httpError(409, 'Child profile has changed');
+  }
+  return data;
 }
 
 async function updateForGuardian(id, guardianId, updates) {
@@ -108,15 +111,8 @@ async function updateForGuardian(id, guardianId, updates) {
     throw badRequest('At least one profile field (name, age, language) is required');
   }
 
-  const { data, error } = await getSupabase()
-    .from('child_profiles')
-    .update({ ...fields, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('guardian_id', guardianId)
-    .select('*')
-    .maybeSingle();
-
-  throwIfSupabaseError(error);
+  const query = getSupabase().from('child_profiles').update({ ...fields, updated_at: new Date().toISOString() });
+  const data = await writeOwnedProfile(query, id, guardianId, updates.expectedUpdatedAt, '*');
   return data ? toResponse(data) : null;
 }
 
@@ -142,41 +138,19 @@ async function updateAvatarForGuardian(id, guardianId, avatarInput) {
 }
 
 /**
- * Permanently removes a child profile and cleans up attempts belonging to its sessions.
+ * Foreign keys cascade through sessions to attempts in the same transaction (migration v8).
  */
-async function removeForGuardian(id, guardianId) {
-  const { data: childSessions, error: sessionsErr } = await getSupabase()
-    .from('sessions')
-    .select('client_id')
-    .eq('guardian_id', guardianId)
-    .eq('child_id', id);
-
-  throwIfSupabaseError(sessionsErr);
-  const sessionClientIds = (childSessions || []).map((s) => s.client_id).filter(Boolean);
-
-  const { data, error } = await getSupabase()
-    .from('child_profiles')
-    .delete()
-    .eq('id', id)
-    .eq('guardian_id', guardianId)
-    .select('id')
-    .maybeSingle();
-
-  throwIfSupabaseError(error);
-  if (!data) return null;
-
-  await Attempt.removeBySessionClientIds(guardianId, sessionClientIds);
-  return { id: data.id, deleted: true };
+async function removeForGuardian(id, guardianId, version) {
+  const query = getSupabase().from('child_profiles').delete();
+  const data = await writeOwnedProfile(query, id, guardianId, version, 'id');
+  return data ? { id: data.id, deleted: true } : null;
 }
 
 module.exports = {
-  MIN_AGE,
-  MAX_AGE,
   findByGuardian,
   findByIdForGuardian,
   create,
   updateForGuardian,
   updateAvatarForGuardian,
-  removeForGuardian,
-  toResponse
+  removeForGuardian
 };

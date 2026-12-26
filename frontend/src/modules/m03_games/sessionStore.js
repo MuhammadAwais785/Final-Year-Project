@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
+import { retainGoalHistory } from '../m01_onboarding/goalHistory';
 import { summarize } from './round';
 
 /**
@@ -33,7 +34,7 @@ const toAttempt = (sessionClientId, a) => ({
   ...(a.judgedBy ? { judgedBy: a.judgedBy } : {}), // 'parent' in helper mode; kept on the phone (sync sends its own fields)
 });
 
-const EMPTY = { sessions: [], attempts: [] };
+const EMPTY = { sessions: [], attempts: [], earlier: [] };
 
 // A damaged record reads as empty, so it can never block saving.
 async function read(childId) {
@@ -42,7 +43,11 @@ async function read(childId) {
   try {
     const s = JSON.parse(raw);
     const ok = (x) => x && typeof x === 'object';
-    return { sessions: Array.isArray(s?.sessions) ? s.sessions.filter((x) => ok(x) && x.clientId) : [], attempts: Array.isArray(s?.attempts) ? s.attempts.filter(ok) : [] };
+    return {
+      sessions: Array.isArray(s?.sessions) ? s.sessions.filter((x) => ok(x) && x.clientId) : [],
+      attempts: Array.isArray(s?.attempts) ? s.attempts.filter(ok) : [],
+      earlier: Array.isArray(s?.earlier) ? s.earlier : [],
+    };
   } catch {
     return EMPTY;
   }
@@ -68,6 +73,16 @@ function trim(sessions) {
   });
 }
 
+async function writeHistory(childId, allSessions, attempts, earlier) {
+  const sessions = trim(allSessions);
+  const kept = new Set(sessions.map((s) => s.clientId));
+  const dropped = allSessions.filter((s) => !kept.has(s.clientId));
+  // If optional goal storage is unreadable, keep the full data for the next write.
+  const retained = await retainGoalHistory(childId, earlier, dropped, attempts, kept).catch(() => null);
+  if (!retained) return write(childId, { sessions: allSessions, attempts, earlier });
+  return write(childId, { sessions, attempts: attempts.filter((a) => kept.has(a.sessionClientId)), earlier: retained });
+}
+
 /** Saves one round as a session plus its attempts and returns the session. */
 export function saveSession(childId, input) {
   if (!childId) return Promise.reject(new Error('childId required'));
@@ -76,11 +91,16 @@ export function saveSession(childId, input) {
     const stored = await read(childId);
     const session = toSession(childId, input);
     const attempts = (input.round.attemptLog ?? []).map((a) => toAttempt(session.clientId, a));
-    const sessions = trim([...stored.sessions, session]);
-    const kept = new Set(sessions.map((s) => s.clientId));
-    await write(childId, { sessions, attempts: [...stored.attempts, ...attempts].filter((a) => kept.has(a.sessionClientId)) });
+    await writeHistory(childId, [...stored.sessions, session], [...stored.attempts, ...attempts], stored.earlier);
     return session;
   });
+}
+
+/** Read both collections from the same storage revision. */
+export async function getPracticeHistory(childId) {
+  if (!childId) return EMPTY;
+  const { sessions, attempts, earlier } = await read(childId);
+  return { sessions: [...sessions].reverse(), attempts, earlier };
 }
 
 /** Sessions for one child, newest first. */
@@ -118,14 +138,18 @@ export function markSynced(childId, clientIds) {
  * Merges synced sessions restored from the backend onto this phone (BR-20 metadata only).
  * Keeps all existing local unsynced/synced sessions untouched and restores oldest-first order for M-06 levels.
  */
-export function mergeSyncedSessions(childId, remoteSessions = []) {
+export function mergeSyncedSessions(childId, remoteSessions = [], remoteAttempts = []) {
   if (!childId || !Array.isArray(remoteSessions) || remoteSessions.length === 0) return Promise.resolve(0);
   const allowedActivities = new Set(Object.values(ACTIVITIES));
   return enqueue(childId, async () => {
     const stored = await read(childId);
     const existingIds = new Set(stored.sessions.map((s) => s.clientId));
     const additions = remoteSessions
-      .filter((s) => s && s.clientId && !existingIds.has(s.clientId) && allowedActivities.has(s.activity))
+      .filter((s) => {
+        if (!s?.clientId || s.childId !== childId || existingIds.has(s.clientId) || !allowedActivities.has(s.activity)) return false;
+        existingIds.add(s.clientId);
+        return true;
+      })
       .map((s) => ({
         clientId: s.clientId,
         childId,
@@ -139,17 +163,21 @@ export function mergeSyncedSessions(childId, remoteSessions = []) {
         partial: Boolean(s.partial),
         synced: true,
       }));
-    if (additions.length === 0) return 0;
+    const restoredIds = new Set(remoteSessions.filter((s) => s?.childId === childId).map((s) => s.clientId));
+    const keyOf = (a) => JSON.stringify([a.sessionClientId, a.promptId, a.at]);
+    const seen = new Set(stored.attempts.map(keyOf));
+    const restored = [];
+    for (const a of remoteAttempts) {
+      if (!restoredIds.has(a?.sessionClientId) || !a.promptId || !Number.isFinite(a.at) || seen.has(keyOf(a))) continue;
+      seen.add(keyOf(a));
+      restored.push(toAttempt(a.sessionClientId, a));
+    }
+    if (!additions.length && !restored.length) return 0;
 
     const combined = [...additions, ...stored.sessions].sort(
       (a, b) => (a.endedAt || a.startedAt || 0) - (b.endedAt || b.startedAt || 0),
     );
-    const sessions = trim(combined);
-    const kept = new Set(sessions.map((s) => s.clientId));
-    await write(childId, {
-      sessions,
-      attempts: stored.attempts.filter((a) => kept.has(a.sessionClientId)),
-    });
+    await writeHistory(childId, combined, [...stored.attempts, ...restored], stored.earlier);
     return additions.length;
   });
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { API_URL } from '../../api/client';
+import { removeChildData } from '../m01_onboarding/childDataStore';
 import { syncWithRetry } from './syncService';
 import { syncPhase } from './syncResult';
 
@@ -72,7 +73,15 @@ export function createSyncScheduler(publish, sync = syncWithRetry) {
     updateChildren(ids) {
       const previous = children;
       children = new Set(ids.filter(Boolean));
-      for (const id of previous) if (!children.has(id)) jobs.delete(id);
+      for (const id of previous) {
+        if (children.has(id)) continue;
+        const running = jobs.get(id);
+        jobs.delete(id);
+        // An already-started local restore may settle after the profile was removed.
+        running?.promise.then(() => {
+          if (!children.has(id)) return removeChildData(id);
+        }).catch(() => {});
+      }
       for (const id of children) if (!previous.has(id)) run(id);
     },
     network(state) {

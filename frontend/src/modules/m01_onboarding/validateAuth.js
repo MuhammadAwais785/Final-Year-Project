@@ -1,105 +1,61 @@
 import { AUTH_LIMITS, AUTH_TEXT } from './authText';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const asText = (raw) => typeof raw === 'string' ? raw : '';
+const errorCopy = (language) => AUTH_TEXT[language]?.errors || AUTH_TEXT.en.errors;
 
-function errorCopy(language) {
-  return AUTH_TEXT[language]?.errors || AUTH_TEXT.en.errors;
+function emailFields(raw, text) {
+  const email = asText(raw).trim().toLowerCase();
+  const valid = email.length <= 254 && EMAIL_RE.test(email);
+  return { email, errors: valid ? {} : { email: text.emailInvalid } };
 }
 
-function normalizedEmail(raw) {
-  return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+function newPasswordError(password, text) {
+  if (password.length < AUTH_LIMITS.PASSWORD_MIN_LENGTH) return text.passwordShort;
+  if (password.length > AUTH_LIMITS.PASSWORD_MAX_LENGTH) return text.passwordTooLong;
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return text.passwordWeak;
+  }
+  return null;
 }
 
-export function validateEmailOnly(email = '', language = 'en') {
-  const t = errorCopy(language);
-  const cleanEmail = normalizedEmail(email);
-  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_RE.test(cleanEmail)) {
-    return { ok: false, errors: { email: t.emailInvalid } };
-  }
-  return { ok: true, value: { email: cleanEmail } };
+function result(errors, value) {
+  return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
 }
 
-/**
- * Validates guardian login inputs (pure, UI-8 bilingual messages).
- */
-export function validateLogin({ email = '', password = '' }, language = 'en') {
-  const t = errorCopy(language);
-  const errors = {};
-  const cleanEmail = normalizedEmail(email);
-  const pass = typeof password === 'string' ? password : '';
-
-  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_RE.test(cleanEmail)) {
-    errors.email = t.emailInvalid;
-  }
-  if (!pass) {
-    errors.password = t.passwordRequired;
-  }
-
-  return Object.keys(errors).length
-    ? { ok: false, errors }
-    : { ok: true, value: { email: cleanEmail, password: pass } };
+export function validateEmailOnly(raw, language = 'en') {
+  const { email, errors } = emailFields(raw, errorCopy(language));
+  return result(errors, { email });
 }
 
-/**
- * Validates guardian registration inputs (pure, UI-8 bilingual messages).
- */
-export function validateRegister(
-  { name = '', email = '', password = '', confirmPassword = '' },
-  language = 'en',
-) {
-  const t = errorCopy(language);
-  const errors = {};
-  const cleanName = typeof name === 'string' ? name.trim() : '';
-  const cleanEmail = normalizedEmail(email);
-  const pass = typeof password === 'string' ? password : '';
-  const confirm = typeof confirmPassword === 'string' ? confirmPassword : '';
-
-  if (!cleanName) errors.name = t.nameRequired;
-  else if (cleanName.length > AUTH_LIMITS.NAME_MAX_LENGTH) errors.name = t.nameTooLong;
-
-  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_RE.test(cleanEmail)) {
-    errors.email = t.emailInvalid;
-  }
-
-  if (pass.length < AUTH_LIMITS.PASSWORD_MIN_LENGTH) {
-    errors.password = t.passwordShort;
-  } else if (pass.length > AUTH_LIMITS.PASSWORD_MAX_LENGTH) {
-    errors.password = t.passwordTooLong;
-  } else if (!/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass) || !/[^A-Za-z0-9]/.test(pass)) {
-    errors.password = t.passwordWeak;
-  }
-
-  if (confirm !== pass) {
-    errors.confirmPassword = t.passwordMismatch;
-  }
-
-  return Object.keys(errors).length
-    ? { ok: false, errors }
-    : { ok: true, value: { name: cleanName, email: cleanEmail, password: pass } };
+export function validateLogin(fields, language = 'en') {
+  const text = errorCopy(language);
+  const { email, errors } = emailFields(fields.email, text);
+  const password = asText(fields.password);
+  if (!password) errors.password = text.passwordRequired;
+  return result(errors, { email, password });
 }
 
-export function validateResetPassword({ email = '', code = '', newPassword = '' }, language = 'en') {
-  const t = errorCopy(language);
-  const errors = {};
-  const cleanEmail = normalizedEmail(email);
-  const cleanCode = typeof code === 'string' ? code.trim() : '';
-  const pass = typeof newPassword === 'string' ? newPassword : '';
+export function validateRegister(fields, language = 'en') {
+  const text = errorCopy(language);
+  const { email, errors } = emailFields(fields.email, text);
+  const name = asText(fields.name).trim();
+  const password = asText(fields.password);
+  const issue = newPasswordError(password, text);
+  if (!name) errors.name = text.nameRequired;
+  else if (name.length > AUTH_LIMITS.NAME_MAX_LENGTH) errors.name = text.nameTooLong;
+  if (issue) errors.password = issue;
+  if (asText(fields.confirmPassword) !== password) errors.confirmPassword = text.passwordMismatch;
+  return result(errors, { name, email, password });
+}
 
-  if (!cleanEmail || cleanEmail.length > 254 || !EMAIL_RE.test(cleanEmail)) {
-    errors.email = t.emailInvalid;
-  }
-  if (!cleanCode) {
-    errors.code = t.codeRequired;
-  }
-  if (pass.length < AUTH_LIMITS.PASSWORD_MIN_LENGTH) {
-    errors.password = t.passwordShort;
-  } else if (pass.length > AUTH_LIMITS.PASSWORD_MAX_LENGTH) {
-    errors.password = t.passwordTooLong;
-  } else if (!/[a-z]/.test(pass) || !/[A-Z]/.test(pass) || !/\d/.test(pass) || !/[^A-Za-z0-9]/.test(pass)) {
-    errors.password = t.passwordWeak;
-  }
-
-  return Object.keys(errors).length
-    ? { ok: false, errors }
-    : { ok: true, value: { email: cleanEmail, code: cleanCode, newPassword: pass } };
+export function validateResetPassword(fields, language = 'en') {
+  const text = errorCopy(language);
+  const { email, errors } = emailFields(fields.email, text);
+  const code = asText(fields.code).trim();
+  const newPassword = asText(fields.newPassword);
+  const issue = newPasswordError(newPassword, text);
+  if (!code) errors.code = text.codeRequired;
+  if (issue) errors.password = issue;
+  return result(errors, { email, code, newPassword });
 }

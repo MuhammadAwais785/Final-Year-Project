@@ -7,8 +7,11 @@ const ConsentRecord = require('../models/ConsentRecord');
 const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
 const { requireOwnedChild } = require('../middleware/ownedChild');
+const { createRateLimiter } = require('../middleware/rateLimit');
+const { requireParentPin } = require('../controllers/authController');
 
 const ownedChild = requireOwnedChild('id');
+const removalLimiter = createRateLimiter({ keyGenerator: (req) => req.guardianId });
 
 router.get('/', requireAuth, async (req, res) => {
   const profiles = await ChildProfile.findByGuardian(req.guardianId);
@@ -34,8 +37,9 @@ async function updateProfile(req, res) {
 router.put('/:id', requireAuth, updateProfile);
 router.patch('/:id', requireAuth, updateProfile);
 
-router.delete('/:id', requireAuth, async (req, res) => {
-  const deleted = await ChildProfile.removeForGuardian(req.params.id, req.guardianId);
+// New phones target /confirmed so an older deployment cannot silently ignore the PIN.
+router.delete(['/:id', '/:id/confirmed'], requireAuth, removalLimiter, ownedChild, requireParentPin, async (req, res) => {
+  const deleted = await ChildProfile.removeForGuardian(req.params.id, req.guardianId, req.body?.expectedUpdatedAt);
   if (!deleted) return res.status(404).json({ message: 'Child profile not found' });
   return res.json(deleted);
 });
@@ -51,11 +55,9 @@ router.put('/:id/avatar', requireAuth, ownedChild, async (req, res) => {
 });
 
 router.get('/:id/consent', requireAuth, ownedChild, async (req, res) => {
-  const [consent, history] = await Promise.all([
-    ConsentRecord.findLatestByChild(req.guardianId, req.params.id),
-    ConsentRecord.findHistoryByChild(req.guardianId, req.params.id)
-  ]);
-  res.json({ consent, history });
+  // Newest first. Use one snapshot so the latest permission always matches the history.
+  const history = await ConsentRecord.findHistoryByChild(req.guardianId, req.params.id);
+  res.json({ consent: history[0] ?? null, history });
 });
 
 router.post('/:id/consent', requireAuth, ownedChild, async (req, res) => {

@@ -20,6 +20,7 @@ jest.mock('../src/utils/permissions', () => ({
 
 const { act } = ReactTestRenderer;
 const originalOS = Platform.OS;
+const originalState = AppState.currentState;
 const guardian = { id: 'g1', hasPin: true, pinVersion: 'v1', language: 'en' };
 const listeners = new Set();
 let tree;
@@ -44,6 +45,7 @@ const unlock = async () => {
 };
 
 beforeEach(async () => {
+  AppState.currentState = 'active';
   jest.useFakeTimers();
   jest.clearAllMocks();
   storage = {
@@ -70,6 +72,7 @@ afterEach(async () => {
   await act(async () => tree?.unmount());
   tree = null;
   Platform.OS = originalOS;
+  AppState.currentState = originalState;
   listeners.clear();
   jest.restoreAllMocks();
   jest.clearAllTimers();
@@ -190,9 +193,15 @@ test('saving settings and pausing a screening return to the portal and lock with
 test('a completed baseline stays readable from the portal and dashboard, then locks in the background', async () => {
   await unlock();
   await press('nav-baseline');
-  for (let i = 0; i < 10; i++) await press(i < 7 ? 'said' : 'skip');
+  for (let i = 0; i < 20; i++) {
+    if (i < 7) {
+      await press('screening-start');
+      await act(async () => { await jest.advanceTimersByTimeAsync(1600); });
+    } else await press('skip');
+  }
   expect(find('baseline-score').props.children).toBe('100%');
   await press('close-baseline-results');
+  await press('save-goals');
   await press('nav-dashboard');
   await press('open-baseline-results');
   expect(find('baseline-score').props.children).toBe('100%');

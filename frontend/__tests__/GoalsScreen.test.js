@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import GoalsScreen from '../src/modules/m01_onboarding/GoalsScreen';
 import { getGoals, saveGoals } from '../src/modules/m01_onboarding/goalsStore';
 import { saveBaseline } from '../src/modules/m01_onboarding/baselineStore';
@@ -47,28 +47,75 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
     await saveBaseline(baseline);
     const s = await render();
     expect(s.count()).toBe(3);
+    expect(s.find('target-2').props.value).toBe('2');
+    expect(s.find('skill-naming_objects').props.accessibilityState.checked).toBe(true);
+    expect(s.texts()).toContain('Named 0 of 1 in screening');
     expect(s.texts()).toContain('Weekly word target');
     expect(s.find('target-0').props.value).toBe('5');
   });
 
-  test('loads saved goals instead of suggestions', async () => {
+  test('saves a custom skill schedule, then closes and renews it from the editor', async () => {
+    const reopen = async () => {
+      if (tree) await ReactTestRenderer.act(async () => tree.unmount());
+      return render();
+    };
+    const skill = () => tree.root.findByProps({ testID: 'goal-2' });
+    const pressSkill = (accessibilityLabel) => ReactTestRenderer.act(async () =>
+      skill().findByProps({ accessibilityLabel }).props.onPress());
+    const editor = await reopen();
+    await ReactTestRenderer.act(async () =>
+      skill().findByProps({ label: 'Custom goal name (optional)' }).props.onChangeText('  Everyday items  '));
+    await pressSkill('Edit schedule');
+    await pressSkill('Increase Sessions per week');
+    await pressSkill('Decrease Duration in weeks');
+    await editor.press('save-goals');
+    const saved = (await getGoals('kid'))[2];
+    expect(saved.plan).toMatchObject({ title: 'Everyday items', frequency: 4, weeks: 3 });
+    const closing = await reopen();
+    await pressSkill('Close goal');
+    await closing.press('save-goals');
+    expect((await getGoals('kid'))[2].plan.closedAt).toBeGreaterThanOrEqual(saved.plan.start);
+    const renewing = await reopen();
+    await pressSkill('Renew goal');
+    await renewing.press('save-goals');
+    const renewed = (await getGoals('kid'))[2];
+    expect(renewed.plan.closedAt).toBeUndefined();
+    expect(renewed.plan.start).toBeGreaterThan(saved.plan.start);
+    expect(renewed.plan).toMatchObject({ title: 'Everyday items', frequency: 4, weeks: 3 });
+  });
+
+  test('keeps a saved target and offers missing goals without writing them automatically', async () => {
     await saveGoals('kid', [{ id: 'g', type: 'daily_minutes', target: 20 }]);
     const s = await render();
-    expect(s.count()).toBe(1);
+    expect(s.count()).toBe(3);
     expect(s.find('target-0').props.value).toBe('20');
+    expect(await getGoals('kid')).toEqual([{ id: 'g', type: 'daily_minutes', target: 20 }]);
   });
 
   test('adds and removes goals, respecting the maximum', async () => {
     const s = await render();
-    expect(s.count()).toBe(3);
-    await s.press('add-skill');
-    await s.press('add-skill');
-    expect(s.count()).toBe(5);
-    expect(s.root.findAllByProps({ testID: 'add-skill' })).toHaveLength(0);
-    expect(s.texts().join(' ')).toContain('limit of 5');
-    await s.press('remove-4');
-    expect(s.count()).toBe(4);
-    expect(s.root.findAllByProps({ testID: 'add-skill' }).length).toBeGreaterThan(0);
+    await s.press('skill-naming_animals');
+    await s.press('skill-naming_food');
+    expect(s.find('skill-colours').props.disabled).toBe(true);
+    expect(s.texts().join(' ')).toContain('uncheck one first');
+    await s.press('skill-naming_objects');
+    expect(s.find('skill-colours').props.disabled).toBe(false);
+    await s.press('skill-colours');
+    await s.press('save-goals');
+    expect((await getGoals('kid')).map((g) => g.skill).filter(Boolean)).toEqual(['naming_animals', 'naming_food', 'colours']);
+  });
+
+  test('explains the selected time and games and requires a skill in the portal too', async () => {
+    const s = await render();
+    expect(s.texts()).toContain('Try 5 minutes in the morning and 5 in the evening.');
+    await s.press('increase-1');
+    expect(s.texts()).toContain('Try 5 minutes in the morning and 6 in the evening.');
+    await s.press('skill-naming_objects');
+    expect(s.find('save-goals').props.disabled).toBe(true);
+    await s.press('skill-colours');
+    expect(s.texts().join(' ')).toContain('name of the colour');
+    expect(s.texts().join(' ')).not.toContain('What is this?');
+    expect(s.find('save-goals').props.disabled).toBe(false);
   });
 
   test('target controls support direct input and stop at the allowed limits', async () => {
@@ -102,7 +149,7 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
     const s = await render();
     await ReactTestRenderer.act(async () => s.find('target-0').props.onChangeText('999'));
     await s.press('save-goals');
-    expect(s.texts().join(' ')).toContain('Enter 1 to 50 words.');
+    expect(s.texts().join(' ')).toContain('Enter 1 to 26 words.');
     expect(await getGoals('kid')).toBeNull();
   });
 
@@ -146,7 +193,7 @@ describe('GoalsScreen (FR-3, BR-7)', () => {
     await ReactTestRenderer.act(async () => s.find('target-0').props.onChangeText('abc'));
     expect(s.find('target-0').props.value).toBe('');
     await s.press('save-goals');
-    expect(s.texts().join(' ')).toContain('Enter 1 to 50 words.');
+    expect(s.texts().join(' ')).toContain('Enter 1 to 26 words.');
     await ReactTestRenderer.act(async () => s.find('target-0').props.onChangeText('-7'));
     expect(s.find('target-0').props.value).toBe('7');
     await ReactTestRenderer.act(async () => s.find('target-1').props.onChangeText('0'));

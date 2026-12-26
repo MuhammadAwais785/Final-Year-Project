@@ -51,5 +51,6 @@ test('phone back and the Urdu title: closes the picker without choosing', () => 
   expect(texts()).toContain('کون کھیلے گا؟');
   act(() => { expect(back()).toBe(true); });
   expect(has('child-mode')).toBe(true);
-  expect(active).toBeNull();
+  // Cancelling the picker leaves the account's initial selection unchanged.
+  expect(active).toEqual(ALI);
 });

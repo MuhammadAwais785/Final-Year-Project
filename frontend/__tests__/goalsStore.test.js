@@ -33,9 +33,11 @@ describe('goalsStore (FR-3)', () => {
     expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   });
 
-  test('drops entries that are not real goals', async () => {
+  test('never uploads or silently rewrites a partially damaged goal list', async () => {
     await AsyncStorage.setItem('@silent_screen/goals/one', '[null,{"id":"a","type":"weekly_words","target":10}]');
-    expect(await getGoals('one')).toEqual([{ id: 'a', type: 'weekly_words', target: 10 }]);
+    expect(await getGoals('one')).toBeNull();
+    await expect(getGoals('one', { strict: true })).rejects.toThrow('Invalid saved goals');
+    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
   });
 
   test('a corrupt record reads as null', async () => {

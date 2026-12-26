@@ -9,6 +9,7 @@ import { colors, radius, spacing, textStyle } from '../../theme';
 import { subscribeConsent } from './consentStore';
 import { CONSENT_TEXT } from './consentText';
 import { checkChildMicrophone } from './microphoneAccess';
+import { needsSetup } from './setupStore';
 
 // Mount a fresh gate for each profile so the previous child's result is never reused.
 export default function ChildConsentGate(props) {
@@ -27,7 +28,14 @@ function AccessCheck({ child, navigation, children }) {
     let generation = 0;
     const check = async () => {
       const request = ++generation;
-      const result = await checkChildMicrophone(id);
+      let result = await checkChildMicrophone(id);
+      if (result === 'granted') {
+        try {
+          if (await needsSetup(id)) result = 'setupNeeded';
+        } catch {
+          result = 'readFailed';
+        }
+      }
       if (request === generation) setStatus(result);
     };
     check();

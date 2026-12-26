@@ -94,8 +94,9 @@ export function chunkRms(bytes) {
  * Feed each recorded chunk; returns true once the child has spoken and then gone quiet.
  * Chunks need not line up with frames: a partial frame is carried over to the next chunk.
  */
-export function createEndOfSpeech({ voicedRms, startFrames, minSpeechMs, endSilenceMs }) {
+export function createEndOfSpeech({ voicedRms, startFrames, minSpeechMs, endSilenceMs, onSpeechStart }) {
   let carry = new Uint8Array(0);
+  let frames = 0;
   let run = 0;
   let started = false;
   let spanMs = 0;
@@ -105,12 +106,14 @@ export function createEndOfSpeech({ voicedRms, startFrames, minSpeechMs, endSile
     const view = new DataView(buf.buffer, buf.byteOffset, buf.length);
     let off = 0;
     for (; off + FRAME_BYTES <= buf.length; off += FRAME_BYTES) {
+      frames += 1;
       const voiced = frameRms(view, off) >= voicedRms;
       if (!started) {
         run = voiced ? run + 1 : 0;
         if (run >= startFrames) {
           started = true;
           spanMs = run * FRAME_MS;
+          onSpeechStart?.((frames - run) * FRAME_MS);
         }
         continue;
       }

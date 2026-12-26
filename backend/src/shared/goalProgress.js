@@ -1,0 +1,131 @@
+const { DAY_MS, PLAN, dayNumber, deadline, activityOf } = require('./goalPolicy');
+
+function createProgressTracker(catalog) {
+  const activities = new Set(Object.keys(catalog).map(activityOf));
+  const skills = new Map();
+  for (const [skill, ids] of Object.entries(catalog)) {
+    for (const id of ids) skills.set(`${activityOf(skill)}/${id}`, skill);
+  }
+
+  // Only completed rounds count. Collapse local + synced copies and repeated attempts
+  // before applying the goal-specific windows. Unknown prompts never earn credit.
+  function roundsFrom(sessions, attempts, now, earlier = []) {
+    const rounds = new Map();
+    for (const s of sessions) {
+      if (!s?.clientId || s.partial || s.practiced === 0 || !activities.has(s.activity) ||
+          !Number.isFinite(s.endedAt) || s.endedAt > now || rounds.has(s.clientId)) continue;
+      const duration = Number.isFinite(s.startedAt) ? Math.max(0, s.endedAt - s.startedAt) : 0;
+      rounds.set(s.clientId, { id: s.clientId, activity: s.activity, at: s.endedAt, duration, answers: new Map() });
+    }
+    for (const a of attempts) {
+      const round = rounds.get(a?.sessionClientId);
+      if (!round) continue;
+      const id = a.promptId;
+      const skill = skills.get(`${round.activity}/${id}`);
+      if (!skill) continue;
+      const answer = round.answers.get(id) || { skill, correct: false, independent: false, missed: false };
+      if (a.status === 'recognized') {
+        answer.correct = true;
+        if (a.hintLevel === 0) answer.independent = true;
+      } else if (a.status === 'incorrect' || a.status === 'no_response') {
+        answer.missed = true;
+      }
+      round.answers.set(id, answer);
+    }
+    // Older synced rounds keep only the best outcome per known prompt. A full
+    // session always wins if it also comes back in a report or restore page.
+    for (const saved of earlier) {
+      if (!Array.isArray(saved)) continue;
+      const [id, at, duration, activity, outcomes] = saved;
+      if (!id || rounds.has(id) || !Number.isFinite(at) || at > now || !activities.has(activity) ||
+          !Number.isFinite(duration) || duration < 0 || !Array.isArray(outcomes)) continue;
+      const answers = new Map();
+      for (const entry of outcomes) {
+        if (!Array.isArray(entry)) continue;
+        const [prompt, result] = entry;
+        const skill = skills.get(`${activity}/${prompt}`);
+        if (skill) answers.set(prompt, { skill, correct: result === 1 || result === 2, independent: result === 2 });
+      }
+      rounds.set(id, { id, at, duration, activity, answers });
+    }
+    return Array.from(rounds.values());
+  }
+
+  function compact(sessions, attempts) {
+    return roundsFrom(sessions, attempts, Infinity).map(({ id, at, duration, activity, answers }) => [
+      id, at, duration, activity, Array.from(answers, ([prompt, answer]) => [
+        prompt, answer.independent && !answer.missed ? 2 : answer.correct ? 1 : 0,
+      ]),
+    ]);
+  }
+
+  function evaluate({ goals = [], sessions, weeklySessions, periodSessions, attempts = [], earlier = [],
+    now = Date.now(), tzOffsetMinutes = -new Date(now).getTimezoneOffset(), todayMinutes }) {
+    if (!goals.length) return [];
+    const rounds = roundsFrom(sessions || weeklySessions || periodSessions || [], attempts, now, earlier);
+    return goals.map((goal) => measure(goal, rounds, now, tzOffsetMinutes, todayMinutes));
+  }
+  return { evaluate, compact };
+}
+
+function summarizeWeek() {
+  return { words: new Set(), sessions: 0, durations: new Map() };
+}
+
+function measure(goal, rounds, now, offset, todayMinutes) {
+  const { plan, type, skill } = goal;
+  const daily = type === 'daily_minutes';
+  const topic = type === 'skill';
+  const zone = plan?.offset ?? offset;
+  const due = plan ? deadline(plan) : Infinity;
+  const until = Math.min(now, plan?.closedAt ?? Infinity, due - 1);
+  const start = plan?.start ?? (now - 7 * DAY_MS);
+  const today = dayNumber(until, zone);
+  const firstDay = dayNumber(start, zone);
+  const weekIndex = plan ? Math.max(0, Math.floor((today - firstDay) / 7)) : 0;
+  const weeks = Array.from({ length: plan?.weeks || 1 }, summarizeWeek);
+  const independent = new Map();
+  for (const round of rounds) {
+    if (round.at < start || round.at > until) continue;
+    const day = dayNumber(round.at, zone);
+    const week = weeks[plan ? Math.floor((day - firstDay) / 7) : 0];
+    if (daily) {
+      const midnight = day * DAY_MS - zone * 60000;
+      const ms = Math.min(round.duration, round.at - Math.max(midnight, start));
+      week.durations.set(day, (week.durations.get(day) || 0) + ms);
+      continue;
+    }
+    let practised = false;
+    for (const [id, answer] of round.answers) {
+      if (topic && answer.skill !== skill) continue;
+      // Word imitation shares the vocabulary ID with the corresponding picture.
+      if (!topic && answer.skill === 'sounds' && !id.startsWith('word_')) continue;
+      practised = true;
+      if (answer.correct) week.words.add(topic ? id : id.replace(/^word_/, ''));
+      if (topic && answer.independent && !answer.missed) independent.set(id, (independent.get(id) || 0) + 1);
+    }
+    if (practised) week.sessions++;
+  }
+
+  const week = weeks[weekIndex];
+  const target = goal.target ?? null;
+  const mastered = Array.from(independent.values()).filter((n) => n >= PLAN.masteryRounds).length;
+  const minutes = Math.floor((week.durations.get(today) || 0) / 60000);
+  const current = daily ? (!plan && todayMinutes != null ? todayMinutes : minutes)
+    : topic && plan ? mastered : week.words.size;
+  const percent = target ? Math.min(100, Math.floor(current * 100 / target)) : null;
+  const item = { goal, current, target, percent };
+  if (!plan) return item;
+
+  const frequency = (w) => daily
+    ? Array.from(w.durations.values()).filter((ms) => ms >= target * 60000).length : w.sessions;
+  const met = weeks.map((w) => frequency(w) >= plan.frequency &&
+    (type !== 'weekly_words' || w.words.size >= target));
+  const weeksMet = met.filter(Boolean).length;
+  const missedWeek = met.slice(0, weekIndex).includes(false);
+  const achieved = weeksMet === plan.weeks && (!topic || mastered >= target);
+  const status = plan.closedAt ? 'closed' : achieved ? 'completed' : now >= due ? 'expired' : 'active';
+  return { ...item, status, week: weekIndex + 1, weeksMet, missedWeek, frequencyMet: frequency(week), due };
+}
+
+module.exports = { createProgressTracker };

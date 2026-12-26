@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, StyleSheet, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import HoldToExitButton, { HOLD_MS } from '../src/components/HoldToExitButton';
 import StarCounter from '../src/components/StarCounter';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { BREAK_TEXT } from '../src/modules/m07_intervention/calmingBreakText';
 import BreathingStep, { BREATH_CYCLES, BREATH_MS } from '../src/modules/m07_intervention/BreathingStep';
 import CalmingBreakScreen from '../src/modules/m07_intervention/CalmingBreakScreen';

@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Image, StyleSheet, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import BaselinePicture from '../src/modules/m01_onboarding/BaselinePicture';
 import { BASELINE_CHECKLIST } from '../src/modules/m01_onboarding/baselineChecklist';
 import BaselineScreen from '../src/modules/m01_onboarding/BaselineScreen';

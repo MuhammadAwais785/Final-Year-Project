@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import AvatarSettingsScreen from '../src/modules/m02_avatar/AvatarSettingsScreen';
 import { AVATAR_TEXT } from '../src/modules/m02_avatar/avatarText';

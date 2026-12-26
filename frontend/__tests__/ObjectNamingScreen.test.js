@@ -5,7 +5,7 @@ import HoldToExitButton from '../src/components/HoldToExitButton';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import Waveform from '../src/components/Waveform';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import MilestoneBadge from '../src/modules/m03_games/MilestoneBadge';
@@ -65,6 +65,15 @@ afterEach(async () => {
 });
 
 describe('answers (UC-11)', () => {
+  test('saved focus affects the first picture but never changes an explicit easy round', async () => {
+    await render([], { itemIds: undefined, roundSize: 6, focusSkills: ['naming_animals'] });
+    const picture = () => root().findByProps({ testID: 'prompt-picture' }).props.name;
+    expect(['cat', 'dog', 'fish', 'duck', 'bird']).toContain(picture());
+    await act(async () => tree.unmount());
+    await render([], { itemIds: ['ball'], roundSize: 1, focusSkills: ['naming_animals'] });
+    expect(picture()).toBe('ball');
+  });
+
   test('starts by listening with the question and an indicator', async () => {
     await render([]);
     expect(bubble()).toBe('What is this?');

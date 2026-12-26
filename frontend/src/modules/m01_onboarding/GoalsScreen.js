@@ -1,109 +1,82 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, Text } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
-import ParentIcon from '../../components/ParentIcon';
-import ParentPage, { ParentIntro, ParentLoading, ProfileName } from '../../components/ParentPage';
+import ParentPage, { ParentCard, ParentIntro, ParentLoading, ProfileName } from '../../components/ParentPage';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, spacing, textStyle } from '../../theme';
-import { GOALS } from '../../utils/constants';
-import { loadLastCompleted } from './baselineStore';
+import { colors, textStyle } from '../../theme';
 import GoalCard from './GoalCard';
-import { GOAL_TYPES, addableGoals, suggestGoals, validateGoals } from './goals';
+import { GOAL_TYPES } from './goals';
+import PracticeSkillPicker from './PracticeSkillPicker';
 import { GOALS_TEXT } from './goalsText';
-import { getGoals, saveGoals } from './goalsStore';
+import { SCHEDULE_TEXT } from './goalScheduleText';
+import useGoalEditor from './useGoalEditor';
 
 /**
- * Goals (UI-05, FR-3, BR-7; design: goals). Shows the saved goals, or goals suggested from the baseline,
- * and lets the parent edit, add (up to the limit) and remove them. Parent screen: neutral style.
+ * Both onboarding and the Parent Portal edit the same three parts of the child's plan (FR-3, BR-7).
  * `language` ('en' or 'ur') wins when given, otherwise the shared parent language (UI-8).
  */
-export default function GoalsScreen({ childId, language: languageProp, onSaved, onBack }) {
+export default function GoalsScreen({ childId, language: languageProp, onSaved, onBack, progress }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
   return <GoalEditor key={id} id={id} child={id === child?._id ? child : null}
-    language={language} onSaved={onSaved} onBack={onBack} />;
+    language={language} onSaved={onSaved} onBack={onBack} progress={progress} />;
 }
 
-function GoalEditor({ id, child, language, onSaved, onBack }) {
+function ScreeningReview({ draft, language, disabled, onReview }) {
+  const t = SCHEDULE_TEXT[language];
+  const label = [textStyle('label', language), styles.muted];
+  if (!draft.recommendations.length) return null;
+  const [words, minutes] = draft.recommendations;
+  return <ParentCard icon="bulb" title={t.review} language={language}>
+    <Text style={label}>{t.compare(words.target, minutes.target)}</Text>
+    {draft.review ? <>
+      <ActionButton variant="soft" language={language} title={t.apply} disabled={disabled} onPress={() => onReview(true)} />
+      <ActionButton variant="quiet" language={language} title={t.keep} disabled={disabled} onPress={() => onReview(false)} />
+    </> : <Text style={label} accessibilityLiveRegion="polite">{t.reviewed}</Text>}
+  </ParentCard>;
+}
+
+function GoalEditor({ id, child, language, onSaved, onBack, progress }) {
   const t = GOALS_TEXT[language];
-  const [loadError, setLoadError] = useState(false);
-  const [reload, setReload] = useState(0);
-  const [goals, setGoals] = useState(null);
-  const [errors, setErrors] = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const busy = useRef(false);
-  const mounted = useRef(true);
-
-  useEffect(() => {
-    let active = true;
-    mounted.current = true;
-    setLoadError(false);
-    (async () => {
-      const saved = id ? await getGoals(id, { strict: true }) : null;
-      const baseline = saved || !id ? null : await loadLastCompleted(id);
-      if (active) setGoals(saved || suggestGoals(baseline, child?.age));
-    })().catch(() => { if (active) setLoadError(true); });
-    return () => { active = false; mounted.current = false; };
-  }, [id, child?.age, reload]);
-
-  const edit = (setter) => { setter(); setErrors([]); setSaveError(false); };
-  const change = (goalId, fields) => edit(() => setGoals((list) => list.map((g) => (g.id === goalId ? { ...g, ...fields } : g))));
-  const remove = (goalId) => edit(() => setGoals((list) => list.filter((g) => g.id !== goalId)));
-  const add = (goal) => edit(() => setGoals((list) => [...list, goal]));
-
-  const save = async () => {
-    if (busy.current) return; // a second tap before React re-renders
-    const result = validateGoals(goals);
-    if (!result.valid) { setErrors(result.errors); return; }
-    busy.current = true;
-    setSaveError(false);
-    setSaving(true);
-    try {
-      await saveGoals(id, goals);
-      if (mounted.current) onSaved?.(goals);
-    } catch {
-      if (mounted.current) setSaveError(true);
-    } finally {
-      busy.current = false;
-      if (mounted.current) setSaving(false);
-    }
-  };
-
+  const copy = SCHEDULE_TEXT[language];
+  const editor = useGoalEditor(id, child?.age, child?.language, onSaved);
+  const { draft, blocked, errors, saveError, saving } = editor;
   const page = { title: t.title, onBack, language };
-  if (!goals) return <ParentPage {...page}>
-    <ParentLoading language={language} error={loadError && t.loadFailed} onRetry={() => setReload((n) => n + 1)} />
+  if (!draft) return <ParentPage {...page}>
+    <ParentLoading language={language} error={editor.loadError && t.loadFailed} onRetry={editor.reload} />
   </ParentPage>;
 
-  const options = addableGoals(goals);
-  const listError = errors.find((e) => e.index === null)?.code;
+  const skills = draft.goals.filter((goal) => goal.type === GOAL_TYPES.SKILL).map((goal) => goal.skill);
+  const cards = (topic) => draft.goals.map((goal, index) => {
+    if ((goal.type === GOAL_TYPES.SKILL) !== topic) return null;
+    return <GoalCard key={goal.id} goal={goal} index={index} language={language}
+      previous={draft.previous.get(goal.id)} disabled={blocked} error={errors.find((e) => e.index === index)?.code}
+      onChange={editor.replace} onAction={(action) => editor.lifecycle(goal.id, action)} />;
+  });
+  const issue = errors[0]?.code;
   return <ParentPage {...page}>
+    {progress}
     <ParentIntro icon="child" language={language}>
       <ProfileName language={language}>{child?.name}</ProfileName>
-      <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.muted]}>
-        {goals.length ? t.intro(goals.length) : t.empty}
-      </Text>
+      <Text style={[textStyle('label', language), styles.muted]}>{t[draft.intro]}</Text>
+      {draft.adjusted && <Text style={[textStyle('label', language), styles.muted]}>{copy.adjusted}</Text>}
     </ParentIntro>
-    {goals.map((goal, index) => <GoalCard key={goal.id} goal={goal} index={index} language={language}
-      disabled={saving} error={errors.find((e) => e.index === index)?.code} onChange={change} onRemove={remove} />)}
-    <FieldError language={language}>{listError && t.errors[listError]}</FieldError>
-    {options.length > 0 ? <View style={styles.adds}>
-      <Text style={[textStyle('label', language), styles.muted]}>{t.add}</Text>
-      {options.map((goal) => <ActionButton key={goal.type} testID={`add-${goal.type}`} variant="soft"
-        language={language} leading={<ParentIcon name="add" />} disabled={saving}
-        title={goal.type === GOAL_TYPES.SKILL ? t.skills[goal.skill] : t[goal.type]} onPress={() => add(goal)} />)}
-    </View> : goals.length >= GOALS.MAX &&
-      <Text testID="goals-full" style={[textStyle('label', language), styles.muted]}>{t.full}</Text>}
-    <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
+    <ScreeningReview draft={draft} language={language} disabled={blocked} onReview={editor.review} />
+    {cards(false)}
+    <PracticeSkillPicker skills={skills} suggestions={draft.suggestions} language={language} disabled={blocked}
+      onToggle={editor.toggle} />
+    {cards(true)}
+    <FieldError language={language}>{saveError === 'stale' ? copy.stale : saveError && t.saveFailed}</FieldError>
+    {saveError === 'stale' && <ActionButton variant="soft" title={copy.reload} language={language} onPress={editor.reload} />}
+    <FieldError language={language}>{draft.review ? copy.review : issue && t.errors[issue]}</FieldError>
     <ActionButton testID="save-goals" language={language} variant="brand"
-      title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
+      title={saving ? t.saving : t.save} disabled={blocked || !!issue || draft.review} onPress={editor.save} />
   </ParentPage>;
 }
 
 const styles = StyleSheet.create({
   muted: { color: colors.welcomeBody },
-  adds: { gap: spacing.sm },
 });

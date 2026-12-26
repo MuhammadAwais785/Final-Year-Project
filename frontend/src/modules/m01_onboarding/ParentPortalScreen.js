@@ -5,24 +5,30 @@ import { dismissIntervention, listInterventions } from '../../api/interventions'
 import ActionButton from '../../components/ActionButton';
 import LanguageToggle from '../../components/LanguageToggle';
 import ParentIcon from '../../components/ParentIcon';
+import { ProfileName } from '../../components/ParentPage';
 import ScreenHeader from '../../components/ScreenHeader';
+import ToggleSwitch from '../../components/ToggleSwitch';
 import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
-import ToggleSwitch from '../../components/ToggleSwitch';
 import * as defaultHelper from '../m03_games/helperStore';
 import ChildSyncCard from '../m08_sync/ChildSyncCard';
+import GoalReviewNotice from './GoalReviewNotice';
 import PortalActions from './PortalActions';
 import PortalProfiles from './PortalProfiles';
 import { PORTAL_TEXT } from './portalText';
+import { SETUP_TEXT } from './setupText';
 
 const illustration = require('../../assets/welcome/grow.png');
 
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper }) {
+export default function ParentPortalScreen({
+  focused = true, onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus,
+  pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper,
+}) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
@@ -41,9 +47,16 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
     return () => clearTimeout(timer);
   }, [pinNotice, consentNotice, savedNotice]);
   const noticeId = savedNotice ? 'parent-edit-success' : consentNotice ? 'consent-success' : 'parent-pin-success';
+  const warning = savedNotice?.kind === 'cleanup' || savedNotice?.kind === 'cache';
   let notice = t.pinNotices[pinNotice];
-  if (consentNotice) notice = consentNotice.childId === childId && (consentNotice.enabled ? t.permissionsSaved : t.permissionsOff);
-  if (savedNotice) notice = savedNotice.childId === childId && t.saved[savedNotice.kind];
+  if (consentNotice) {
+    const enabledMessage = onResumeSetup ? SETUP_TEXT[language].pending : t.permissionsSaved;
+    notice = consentNotice.childId === childId && (consentNotice.enabled ? enabledMessage : t.permissionsOff);
+  }
+  if (savedNotice) {
+    const removed = savedNotice.kind === 'removed' || savedNotice.kind === 'cleanup';
+    notice = (removed || savedNotice.childId === childId) && t.saved[savedNotice.kind];
+  }
   useEffect(() => {
     if (!childId || syncStatus?.phase === 'offline' || syncStatus?.phase === 'syncing') return undefined;
     let current = true;
@@ -92,13 +105,22 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
       onLogout={handleLogout}
       notice={showNotice && notice && (
         <View testID={noticeId} style={[styles.notice, language === 'ur' && styles.flip]}>
-          <ParentIcon name="check" color={colors.success} />
+          <ParentIcon name={warning ? 'retry' : 'check'} color={warning ? colors.error : colors.success} />
           <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), styles.noticeText]}>{notice}</Text>
         </View>
       )}
       syncCard={childId ? (
         <ChildSyncCard key={childId} childId={childId} language={language} onSyncNow={onSyncNow} syncStatus={syncStatus} />
       ) : null}>
+        {onResumeSetup && <View style={styles.alertCard}>
+          <ProfileName language={language}>{child?.name}</ProfileName>
+          <Text style={[textStyle('body', language), styles.alertBody]}>{SETUP_TEXT[language].pending}</Text>
+          <ActionButton testID="setup-resume" title={SETUP_TEXT[language].resume}
+            language={language} variant="brand" onPress={onResumeSetup} />
+        </View>}
+        {focused && childId && !onResumeSetup && <GoalReviewNotice key={childId} childId={childId}
+          childLanguage={child.language} language={language} syncing={syncStatus?.phase === 'syncing'}
+          onReview={() => onNavigate('Goals')} />}
         {child && (
           <View testID="helper-card" style={styles.helperCard}>
             <View style={[styles.helperRow, language === 'ur' && styles.flip]}>
@@ -170,7 +192,7 @@ export function ParentPortalView({
             <View pointerEvents="none" style={styles.skyEdge} />
             {children}
             <PortalProfiles profiles={profiles} child={child} onSelect={onSelect} language={language}
-              onAdd={() => onNavigate('ChildProfile')} />
+              onAdd={() => onNavigate('ChildProfile')} onManage={(id) => onNavigate('ManageChild', { childId: id })} />
             <PortalActions childId={child?._id} onNavigate={onNavigate} onLogout={onLogout}
               language={language} syncCard={syncCard} />
           </View>

@@ -17,7 +17,10 @@ export const DASHBOARD_TEXT = {
     dailyMinutes: 'Practice today',
     minuteUnit: 'min',
     skillFocus: 'Focus skill',
+    namedThisWeek: (n) => `${n} different ${n === 1 ? 'name' : 'names'} said correctly in 7 days`,
+    copiedThisWeek: (n) => `${n} different ${n === 1 ? 'prompt' : 'prompts'} copied in 7 days`,
     skills: {
+      sounds: 'Copying sounds',
       naming_objects: 'Naming everyday objects',
       naming_animals: 'Naming animals',
       naming_food: 'Naming food and drink',
@@ -62,7 +65,10 @@ export const DASHBOARD_TEXT = {
     dailyMinutes: 'آج کی مشق',
     minuteUnit: 'منٹ',
     skillFocus: 'خاص مہارت',
+    namedThisWeek: (n) => `گزشتہ 7 دنوں میں ${n} مختلف نام درست بتائے`,
+    copiedThisWeek: (n) => `گزشتہ 7 دنوں میں ${n} مختلف آوازیں یا الفاظ دہرائے`,
     skills: {
+      sounds: 'آوازیں دہرانا',
       naming_objects: 'روزمرہ اشیاء کے نام',
       naming_animals: 'جانوروں کے نام',
       naming_food: 'کھانے پینے کی اشیاء',

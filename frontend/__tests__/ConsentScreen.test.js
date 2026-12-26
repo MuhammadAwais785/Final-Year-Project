@@ -3,7 +3,7 @@ import { Linking, PermissionsAndroid, Platform, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import PrimaryButton from '../src/components/PrimaryButton';
 import ToggleSwitch from '../src/components/ToggleSwitch';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ConsentScreen, { MESSAGES } from '../src/modules/m01_onboarding/ConsentScreen';
 import PinScreen from '../src/modules/m01_onboarding/PinScreen';
 import { loadConsent, saveConsent } from '../src/modules/m01_onboarding/consentStore';

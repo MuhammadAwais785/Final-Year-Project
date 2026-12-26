@@ -1,6 +1,4 @@
-export const LANGUAGES = { ENGLISH: 'en', URDU: 'ur' };
-export const CHILD_AGE = { MIN: 3, MAX: 7 }; // BR-1
-export const CHILD_NAME_MAX_LENGTH = 30;
+export { LANGUAGES, CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT } from '../../../backend/src/shared/childProfilePolicy';
 // Parent PIN (UC-23, BR-34): 4 digits; 5 wrong tries in a row lock it for 5 minutes (lock time: to confirm with supervisor).
 // HASH_ITERATIONS is low on purpose: pure-JS PBKDF2 costs ~0.55 ms per iteration on a mid-range phone (10000 took ~5.5 s). With only 10,000 possible PINs the real
 // protection is the lockout (pinLock) and the account PIN; the local hash just keeps the PIN out of plain storage (BR-34). LEGACY_ITERATIONS is for records saved before.
@@ -41,9 +39,8 @@ export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7, DEM
 // MIN_SAMPLES: minimum indicator snapshots in the window before we can trigger.
 // MIN_SPAN_RATIO: the samples must cover this share of the window (sustained, not a spike).
 export const BREAK = { WINDOW_MS: 10000, STRESS_THRESHOLD: 0.65, MIN_SAMPLES: 3, MIN_SPAN_RATIO: 0.8 };
-// Goals (FR-3): at most MAX goals per child (BR-7). BR-8 is not described in DESIGN.md or next-tasks.md, so no rule is built on it yet.
-// The word and minute ranges are our own guesses: to confirm with supervisor.
-export const GOALS = { MAX: 5, WORDS_MIN: 1, WORDS_MAX: 50, MINUTES_MIN: 5, MINUTES_MAX: 30 };
+// Shared with the API so a target can be reached with the available vocabulary.
+export { limits as GOALS } from '../../../backend/src/shared/goalPolicy';
 // Doctor voice (FR-5, SI-3): text-to-speech settings. RATE, PITCH and SOFT_VOLUME are first guesses: tune on a real device.
 // TIMEOUT_MS is a safety net so a missing "finished" event can never block a game; SOFT_VOLUME is for the calm breathing cues (BR-30).
 // Per-language Doctor voice (FR-5). Urdu: no pitch shift and a natural rate, because the device engine's Urdu voice distorts when pitched.

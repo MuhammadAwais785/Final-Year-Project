@@ -33,7 +33,8 @@ export default function useParentAutoLock(guardianId, hasPin) {
       } else if (state === 'background') {
         // A permission prompt can pause Android without hiding the app. In this one
         // case MainActivity.onStop distinguishes leaving the app from answering it.
-        const inConsent = navigationRef.current?.getCurrentRoute()?.name === 'Consent';
+        const route = navigationRef.current?.getCurrentRoute()?.name;
+        const inConsent = route === 'Consent' || route === 'GuidedSetup';
         if (Platform.OS === 'android' && inConsent && isPermissionRequestActive()) return;
         lockParent();
       }

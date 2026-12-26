@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { fs, open } from 'react-native-blob-util';
+import { open } from 'react-native-blob-util';
+import { cacheReport } from './reportCache';
 import { exportReport, fetchReportSummary } from '../../api/reports';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
@@ -161,12 +162,7 @@ function ChildReport({ activeId, child, language, offline }) {
       }
       const kb = Math.max(1, Math.round(bytes / 1024));
 
-      const dir = fs?.dirs?.CacheDir || fs?.dirs?.DocumentDir;
-      if (!dir) {
-        throw new Error('Storage directory unavailable');
-      }
-      const savedPath = `${dir}/progress-report-${period}-${Date.now()}.pdf`;
-      await fs.writeFile(savedPath, res.data);
+      const savedPath = await cacheReport(activeId, period, res.data);
       if (!canPresent()) return;
       try {
         await open.file(savedPath, { mime: 'application/pdf' });

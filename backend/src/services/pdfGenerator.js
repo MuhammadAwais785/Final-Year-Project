@@ -4,6 +4,8 @@
  * are preserved as readable ASCII-safe labels without corrupting the PDF stream.
  */
 
+const { planEndDate } = require('../shared/goalPolicy');
+
 const ACTIVITY_LABELS = {
   object_naming: 'Object Naming',
   colour_matching: 'Colour Matching',
@@ -12,9 +14,44 @@ const ACTIVITY_LABELS = {
 
 const GOAL_LABELS = {
   weekly_words: 'Weekly Words',
-  daily_minutes: 'Daily Minutes',
+  daily_minutes: 'Practice today (min)',
   skill: 'Focus Skill'
 };
+
+const SKILL_LABELS = {
+  en: { naming_objects: 'Everyday objects', naming_animals: 'Animals', naming_food: 'Food and drinks', colours: 'Colours', sounds: 'Copying sounds' },
+  ur: { naming_objects: 'روزمرہ کی چیزیں', naming_animals: 'جانور', naming_food: 'کھانے پینے کی چیزیں', colours: 'رنگ', sounds: 'آوازیں دہرانا' }
+};
+
+function describeGoal({ goal, current, target, percent, status, weeksMet, frequencyMet }, urdu = false) {
+  const labels = urdu
+    ? { weekly_words: 'ہفتہ وار الفاظ', daily_minutes: 'آج کی مشق (منٹ)', skill: 'خاص مہارت' }
+    : GOAL_LABELS;
+  if (goal.plan) {
+    const { title, frequency, weeks } = goal.plan;
+    const daily = goal.type === 'daily_minutes';
+    const dailyLabel = daily && status !== 'active' ? (urdu ? 'روزانہ کی مشق (منٹ)' : 'Daily practice (min)') : labels[goal.type];
+    const name = title || SKILL_LABELS[urdu ? 'ur' : 'en'][goal.skill] || dailyLabel;
+    const end = planEndDate(goal.plan);
+    const state = { active: 'جاری', completed: 'مکمل', expired: 'مدت ختم', closed: 'بند' };
+    const value = urdu
+      ? `${current}/${target} · ${frequencyMet}/${frequency} ${daily ? 'دن' : 'سیشن'} · ${weeksMet}/${weeks} کامیاب ہفتے · ${state[status]} · اختتام ${end}`
+      : `${current}/${target} | ${frequencyMet}/${frequency} ${daily ? 'days' : 'sessions'} | ${weeksMet}/${weeks} weeks met | ${status} | End ${end}`;
+    return { name, value };
+  }
+  if (goal.type === 'skill') {
+    const name = SKILL_LABELS[urdu ? 'ur' : 'en'][goal.skill] || labels.skill;
+    if (goal.skill === 'sounds') {
+      const value = urdu ? `گزشتہ 7 دنوں میں ${current} مختلف آوازیں یا الفاظ دہرائے`
+        : `${current} different ${current === 1 ? 'prompt' : 'prompts'} copied in 7 days`;
+      return { name, value };
+    }
+    const value = urdu ? `گزشتہ 7 دنوں میں ${current} مختلف نام درست بتائے`
+      : `${current} different ${current === 1 ? 'name' : 'names'} said correctly in 7 days`;
+    return { name, value };
+  }
+  return { name: labels[goal.type] || goal.type, value: `${current}/${target} (${percent}%)` };
+}
 
 function toPdfSafeAscii(value, fallback = 'Learner') {
   const raw = String(value ?? '');
@@ -74,11 +111,10 @@ function buildReportPdfBuffer(report) {
     lines.push({ font: 'F1', size: 10, text: '- No learning goals configured yet.' });
   } else {
     for (const gp of report.goalProgress) {
-      const name = gp.goal.skill
-        ? `${GOAL_LABELS.skill} (${gp.goal.skill})`
-        : (GOAL_LABELS[gp.goal.type] || gp.goal.type);
-      const targetStr = gp.target ? `${gp.current}/${gp.target}` : `${gp.current} sessions`;
-      lines.push({ font: 'F1', size: 10, text: `- ${name}: ${targetStr} (${gp.percent}%)` });
+      const { name, value } = describeGoal(gp);
+      const label = toPdfSafeAscii(name, SKILL_LABELS.en[gp.goal.skill] || 'Goal');
+      lines.push({ font: 'F1', size: 10, text: `- ${label}` });
+      lines.push({ font: 'F1', size: 10, text: `  ${value}` });
     }
   }
 
@@ -202,9 +238,6 @@ function buildReportHtml(report) {
   const actLabels = isUrdu
     ? { object_naming: 'اشیاء کے نام', colour_matching: 'رنگ ملائیں', sound_imitation: 'آواز دہرائیں' }
     : ACTIVITY_LABELS;
-  const goalLabels = isUrdu
-    ? { weekly_words: 'ہفتہ وار الفاظ', daily_minutes: 'روزانہ منٹ', skill: 'توجہ کی مہارت' }
-    : GOAL_LABELS;
 
   const activityRows = (report.activityBreakdown || [])
     .map((act) => `
@@ -220,11 +253,8 @@ function buildReportHtml(report) {
   const goalsHtml = !report.goalProgress || report.goalProgress.length === 0
     ? `<p class="muted">${isUrdu ? 'ابھی تک کوئی سیکھنے کا ہدف مقرر نہیں کیا گیا۔' : 'No learning goals configured yet.'}</p>`
     : `<ul>${report.goalProgress.map((gp) => {
-      const label = gp.goal.skill
-        ? `${goalLabels.skill} (${gp.goal.skill})`
-        : (goalLabels[gp.goal.type] || gp.goal.type);
-      const targetStr = gp.target ? `${gp.current}/${gp.target}` : `${gp.current}`;
-      return `<li><strong>${escapeHtml(label)}</strong>: ${escapeHtml(targetStr)} (${escapeHtml(gp.percent)}%)</li>`;
+      const { name, value } = describeGoal(gp, isUrdu);
+      return `<li><strong>${escapeHtml(name)}</strong> · ${escapeHtml(value)}</li>`;
     }).join('')}</ul>`;
 
   const hintsHtml = report.topHintedPrompts && report.topHintedPrompts.length > 0

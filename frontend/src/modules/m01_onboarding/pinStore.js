@@ -167,16 +167,22 @@ export function createAccountPinStore({
       }
     },
 
-    async checkPin(pin, onAttemptsLeft) {
+    async checkPin(pin, onAttemptsLeft, onlineAction) {
       if (!isPinComplete(pin) || isLocked(await loadLockState(lockKey), Date.now())) return false;
       if (!configured && !(await hasPin(key))) return false;
       // Online checks always reach the account, even when this phone has a cached PIN.
       let res;
       try {
+        // The server authorizes and performs a protected action in one request.
+        // A local PIN can open the portal offline but cannot authorize deletion.
+        if (onlineAction) {
+          await onlineAction(pin);
+          return true;
+        }
         res = await verifyRemotePin(pin);
       } catch (error) {
         const status = error?.response?.status;
-        if (isOffline(error) && await hasPin(key)) return checkPin(pin, key);
+        if (!onlineAction && isOffline(error) && await hasPin(key)) return checkPin(pin, key);
         if (isCredentialError(error)) {
           onAttemptsLeft?.(error.response.data?.attemptsLeft);
           // If the server refused the cached PIN, it must stop working offline too.

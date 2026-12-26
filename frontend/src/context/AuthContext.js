@@ -9,6 +9,7 @@ import {
 } from '../api/auth';
 import { setAuthToken, setUnauthorizedHandler } from '../api/client';
 import { listProfiles } from '../api/profiles';
+import { removeChildData, retryChildCleanup } from '../modules/m01_onboarding/childDataStore';
 import {
   clearAuthStorage,
   loadAuthSession,
@@ -22,20 +23,62 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [guardian, setGuardian] = useState(null);
-  const [profiles, setProfiles] = useState([]);
+  const [profiles, publishProfiles] = useState([]);
+  const profilesRef = useRef([]);
+  // A failed or pending list request must never be treated as a new account.
+  const [profilesReady, setProfilesReady] = useState(false);
+  const profileRevision = useRef(0);
   const [initializing, setInitializing] = useState(true);
   const tokenRef = useRef(null);
   const guardianIdRef = useRef(null);
 
+  const setProfiles = useCallback((list) => {
+    profilesRef.current = list;
+    publishProfiles(list);
+  }, []);
+
   const refreshProfiles = useCallback(async () => {
     const requestToken = tokenRef.current;
+    const revision = ++profileRevision.current;
     const response = await listProfiles();
-    if (requestToken !== tokenRef.current) return [];
-    const list = Array.isArray(response?.data) ? response.data : [];
+    if (requestToken !== tokenRef.current || revision !== profileRevision.current) return [];
+    const list = response?.data;
+    if (!Array.isArray(list) || list.some((p) => !p?._id || (p.guardian && p.guardian !== guardianIdRef.current))) {
+      throw new Error('Invalid profile list');
+    }
+    const removed = profilesRef.current.filter((old) => !list.some((p) => p._id === old._id));
     setProfiles(list);
+    setProfilesReady(true);
     await saveCachedProfiles(list).catch(() => {});
+    await Promise.all(removed.map((profile) => removeChildData(profile._id).catch(() => {})));
     return list;
-  }, []);
+  }, [setProfiles]);
+
+  // The create response is authoritative even if the connection drops immediately afterwards.
+  const rememberProfile = useCallback(async (profile, { existing = false } = {}) => {
+    if (!guardian?.id || guardianIdRef.current !== guardian.id || !profile?._id ||
+        (profile.guardian && profile.guardian !== guardian.id)) return false;
+    const current = profilesRef.current;
+    const found = current.some((p) => p._id === profile._id);
+    if (existing && !found) return false;
+    profileRevision.current++;
+    const next = found ? current.map((p) => p._id === profile._id ? profile : p) : [...current, profile];
+    setProfiles(next);
+    await saveCachedProfiles(next);
+    return true;
+  }, [guardian?.id, setProfiles]);
+
+  const forgetProfile = useCallback(async (id) => {
+    const jobs = [];
+    if (guardian?.id && guardianIdRef.current === guardian.id) {
+      profileRevision.current++;
+      const next = profilesRef.current.filter((p) => p._id !== id);
+      setProfiles(next);
+      jobs.push(saveCachedProfiles(next));
+    }
+    jobs.push(removeChildData(id));
+    await Promise.all(jobs);
+  }, [guardian?.id, setProfiles]);
 
   const markPinConfigured = useCallback((id, version) => {
     setGuardian((prev) => {
@@ -71,9 +114,10 @@ export function AuthProvider({ children }) {
     setAuthToken(null);
     setGuardian(null);
     setProfiles([]);
+    setProfilesReady(false);
     clearAuthStorage().catch(() => {});
     if (id) clearLocalPin(id, deleted).catch(() => {});
-  }, []);
+  }, [setProfiles]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => logout({ remote: false }));
@@ -85,6 +129,7 @@ export function AuthProvider({ children }) {
     let active = true;
     (async () => {
       try {
+        await retryChildCleanup().catch(() => {});
         const saved = await loadAuthSession();
         if (!active || !saved) return;
 
@@ -96,7 +141,8 @@ export function AuthProvider({ children }) {
         setGuardian(saved.guardian);
         const cached = await loadCachedProfiles();
         if (!active || tokenRef.current !== saved.token) return;
-        if (cached.length > 0) setProfiles(cached);
+        const owned = cached.filter((p) => p?._id && (!p.guardian || p.guardian === saved.guardian.id));
+        if (owned.length > 0) setProfiles(owned);
 
         if (active) setInitializing(false);
 
@@ -116,7 +162,7 @@ export function AuthProvider({ children }) {
       }
     })();
     return () => { active = false; };
-  }, [refreshProfiles]);
+  }, [refreshProfiles, setProfiles]);
 
   const authenticate = useCallback(async (requestFn, data) => {
     const response = await requestFn(data);
@@ -166,6 +212,9 @@ export function AuthProvider({ children }) {
       value={{
         guardian,
         profiles,
+        profilesReady,
+        rememberProfile,
+        forgetProfile,
         initializing,
         setProfiles,
         refreshProfiles,
