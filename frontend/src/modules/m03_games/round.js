@@ -24,6 +24,19 @@ export function pickPrompts(ids, count, random = Math.random, avoid) {
   return picked;
 }
 
+/**
+ * Puts review words (FR-17) into the part of the round not reached yet, from the end, so the prompt on screen never changes.
+ * Words already in the round are not added twice; the round keeps its length.
+ */
+export function withReview(state, reviewIds = []) {
+  const add = reviewIds.filter((id) => !state.promptIds.includes(id));
+  if (state.finished || add.length === 0) return state;
+  const promptIds = [...state.promptIds];
+  let changed = false;
+  for (let i = promptIds.length - 1; i > state.index && add.length > 0; i--) { promptIds[i] = add.shift(); changed = true; }
+  return changed ? { ...state, promptIds } : state;
+}
+
 export function createRound(promptIds) {
   return {
     promptIds: [...promptIds],
@@ -54,16 +67,17 @@ function advance(state, result) {
   };
 }
 
-// status: 'recognized' | 'incorrect' | 'inconclusive' | 'no_response' (M04 contract).
+// status: 'recognized' | 'incorrect' | 'inconclusive' | 'no_response' (M04 contract). judgedBy: 'parent' when a grown-up
+// counted the answer in helper mode; it is kept with the attempt.
 // Every attempt, including inconclusive ones, counts toward the attempt cap so a round always ends.
-export function applyResult(state, { status, score }, at, config = {}) {
+export function applyResult(state, { status, score, judgedBy }, at, config = {}) {
   if (state.finished) {
     return { state, feedback: null };
   }
   const cfg = { ...GAME, ...config };
   const promptId = currentPromptId(state);
   const attempts = state.attempts + 1;
-  const attemptLog = [...state.attemptLog, { promptId, status, score, hintLevel: state.hintLevel, at }];
+  const attemptLog = [...state.attemptLog, { promptId, status, score, hintLevel: state.hintLevel, at, ...(judgedBy ? { judgedBy } : {}) }];
   const base = { ...state, attempts, attemptLog };
 
   if (status === 'recognized') {

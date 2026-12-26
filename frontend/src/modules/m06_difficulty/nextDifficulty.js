@@ -8,7 +8,8 @@
  *   • Start at level 1, or at the last level played (the baseline is not used here).
  *   • Promote one step after PROMOTE_AFTER_CORRECT correct answers IN A ROW.
  *   • Only promote between rounds, never mid-round (BR-14).
- *   • Never demote — once a level is unlocked it stays unlocked.
+ *   • Demote one step after DEMOTE_AFTER_FAILED failed rounds IN A ROW at the same level (FR-17).
+ *   • An unlocked level stays unlocked, also after a step down.
  *
  * Levels are the numbers in LEVELS (constants.js): 1 → 2 → 3
  *
@@ -27,18 +28,19 @@
 
 import { DIFFICULTY, LEVELS } from '../../utils/constants';
 
-/** How many correct-in-a-row before we promote (from constants). */
+/** How many correct-in-a-row before we promote, and failed-in-a-row before we step down (from constants). */
 const PROMOTE_AFTER = DIFFICULTY.PROMOTE_AFTER_CORRECT; // default 3
+const DEMOTE_AFTER = DIFFICULTY.DEMOTE_AFTER_FAILED; // default 2
 
 /**
  * Count trailing consecutive correct answers at the same level.
  * We only look at results from the CURRENT level to avoid double-counting.
  */
-function trailingCorrect(history, currentLevel) {
+function trailing(history, currentLevel, correct) {
   let count = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const r = history[i];
-    if (r.level !== currentLevel || !r.correct) break;
+    if (r.level !== currentLevel || !!r.correct !== correct) break;
     count += 1;
   }
   return count;
@@ -63,7 +65,7 @@ export function nextDifficulty(childId, activity, history = []) {
   const unlocked = derivedUnlocked(history, currentLevel);
 
   // Check for promotion
-  const streak = trailingCorrect(history, currentLevel);
+  const streak = trailing(history, currentLevel, true);
   const canPromote = currentIdx < LEVELS.length - 1;
 
   if (canPromote && streak >= PROMOTE_AFTER) {
@@ -74,7 +76,37 @@ export function nextDifficulty(childId, activity, history = []) {
     return { level: nextLevel, unlocked };
   }
 
+  // A step down after repeated failed rounds, so the child is not stuck at a level that is too hard (FR-17, BR-14: between rounds only).
+  if (currentIdx > 0 && trailing(history, currentLevel, false) >= DEMOTE_AFTER) {
+    return { level: LEVELS[currentIdx - 1], unlocked };
+  }
+
   return { level: currentLevel, unlocked };
+}
+
+/**
+ * Words to practise again (FR-17): prompts of this activity that the child did not get right in a recent round,
+ * and has not got right since. Most recent first, at most `max`. Uses only saved metadata (BR-20).
+ * @param {object[]} sessions - newest-first sessions from sessionStore.getSessions(childId)
+ * @param {object[]} attempts - sessionStore.getAttempts(childId)
+ * @param {string}   activity - ACTIVITIES id
+ * @param {string[]} candidates - prompt ids that may be used in the new round (the current level's items)
+ */
+export function wordsToReview(sessions = [], attempts = [], activity, candidates = [], max = DIFFICULTY.REVIEW_WORDS) {
+  const pool = new Set(candidates);
+  const recent = (sessions || []).filter((s) => s && s.activity === activity).slice(0, 5); // newest first
+  const done = new Set(); // got right in a newer round, or already chosen
+  const review = [];
+  for (const s of recent) {
+    const own = (attempts || []).filter((a) => a && a.sessionClientId === s.clientId && pool.has(a.promptId));
+    const right = new Set(own.filter((a) => a.status === 'recognized').map((a) => a.promptId));
+    for (const a of own) {
+      if (!right.has(a.promptId) && !done.has(a.promptId) && review.length < max) review.push(a.promptId);
+      done.add(a.promptId);
+    }
+    right.forEach((id) => done.add(id));
+  }
+  return review;
 }
 
 /**
