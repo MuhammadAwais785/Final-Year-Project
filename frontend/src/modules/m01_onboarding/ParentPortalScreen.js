@@ -7,10 +7,12 @@ import LanguageToggle from '../../components/LanguageToggle';
 import ParentIcon from '../../components/ParentIcon';
 import { ProfileName } from '../../components/ParentPage';
 import ScreenHeader from '../../components/ScreenHeader';
+import ToggleSwitch from '../../components/ToggleSwitch';
 import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import * as defaultHelper from '../m03_games/helperStore';
 import ChildSyncCard from '../m08_sync/ChildSyncCard';
 import GoalReviewNotice from './GoalReviewNotice';
 import PortalActions from './PortalActions';
@@ -23,12 +25,16 @@ const illustration = require('../../assets/welcome/grow.png');
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ focused = true, onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
+export default function ParentPortalScreen({
+  focused = true, onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus,
+  pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper,
+}) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
   const { guardian, profiles, logout } = useAuth();
   const { child, setChild, clearChildren } = useChildProfile();
+  const [helperOn, setHelperOn] = useState(false);
 
   const childId = child?._id;
   const [alertData, setAlertData] = useState(null);
@@ -61,6 +67,17 @@ export default function ParentPortalScreen({ focused = true, onBack, onNavigate,
     }).catch(() => {});
     return () => { current = false; };
   }, [childId, syncStatus]);
+
+  useEffect(() => {
+    let active = true;
+    setHelperOn(false);
+    Promise.resolve(helper.getHelperMode?.(childId)).then((on) => { if (active) setHelperOn(on === true); }).catch(() => {});
+    return () => { active = false; };
+  }, [childId, helper]);
+  const toggleHelper = (on) => {
+    setHelperOn(on);
+    Promise.resolve(helper.setHelperMode(childId, on)).catch(() => setHelperOn(!on)); // a failed save shows the old value again
+  };
 
   const handleDismissAlert = async (breakEventId) => {
     setAlertData((previous) => previous?.childId !== childId ? previous : {
@@ -104,6 +121,15 @@ export default function ParentPortalScreen({ focused = true, onBack, onNavigate,
         {focused && childId && !onResumeSetup && <GoalReviewNotice key={childId} childId={childId}
           childLanguage={child.language} language={language} syncing={syncStatus?.phase === 'syncing'}
           onReview={() => onNavigate('Goals')} />}
+        {child && (
+          <View testID="helper-card" style={styles.helperCard}>
+            <View style={[styles.helperRow, language === 'ur' && styles.flip]}>
+              <Text style={[textStyle('labelLg', language), styles.helperTitle]}>{t.helperTitle}</Text>
+              <ToggleSwitch testID="helper-switch" label={t.helperTitle} value={helperOn} onValueChange={toggleHelper} />
+            </View>
+            <Text style={[textStyle('body', language), styles.helperBody]}>{t.helperBody}</Text>
+          </View>
+        )}
         {alerts.map((alert) => (
           <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
             <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
@@ -208,4 +234,8 @@ const styles = StyleSheet.create({
   alertHeading: { color: colors.clayDark },
   alertBody: { color: colors.text },
   alertActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  helperCard: { padding: spacing.md, borderRadius: radius.bubble, backgroundColor: colors.card, gap: spacing.sm, ...shadows.card },
+  helperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  helperTitle: { flex: 1, color: colors.brandInk },
+  helperBody: { color: colors.welcomeBody },
 });

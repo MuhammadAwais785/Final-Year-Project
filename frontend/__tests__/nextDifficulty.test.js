@@ -2,7 +2,7 @@
  * M06 — Difficulty: nextDifficulty tests (Task 12, BR-14)
  */
 
-const { nextDifficulty, sessionsToHistory } = require('../src/modules/m06_difficulty/nextDifficulty');
+const { nextDifficulty, sessionsToHistory, wordsToReview } = require('../src/modules/m06_difficulty/nextDifficulty');
 const { ACTIVITIES, DIFFICULTY, LEVELS } = require('../src/utils/constants');
 
 const [L1, L2, L3] = LEVELS;
@@ -157,5 +157,49 @@ describe('sessionsToHistory', () => {
     expect(sessionsToHistory(newestFirst, ACTIVITY)).toEqual([
       { level: L1, correct: true },
     ]);
+  });
+});
+
+describe('a step down after failed rounds (FR-17)', () => {
+  const fail = (level) => ({ level, correct: false });
+  const pass = (level) => ({ level, correct: true });
+  test('two failed rounds in a row at level 2 go back to level 1, which stays unlocked above', () => {
+    const { level, unlocked } = nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2), fail(L2)]);
+    expect(level).toBe(L1);
+    expect(unlocked).toEqual([L1, L2]);
+  });
+  test('one failed round is not enough, and a pass in between resets the count', () => {
+    expect(nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2)]).level).toBe(L2);
+    expect(nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2), pass(L2), fail(L2)]).level).toBe(L2);
+  });
+  test('level 1 never goes lower, and level 3 steps down to 2', () => {
+    expect(nextDifficulty('c', ACTIVITY, [fail(L1), fail(L1), fail(L1)]).level).toBe(L1);
+    expect(nextDifficulty('c', ACTIVITY, [fail(L3), fail(L3)]).level).toBe(L2);
+  });
+  test('after a step down, one failed round at the lower level keeps it there', () => {
+    expect(nextDifficulty('c', ACTIVITY, [fail(L2), fail(L2), fail(L1)]).level).toBe(L1);
+  });
+  test('the step-down count is a constant', () => expect(DIFFICULTY.DEMOTE_AFTER_FAILED).toBe(2));
+});
+
+describe('wordsToReview (FR-17)', () => {
+  const S = (clientId, activity = ACTIVITY) => ({ clientId, activity });
+  const A = (sessionClientId, promptId, status) => ({ sessionClientId, promptId, status });
+  const ids = ['cat', 'dog', 'sun', 'egg'];
+  test('missed words of recent rounds come back, newest first, at most two', () => {
+    const sessions = [S('s2'), S('s1')];
+    const attempts = [A('s1', 'egg', 'incorrect'), A('s2', 'cat', 'incorrect'), A('s2', 'cat', 'no_response'), A('s2', 'dog', 'incorrect'), A('s2', 'sun', 'recognized')];
+    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual(['cat', 'dog']);
+  });
+  test('a word got right after misses, or right in a newer round, is not reviewed', () => {
+    const sessions = [S('s2'), S('s1')];
+    const attempts = [A('s1', 'cat', 'incorrect'), A('s2', 'cat', 'recognized'), A('s2', 'dog', 'incorrect'), A('s2', 'dog', 'recognized')];
+    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual([]);
+  });
+  test('only this game and only words of the current level', () => {
+    const sessions = [S('x', ACTIVITIES.COLOUR_MATCHING), S('s1')];
+    const attempts = [A('x', 'cat', 'incorrect'), A('s1', 'ball', 'incorrect'), A('s1', 'sun', 'inconclusive')];
+    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual(['sun']);
+    expect(wordsToReview(undefined, undefined, ACTIVITY, ids)).toEqual([]);
   });
 });

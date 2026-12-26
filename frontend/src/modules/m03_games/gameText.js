@@ -7,6 +7,8 @@ export const GAME_TEXT = {
     speak: 'Tap and say it',
     tryAgain: "Nice try! Let's try again.",
     somethingElse: "It's something else.", // a different word was heard; a hint always follows
+    helperRight: 'Grown-ups: hold if it was right',
+    helperHint: 'Press and hold to count this answer as right',
     unclear: "I couldn't hear that well. Let's try once more!",
     correct: 'Great job!',
     movingOn: "That's okay! Let's try another one.",
@@ -23,6 +25,8 @@ export const GAME_TEXT = {
     speak: 'دبائیں اور بولیں',
     tryAgain: 'اچھی کوشش! پھر سے بولیں۔',
     somethingElse: 'یہ کچھ اور ہے۔',
+    helperRight: 'والدین: اگر درست تھا تو دبا کر رکھیں',
+    helperHint: 'اس جواب کو درست ماننے کے لیے دبا کر رکھیں',
     unclear: 'آواز صاف نہیں آئی۔ ایک بار اور بولیں!',
     correct: 'شاباش!',
     movingOn: 'کوئی بات نہیں! آئیں اگلی چیز دیکھیں۔',
