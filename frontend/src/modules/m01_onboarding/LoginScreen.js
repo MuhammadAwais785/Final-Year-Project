@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { forgotPassword, resetPassword, verifyEmail } from '../../api/auth';
 import ActionButton from '../../components/ActionButton';
@@ -10,6 +10,7 @@ import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import { AuthIcon, AuthTabs, PasswordToggle } from './AuthControls';
 import AuthHeader, { AUTH_MAX_WIDTH } from './AuthHeader';
 import { AUTH_TEXT } from './authText';
+import useRegistrationKeyboard from './useRegistrationKeyboard';
 import { WELCOME_TEXT } from './welcomeText';
 import {
   validateEmailOnly,
@@ -17,6 +18,17 @@ import {
   validateRegister,
   validateResetPassword,
 } from './validateAuth';
+
+// Keep the keyboard boundary outside the safe area so the top inset is counted once.
+function AuthFrame({ avoidKeyboard, children }) {
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" enabled={avoidKeyboard}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        {children}
+      </SafeAreaView>
+    </KeyboardAvoidingView>
+  );
+}
 
 function mapApiError(error, apiErrors, { isForgotConfirm = false, isVerify = false, isRegister = false } = {}) {
   const status = error?.response?.status;
@@ -59,6 +71,7 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
   const busyRef = useRef(false);
 
   const switchMode = (nextMode) => {
+    Keyboard.dismiss();
     setMode(nextMode);
     setRegistrationId(null);
     setForgotStage('request');
@@ -218,6 +231,8 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
   const isForgot = mode === 'forgot';
   const isVerify = mode === 'verify';
   const rtl = lang === 'ur';
+  const keyboard = useRegistrationKeyboard(isRegister);
+  const avoidKeyboard = isRegister || Platform.OS === 'android';
 
   let submitLabel = submitting ? t.signingIn : t.signIn;
   if (isVerify) {
@@ -231,12 +246,12 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}>
+    <AuthFrame avoidKeyboard={avoidKeyboard}>
+      <ScrollView {...keyboard.scrollProps} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets={!avoidKeyboard} showsVerticalScrollIndicator={false}>
         <AuthHeader mode={mode} language={lang} disabled={submitting}
           onBack={() => switchMode(isVerify ? 'register' : 'login')} />
-        <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <View onLayout={keyboard.onCardLayout} style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
           {!isForgot && !isVerify && (
             <AuthTabs mode={mode} language={lang} disabled={submitting}
               onChange={(value) => { if (!busyRef.current) switchMode(value); }} />
@@ -259,6 +274,7 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
 
           {isRegister && (
             <TextField
+              {...keyboard.name}
               outlined leading={<AuthIcon name="person" />}
               testID="auth-name"
               editable={!submitting}
@@ -273,6 +289,7 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
           )}
 
           <TextField
+            {...keyboard.email}
             outlined leading={<AuthIcon name="mail" />}
             testID="auth-email"
             editable={!isVerify && !submitting}
@@ -320,35 +337,35 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
           )}
 
           {(!isForgot || forgotStage === 'confirm') && !isVerify && (
-            <View>
-              <TextField
-                outlined
-                leading={<AuthIcon name="lock" />}
-                  trailing={<PasswordToggle buttonID="toggle-password" language={lang} visible={showPassword}
-                    disabled={submitting} onPress={() => setShowPassword((show) => !show)} />}
-                testID="auth-password"
-                editable={!submitting}
-                label={isForgot ? t.newPasswordLabel : t.passwordLabel}
-                placeholder={mode === 'login' ? t.loginPasswordPlaceholder : t.passwordPlaceholder}
-                value={password}
-                onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
-                error={errors.password}
-                language={lang}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-              />
-              {mode === 'login' && (
-                <Pressable testID="forgot-password-link" disabled={submitting}
-                  onPress={() => switchMode('forgot')} accessibilityRole="button"
-                  style={[styles.forgotLink, rtl && styles.forgotLinkRtl]}>
-                  <Text style={[textStyle('label', lang), styles.link]}>{t.forgotLink}</Text>
-                </Pressable>
-              )}
-            </View>
+            <TextField
+              {...keyboard.password}
+              outlined
+              leading={<AuthIcon name="lock" />}
+              trailing={<PasswordToggle buttonID="toggle-password" language={lang} visible={showPassword}
+                disabled={submitting} onPress={() => setShowPassword((show) => !show)} />}
+              testID="auth-password"
+              editable={!submitting}
+              label={isForgot ? t.newPasswordLabel : t.passwordLabel}
+              placeholder={mode === 'login' ? t.loginPasswordPlaceholder : t.passwordPlaceholder}
+              value={password}
+              onChangeText={(v) => { setPassword(v); clearFieldError('password'); }}
+              error={errors.password}
+              language={lang}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+            />
+          )}
+          {mode === 'login' && (
+            <Pressable testID="forgot-password-link" disabled={submitting}
+              onPress={() => switchMode('forgot')} accessibilityRole="button"
+              style={[styles.forgotLink, rtl && styles.forgotLinkRtl]}>
+              <Text style={[textStyle('label', lang), styles.link]}>{t.forgotLink}</Text>
+            </Pressable>
           )}
 
           {isRegister && (
             <TextField
+              {...keyboard.confirm}
               outlined leading={<AuthIcon name="lock" />}
               testID="auth-confirm-password"
               editable={!submitting}
@@ -409,7 +426,7 @@ export default function LoginScreen({ language: languageProp, initialMode = 'log
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </AuthFrame>
   );
 }
 
@@ -426,7 +443,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
     gap: spacing.md,
   },
-  forgotLink: { alignSelf: 'flex-end', minHeight: touch.parent, justifyContent: 'center', marginBottom: -spacing.sm },
+  forgotLink: { alignSelf: 'flex-end', minHeight: touch.parent, justifyContent: 'center', marginTop: -spacing.md, marginBottom: -spacing.sm },
   forgotLinkRtl: { alignSelf: 'flex-start' },
   forgotHeader: { gap: spacing.xs },
   forgotTitle: { color: colors.brandInk },

@@ -6,6 +6,12 @@ A signed-out parent sees three illustrated pages about speaking together, playin
 
 **Skip intro** opens sign-in. The last page offers **Create account** and **Sign in**, each opening the corresponding form. **View introduction** on the sign-in screen replays the pages. A restored session goes straight to the existing home flow.
 
+## Create account with the keyboard open
+
+The keyboard’s **Next** key moves from name to email, then to password and confirm password. **Done** closes the keyboard. The parent still taps **Send verification code** to submit. The form shows all four inputs together when they fit. On a small screen it prioritises the active field and its label.
+
+`useRegistrationKeyboard.js` uses the measured field positions and the visible scroll area. It recalculates after the keyboard resizes or a validation message changes the form height. The keyboard checks in `LoginScreen.test.js` cover both English and Urdu.
+
 ## Implementation notes
 
 - `BackButton.js` shows a rounded chevron inside a 44 dp circle with a 48 dp touch target. The button sits at the top left in English and the top right in Urdu. Welcome pages two and three, parent headers and the PIN screen share this control. Registration and password recovery return to sign-in. Email verification returns to the registration form.

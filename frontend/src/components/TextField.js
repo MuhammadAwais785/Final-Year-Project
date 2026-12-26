@@ -6,11 +6,11 @@ import { ErrorDot, FieldError, FieldLabel } from './FieldText';
 /** Labelled text input with an optional error message (design: add_a_child). */
 export default function TextField({
   label, error, language = 'en', style, outlined = false, leading, trailing,
-  onFocus, onBlur, ...inputProps
+  onFocus, onBlur, onFieldLayout, ...inputProps
 }) {
   const rtl = language === 'ur';
   const [focused, setFocused] = useState(false);
-  return <View style={style}>
+  return <View style={style} onLayout={onFieldLayout}>
     {label && <FieldLabel language={language}>{label}</FieldLabel>}
     <View style={[styles.box, rtl && styles.boxRtl, outlined && styles.outlined,
       outlined && focused && styles.focused, outlined && error && styles.invalid,

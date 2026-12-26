@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, TextInput } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import { api } from '../src/api/client';
 import { AuthProvider } from '../src/context/AuthContext';
@@ -73,6 +73,58 @@ describe('LoginScreen (UI-8, DESIGN.md)', () => {
       await unmount();
     } finally {
       dimensions.mockRestore();
+    }
+  });
+
+  test.each(['en', 'ur'])('registration follows the keyboard and Next advances through %s fields', async (language) => {
+    const { root, unmount } = await renderLogin({ initialMode: 'register', language });
+    const visible = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(false);
+    const scroll = root.findByType(ScrollView);
+    const scrollTo = jest.spyOn(scroll.instance, 'scrollTo').mockImplementation(() => {});
+    const layout = (y, height) => ({ nativeEvent: { layout: { y, height } } });
+    const fields = root.findAllByType(TextInput);
+    try {
+      expect(root.findByType(KeyboardAvoidingView).props.enabled).toBe(true);
+      expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(false);
+      expect(fields.map((f) => f.props.returnKeyType)).toEqual(['next', 'next', 'next', 'done']);
+      expect(fields.slice(0, 3).every((f) => f.props.submitBehavior === 'submit')).toBe(true);
+      expect(fields[3].props.onSubmitEditing).toBeUndefined();
+      const inputs = fields.map((field) => root.findByProps({ testID: field.props.testID }));
+      for (let i = 0; i < 3; i++) {
+        const next = inputs[i + 1].props.ref;
+        const previous = next.current;
+        const focus = jest.fn();
+        next.current = { focus };
+        fields[i].props.onSubmitEditing();
+        next.current = previous;
+        expect(focus).toHaveBeenCalledTimes(1);
+      }
+      const card = inputs[0].parent;
+      card.props.onLayout(layout(280, 620));
+      inputs.forEach((field, index) => field.props.onFieldLayout(layout(90 + 100 * index, 84)));
+      scroll.props.onLayout(layout(0, 800));
+      await act(async () => { fields[0].props.onFocus(); });
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      visible.mockReturnValue(true);
+      scroll.props.onLayout(layout(0, 440));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 330, animated: true });
+      // With a taller keyboard the active field takes priority over later fields.
+      scroll.props.onLayout(layout(0, 240));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 354, animated: true });
+      await act(async () => { fields[2].props.onFocus(); });
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 530, animated: true });
+      await act(async () => { fields[3].props.onFocus(); });
+      inputs[3].props.onFieldLayout(layout(410, 110));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 576, animated: true });
+      await act(async () => { fields[3].props.onBlur(); });
+      scrollTo.mockClear();
+      scroll.props.onKeyboardDidShow();
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      visible.mockRestore();
+      scrollTo.mockRestore();
+      await unmount();
     }
   });
 
