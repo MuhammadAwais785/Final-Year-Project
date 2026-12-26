@@ -34,7 +34,9 @@ export const SPEECH_AUDIO = { VOICED_RMS: 0.015, MIN_PEAK_RMS: 0.03, MIN_VOICED_
 export const BLOW = { THRESHOLD_RMS: 0.06, FILL_MS: 2500, SHRINK_RATE: 0.3, POP_MS: 1200, STARS: 2, ROUND_BALLOONS: 3 };
 // Difficulty / level locking (M06, BR-14). PROMOTE_AFTER_CORRECT: consecutive passed rounds before promoting.
 // ROUND_PASS_RATIO: minimum correct/practiced ratio for a completed round to count as passed (to confirm with supervisor).
-export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7 };
+// DEMOTE_AFTER_FAILED: failed rounds in a row at a level before going one level down (FR-17). REVIEW_WORDS: missed words from earlier rounds
+// put back into a new round. Both are our own choice: to confirm with supervisor.
+export const DIFFICULTY = { PROMOTE_AFTER_CORRECT: 3, ROUND_PASS_RATIO: 0.7, DEMOTE_AFTER_FAILED: 2, REVIEW_WORDS: 2 };
 // Break trigger (M07, BR-27, TBD-04). WINDOW_MS: sustained-stress window. STRESS_THRESHOLD: 0–1.
 // MIN_SAMPLES: minimum indicator snapshots in the window before we can trigger.
 // MIN_SPAN_RATIO: the samples must cover this share of the window (sustained, not a spike).

@@ -342,3 +342,17 @@ describe('pickPrompts avoid: a shuffle that would open with the avoided id (BR-1
     expect([...p].sort()).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('withReview (FR-17)', () => {
+  const { withReview } = require('../src/modules/m03_games/round');
+  test('fills from the end, never the prompt on screen, without repeats', () => {
+    const r = { ...createRound(['a', 'b', 'c', 'd']), index: 1 };
+    expect(withReview(r, ['x', 'y', 'z']).promptIds).toEqual(['a', 'b', 'y', 'x']);
+    expect(withReview(r, ['c', 'x']).promptIds).toEqual(['a', 'b', 'c', 'x']);
+  });
+  test('a finished round or nothing to add stays the same object', () => {
+    const r = createRound(['a']);
+    expect(withReview(r, ['x'])).toBe(r); // only the first prompt, which is on screen
+    expect(withReview(r, [])).toBe(r);
+  });
+});

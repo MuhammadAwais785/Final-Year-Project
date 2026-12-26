@@ -10,6 +10,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useLanguage, useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, shadows, spacing, textStyle } from '../../theme';
+import ToggleSwitch from '../../components/ToggleSwitch';
+import * as defaultHelper from '../m03_games/helperStore';
 import ChildSyncCard from '../m08_sync/ChildSyncCard';
 import PortalActions from './PortalActions';
 import PortalProfiles from './PortalProfiles';
@@ -20,12 +22,13 @@ const illustration = require('../../assets/welcome/grow.png');
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
  */
-export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp }) {
+export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, syncStatus, pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
   const t = PORTAL_TEXT[language];
   const { guardian, profiles, logout } = useAuth();
   const { child, setChild, clearChildren } = useChildProfile();
+  const [helperOn, setHelperOn] = useState(false);
 
   const childId = child?._id;
   const [alertData, setAlertData] = useState(null);
@@ -51,6 +54,17 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
     }).catch(() => {});
     return () => { current = false; };
   }, [childId, syncStatus]);
+
+  useEffect(() => {
+    let active = true;
+    setHelperOn(false);
+    Promise.resolve(helper.getHelperMode?.(childId)).then((on) => { if (active) setHelperOn(on === true); }).catch(() => {});
+    return () => { active = false; };
+  }, [childId, helper]);
+  const toggleHelper = (on) => {
+    setHelperOn(on);
+    Promise.resolve(helper.setHelperMode(childId, on)).catch(() => setHelperOn(!on)); // a failed save shows the old value again
+  };
 
   const handleDismissAlert = async (breakEventId) => {
     setAlertData((previous) => previous?.childId !== childId ? previous : {
@@ -85,6 +99,15 @@ export default function ParentPortalScreen({ onBack, onNavigate, onSyncNow, sync
       syncCard={childId ? (
         <ChildSyncCard key={childId} childId={childId} language={language} onSyncNow={onSyncNow} syncStatus={syncStatus} />
       ) : null}>
+        {child && (
+          <View testID="helper-card" style={styles.helperCard}>
+            <View style={[styles.helperRow, language === 'ur' && styles.flip]}>
+              <Text style={[textStyle('labelLg', language), styles.helperTitle]}>{t.helperTitle}</Text>
+              <ToggleSwitch testID="helper-switch" label={t.helperTitle} value={helperOn} onValueChange={toggleHelper} />
+            </View>
+            <Text style={[textStyle('body', language), styles.helperBody]}>{t.helperBody}</Text>
+          </View>
+        )}
         {alerts.map((alert) => (
           <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
             <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
@@ -189,4 +212,8 @@ const styles = StyleSheet.create({
   alertHeading: { color: colors.clayDark },
   alertBody: { color: colors.text },
   alertActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
+  helperCard: { padding: spacing.md, borderRadius: radius.bubble, backgroundColor: colors.card, gap: spacing.sm, ...shadows.card },
+  helperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  helperTitle: { flex: 1, color: colors.brandInk },
+  helperBody: { color: colors.welcomeBody },
 });
