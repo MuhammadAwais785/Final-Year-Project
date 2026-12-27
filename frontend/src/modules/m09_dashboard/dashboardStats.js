@@ -1,3 +1,7 @@
+import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
+import { ACTIVITIES } from '../../utils/constants';
+import { colourIds } from '../../../../backend/src/shared/colourCatalog';
+import { soundPractice } from './soundPractice';
 import { practicePeriod } from './practiceStats';
 import { evaluateGoalsProgress } from '../m01_onboarding/goalRules';
 import { summarizeActivityLevels } from '../m06_difficulty/nextDifficulty';
@@ -41,14 +45,36 @@ export function summarizeStressEvents(stressSummaries = [], now = Date.now()) {
   };
 }
 
+// Count completed speech rounds with an incorrect answer once per target.
+// Silence, unclear recordings and repeated retries don't inflate the count.
+export function colourPractice(sessions, attempts, since, matches) {
+  const rounds = new Set(sessions.filter((s) => s.clientId && !s.partial &&
+    s.activity === ACTIVITIES.COLOUR_MATCHING && s.endedAt >= since).map((s) => s.clientId));
+  const misses = new Map();
+  for (const attempt of attempts) {
+    if (attempt?.status !== 'incorrect') continue;
+    const { sessionClientId, promptId } = attempt;
+    if (!rounds.has(sessionClientId) || !colourIds.includes(promptId)) continue;
+    if (!misses.has(promptId)) misses.set(promptId, new Set());
+    misses.get(promptId).add(sessionClientId);
+  }
+  const review = Array.from(misses, ([id, ids]) => ({ id, count: ids.size }))
+    .sort((a, b) => b.count - a.count).slice(0, 3);
+  return matches || review.length ? { matches, review } : null;
+}
+
 /**
  * Computes single-child dashboard analytics (BR-19: never compares two children).
  */
 export function computeDashboardStats({
   childId = null,
-  map = null,
+  age,
+  levelArchive = [],
+  trophyArchive = [],
+  playRewards = [],
   sessions = [],
   attempts = [],
+  colourMatches = null,
   earlier = [],
   goals = [],
   stressSummaries = [],
@@ -59,7 +85,7 @@ export function computeDashboardStats({
   const weekCutoff = now - WEEK_MS;
   const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-  const { practice } = practicePeriod(sorted, 7, now);
+  const { practice } = practicePeriod(sorted, 7, now, playRewards);
   // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
   const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
@@ -77,7 +103,11 @@ export function computeDashboardStats({
     goalProgress: evaluateGoalsProgress({ goals, sessions: sorted, attempts, earlier, now }),
     recentSessions: sorted.slice(0, 5),
     topHintedPrompts: summarizeHintHotspots(attempts),
-    activityLevels: summarizeActivityLevels(childId, sorted, map),
+    sounds: soundPractice(sorted, attempts, weekCutoff),
+    colours: colourPractice(sorted, attempts, weekCutoff, colourMatches),
+    trophies: playRewards && trophySummary({ childId, sessions: sorted, trophyArchive, playRewards,
+      tzOffsetMinutes: -new Date(now).getTimezoneOffset(), now }),
+    activityLevels: summarizeActivityLevels({ childId, age, sessions: sorted, attempts, levelArchive }),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,
   };

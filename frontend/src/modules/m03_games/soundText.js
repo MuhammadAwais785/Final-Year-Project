@@ -4,6 +4,15 @@ import { GAME_TEXT } from './gameText';
 export const SOUND_TEXT = {
   en: {
     ...GAME_TEXT.en,
+    choose: 'Which sounds shall we copy?',
+    speech: 'Sounds and words',
+    nature: 'Animals and nature',
+    tryMode: (name) => `Tap Done, then open Copy the sound and choose “${name}”.`,
+    slow: 'Play slowly',
+    focus: (word) => `Practise “${word}”`,
+    wordsTitle: 'Sounds you practised',
+    improved: 'You got it after trying again!',
+    back: 'My games',
     ask: 'Say it like me!',
     somethingElse: 'Almost!', // a sound that is not right yet is close, not another thing
     next: 'Next sound',
@@ -12,6 +21,15 @@ export const SOUND_TEXT = {
   },
   ur: {
     ...GAME_TEXT.ur,
+    choose: 'آئیں، کس کی آواز نکالیں؟',
+    speech: 'آوازیں اور الفاظ',
+    nature: 'جانور اور قدرتی آوازیں',
+    tryMode: (name) => `ختم دبائیں، پھر آوازوں کا کھیل کھول کر ”${name}“ چنیں۔`,
+    slow: 'آہستہ سنیں',
+    focus: (word) => `“${word}” کی مشق کریں`,
+    wordsTitle: 'آپ نے یہ آوازیں نکالیں',
+    improved: 'دوبارہ کوشش کی اور بول لیا!',
+    back: 'میرے کھیل',
     ask: 'میری طرح بولیں!',
     somethingElse: 'بس تھوڑا سا اور!',
     next: 'اگلی آواز',

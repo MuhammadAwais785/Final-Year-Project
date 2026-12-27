@@ -86,10 +86,11 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
     expect(stats.goalProgress[1]).toMatchObject({ current: 6, target: 10, percent: 60 });
     expect(stats.recentSessions[0].clientId).toBe('s1');
     expect(summarizeHintHotspots(attempts)[0]).toEqual({ promptId: 'blue', hints: 2, attempts: 2 });
-    expect(stats.activityLevels.find((a) => a.activity === 'sound_imitation')).toEqual({
+    expect(stats.activityLevels.find((a) => a.activity === 'sound_imitation')).toMatchObject({
       activity: 'sound_imitation',
-      level: 2,
-      unlocked: [1, 2],
+      level: 1,
+      unlocked: [1],
+      mastered: 0,
     });
     expect(stats.stressOverview).toEqual({
       weeklyCount: 1,

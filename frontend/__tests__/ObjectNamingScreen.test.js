@@ -6,7 +6,7 @@ import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import Waveform from '../src/components/Waveform';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import MilestoneBadge from '../src/modules/m03_games/MilestoneBadge';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';
@@ -31,12 +31,12 @@ function WithChild({ child, children }) {
 }
 
 let tree;
-async function render(script, { language = 'en', childId, recognizer, ...props } = {}) {
+async function render(script, { language = 'en', age, childId, recognizer, ...props } = {}) {
   const rec = recognizer ?? createMockRecognizer({ script });
   await act(async () => {
     tree = ReactTestRenderer.create(
       <ChildProfileProvider>
-        <WithChild child={{ _id: childId, name: 'Ali', language }}>
+        <WithChild child={{ _id: childId, name: 'Ali', language, age }}>
           <ObjectNamingScreen recognizer={rec} itemIds={IDS} roundSize={2} {...props} />
         </WithChild>
       </ChildProfileProvider>,
@@ -117,6 +117,22 @@ describe('answers (UC-11)', () => {
     expect(root().findAllByType(Text).some((t) => t.props.children === 'Camera off')).toBe(true);
     await press('listen-button');
     expect(recognizer.recognize).toHaveBeenCalledTimes(2);
+  });
+
+  test.each(['en', 'ur'])('shows both labels but scores only the %s profile language', async (language) => {
+    const recognizer = createMockRecognizer({ script: [] });
+    const spy = jest.spyOn(recognizer, 'recognize');
+    await render([], { recognizer, language, age: 4, level: 2, itemIds: undefined, focusSkills: ['naming_animals'] });
+    const id = root().findByProps({ testID: 'prompt-picture' }).props.name;
+    const item = objectItem(id);
+    expect(item).toMatchObject({ level: 2, minAge: 3, skill: 'naming_animals' });
+    const labels = root().findAllByType(Text).map((node) => node.props.children);
+    expect(labels).toEqual(expect.arrayContaining([item.en.word, item.ur.word]));
+    expect(root().findByProps({ testID: 'prompt-translation' }).props.children)
+      .toBe(language === 'ur' ? item.en.word : item.ur.word);
+    await wait();
+    const answers = language === 'ur' ? [...item.ur.accepted, ...item.ur.roman] : item.en.accepted;
+    expect(spy.mock.calls[0][0]).toMatchObject({ language, acceptedAnswers: answers });
   });
 
   test('saved focus affects the first picture but never changes an explicit easy round', async () => {

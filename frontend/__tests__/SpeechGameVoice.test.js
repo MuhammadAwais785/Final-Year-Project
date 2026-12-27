@@ -5,7 +5,7 @@ import SpeechBubble from '../src/components/SpeechBubble';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import DoctorAvatar from '../src/modules/m02_avatar/DoctorAvatar';
 import { createDoctorVoice } from '../src/modules/m02_avatar/doctorVoice';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import HoldToExitButton from '../src/components/HoldToExitButton';
 import { objectItemIds } from '../src/modules/m03_games/objectNamingContent';
 import SoundImitationScreen from '../src/modules/m03_games/SoundImitationScreen';

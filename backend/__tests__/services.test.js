@@ -31,6 +31,31 @@ describe('Backend domain services', () => {
   });
 
   describe('analyticsService & pdfGenerator (M-09 / M-10 / CON-6)', () => {
+    test('one copy per child and round contributes to reports, daily badges and speech accuracy', () => {
+      const now = Date.UTC(2026, 11, 4, 19, 5);
+      const child = { id: 'a', age: 4 };
+      const speech = { childId: 'a', clientId: 'same', activity: 'object_naming', endedAt: now,
+        practiced: 6, correct: 2, partial: false, stars: 4 };
+      const balloon = { childId: 'a', clientId: 'same', mode: 'blow_balloon', turns: 3, stars: 6, endedAt: now };
+      const previous = { ...balloon, clientId: 'partial', turns: 1, stars: 2, endedAt: now - 10 * 60000 };
+      const input = {
+        now, child, tzOffsetMinutes: 300,
+        sessions: [speech, speech, { ...speech, childId: 'b', clientId: 'other' }],
+        playRewards: [balloon, balloon, previous, { ...balloon, childId: 'b', clientId: 'other' },
+          { ...balloon, clientId: 'invalid', stars: 99 }]
+      };
+      const dashboard = computeDashboardStats(input);
+      expect(dashboard).toMatchObject({
+        totalStars: 12, todayStars: 10, milestoneReachedToday: true,
+        trophies: { today: 10, dailyBadges: 1, goldStars: 2 },
+        weekly: { sessionsCount: 1, practiced: 6, correct: 2, stars: 12 }
+      });
+      const report = buildPeriodReport({ ...input, period: 'custom', from: now - 60000, to: now });
+      expect(report.summary).toMatchObject({ sessionsCount: 1, starsEarned: 10, totalStars: 12 });
+      expect(report.activityBreakdown.find((row) => row.activity === speech.activity))
+        .toMatchObject({ sessionsCount: 1, starsEarned: 4, totalPracticed: 6 });
+    });
+
     test('current goals in dashboard and exports use the same week, verified prompts and complete daily minutes', () => {
       const now = Date.UTC(2026, 11, 4, 12);
       const ago = now - 9 * 86400000;

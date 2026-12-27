@@ -1,4 +1,5 @@
 import { COLOUR_MATCHING, colourItem, colourItemIds } from '../src/modules/m03_games/colourContent';
+import { evaluateColourAnswer } from '../src/modules/m03_games/colourAnswer';
 import { hintText } from '../src/modules/m03_games/itemShape';
 
 const { items } = COLOUR_MATCHING;
@@ -8,6 +9,36 @@ describe('Colour matching content (UC-12, BR-10)', () => {
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
     expect(colourItemIds(1).length).toBeGreaterThanOrEqual(6);
     expect(colourItem('red').id).toBe('red');
+  });
+
+  test.each([[1, 3, 10], [2, 4, 12], [2, 5, 14], [3, 3, 16], [3, 7, 20]])(
+    'level %i at age %i retains prior practice and respects age limits', (level, age, count) => {
+      const ids = colourItemIds(level, age);
+      expect(ids).toHaveLength(count);
+      expect(ids).toEqual(expect.arrayContaining(colourItemIds(1)));
+      for (const id of ids) {
+        expect(colourItem(id).minAge).toBeLessThanOrEqual(age);
+        expect(colourItem(id).level).toBeLessThanOrEqual(level);
+      }
+    });
+
+  test.each([
+    ['light_blue', 'en', 'it is sky blue', 'recognized'],
+    ['light_blue', 'en', 'dark blue', 'incorrect'],
+    ['blue', 'en', 'dark blue', 'incorrect'],
+    ['light_blue', 'en', 'blue', 'incorrect'],
+    ['dark_green', 'ur', 'یہ گہرا سبز ہے', 'recognized'],
+    ['dark_green', 'ur', 'gehra hara', 'recognized'],
+    ['dark_green', 'ur', 'ہلکا ہرا', 'incorrect'],
+    ['green', 'en', 'green or red', 'inconclusive'],
+  ])('checks whole colour names for %s in %s when it hears %s', (id, language, heard, status) => {
+    const initial = status === 'recognized' ? 'incorrect' : 'recognized';
+    expect(evaluateColourAnswer({ heard, status: initial }, colourItem(id), language).status).toBe(status);
+  });
+
+  test('a low-confidence colour name cannot earn credit', () => {
+    const result = { status: 'inconclusive', heard: 'pale blue', score: 0 };
+    expect(evaluateColourAnswer(result, colourItem('light_blue'), 'en')).toBe(result);
   });
 
   test.each(items.map((i) => [i.id, i]))('%s has both languages, a clue and a swatch', (_id, item) => {

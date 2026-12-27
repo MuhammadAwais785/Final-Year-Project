@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
 import { getGoals } from '../m01_onboarding/goalsStore';
-import { speechMap } from '../m01_onboarding/speechMap';
 import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
+import { getColourMatches } from '../m03_games/colourMatchStore';
+import { getPlayRewards } from '../m03_games/playRewardStore';
 import { getRewards } from '../m03_games/rewardStore';
 import { getPracticeHistory } from '../m03_games/sessionStore';
 import { getStressSummaries } from '../m05_vision_ai/stressStore';
@@ -10,11 +11,13 @@ import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
 async function readLocal(childId, includeDetails) {
-  const [rewards, { sessions, attempts, earlier }, stressSummaries, breakEvents, goals] = await Promise.all([
+  const [rewards, { sessions, attempts, earlier, levelArchive, trophyArchive }, stressSummaries, breakEvents, goals, colourMatches, playRewards] = await Promise.all([
     getRewards(childId), getPracticeHistory(childId),
     includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
+    includeDetails ? getColourMatches(childId).catch(() => ({ unavailable: true })) : null,
+    getPlayRewards(childId).catch(() => null),
   ]);
-  return { childId, rewards, sessions, attempts, earlier, stressSummaries, breakEvents, goals: goals || [] };
+  return { childId, rewards, sessions, attempts, earlier, levelArchive, trophyArchive, playRewards, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
 }
 
 // Local entries win when an upload appears in both sources.
@@ -36,7 +39,8 @@ function combine(local, remote = {}) {
   const attempts = merge('attempts', (a) => ids.has(a.sessionClientId)
     ? `${a.sessionClientId}::${a.promptId}::${a.at}` : null);
   return {
-    ...local, sessions, attempts, stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),
+    ...local, sessions, attempts, playRewards: local.playRewards ? merge('playRewards') : null,
+    stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),
   };
 }
 
@@ -99,14 +103,9 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
   };
 }
 
-export default function useDashboardStats(childId, offline, language) {
+export default function useDashboardStats(childId, offline, age) {
   const { records, phase, retry } = useProgressRecords(childId, offline, true);
   const baseline = useBaselineHistory(childId);
-  const latest = baseline.history?.[0];
-  const stats = useMemo(() => {
-    if (!records) return null;
-    const map = speechMap(latest);
-    return computeDashboardStats({ ...records, map: map?.language === language ? map : null });
-  }, [records, latest, language]);
+  const stats = useMemo(() => records ? computeDashboardStats({ ...records, age }) : null, [records, age]);
   return { phase, retry, stats, baseline };
 }

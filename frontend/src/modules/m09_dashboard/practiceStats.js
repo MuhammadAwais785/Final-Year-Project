@@ -1,3 +1,4 @@
+import { validPlayReward } from '../../../../backend/src/shared/trophyPolicy';
 import { ACTIVITIES } from '../../utils/constants';
 
 const DAY_MS = 86400000;
@@ -23,8 +24,8 @@ function add(target, session) {
   target.duration += sessionDurationMs(session);
   target.practiced += session.practiced || 0;
   target.correct += session.correct || 0;
-  // Only completed rounds credit rewards, even if a partial round has answers.
-  if (!session.partial) target.stars += session.stars || 0;
+  // Only the sticker and completion gold require finishing the round.
+  target.stars += session.stars || 0;
 }
 
 export function accuracy({ correct, practiced }) {
@@ -33,7 +34,7 @@ export function accuracy({ correct, practiced }) {
 
 // The API uses a rolling interval. Group the same sessions by their local finish date,
 // including the first partial day only when there is a session in that part of the window.
-export function practicePeriod(sessions, days, now) {
+export function practicePeriod(sessions, days, now, playRewards = []) {
   const cutoff = now - days * DAY_MS;
   const totals = blank();
   const byDay = new Map();
@@ -57,6 +58,14 @@ export function practicePeriod(sessions, days, now) {
     if (game) add(game, session);
   }
 
+  // Play receipts contribute stars only. They are never speech samples.
+  for (const row of playRewards || []) {
+    if (!validPlayReward(row) || row.endedAt < cutoff || row.endedAt > now) continue;
+    const day = startOfLocalDay(row.endedAt);
+    if (!byDay.has(day)) byDay.set(day, blank());
+    totals.stars += row.stars;
+    byDay.get(day).stars += row.stars;
+  }
   const daily = Array.from(byDay, ([day, entry]) => ({ day, ...entry, minutes: entry.duration / 60000 }))
     .sort((a, b) => a.day - b.day);
   return {

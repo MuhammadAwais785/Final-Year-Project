@@ -5,16 +5,18 @@ const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const ConsentRecord = require('../models/ConsentRecord');
+const PlayReward = require('../models/PlayReward');
 const Session = require('../models/Session');
 const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
 const { httpError } = require('../utils/httpError');
 
-const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents']);
+const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents', 'playRewards']);
 const SYNC_BATCH_LIMITS = [
   ['sessions', 250],
   ['attempts', 2500],
   ['stressSummaries', 500],
+  ['playRewards', 250],
   ['breakEvents', 250]
 ];
 
@@ -45,7 +47,9 @@ router.post('/', requireAuth, async (req, res) => {
   const stressRows = StressSummary.prepareSummaries(req.guardianId, body.stressSummaries);
   const breakRows = BreakEvent.prepareBreakEvents(req.guardianId, body.breakEvents);
 
+  const rewardRows = PlayReward.prepare(req.guardianId, body.playRewards);
   const referencedChildIds = new Set([
+    ...rewardRows.map((r) => r.child_id),
     ...sessionRows.map((s) => s.child_id),
     ...stressRows.map((s) => s.child_id),
     ...breakRows.map((b) => b.child_id)
@@ -92,6 +96,7 @@ router.post('/', requireAuth, async (req, res) => {
   const syncedBreakEvents = await BreakEvent.upsertMissing(req.guardianId, breakRows);
 
   const response = { synced, syncedAttempts, syncedStressSummaries };
+  if (body.playRewards !== undefined) response.syncedPlayRewards = await PlayReward.upsertMissing(rewardRows);
   if (body.breakEvents !== undefined) {
     response.syncedBreakEvents = syncedBreakEvents;
   }

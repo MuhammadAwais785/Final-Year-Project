@@ -3,6 +3,7 @@ import { BackHandler, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
+import { soundHistory } from '../test-utils/levelHistory';
 import { api } from '../src/api/client';
 import * as sessionStore from '../src/modules/m03_games/sessionStore';
 import { hasMicrophonePermission, requestMicrophone } from '../src/utils/permissions';
@@ -182,6 +183,10 @@ describe('AppNavigator integration flow', () => {
     await act(async () => {
       root.findByProps({ testID: 'game-sound_imitation' }).props.onPress();
     });
+    expect(root.findAllByProps({ testID: 'listening' })).toHaveLength(0);
+    await act(async () => {
+      root.findByProps({ testID: 'sound-speech' }).props.onPress();
+    });
     expect(root.findByProps({ testID: 'listening' })).toBeTruthy();
 
     await act(async () => {
@@ -189,7 +194,7 @@ describe('AppNavigator integration flow', () => {
     });
   });
 
-  test('passes promoted level and unlocked badges to ChildHomeScreen and game screen after passing rounds', async () => {
+  test('passes promoted level and unlocked badges to ChildHomeScreen and game screen after mastering both modes', async () => {
     AsyncStorage.getItem.mockImplementation(async (key) => {
       if (key === '@silent_screen/consent/c-1') return consentFor('c-1');
       if (key === '@silent_screen/auth_session') {
@@ -206,15 +211,7 @@ describe('AppNavigator integration flow', () => {
     jest.spyOn(api, 'get').mockResolvedValue({
       data: [{ _id: 'c-1', id: 'c-1', name: 'Ali', age: 5, language: 'en' }],
     });
-    jest.spyOn(sessionStore, 'getPracticeHistory').mockResolvedValue({ attempts: [], sessions: [1, 2, 3].map((i) => ({
-      clientId: `s-${i}`,
-      childId: 'c-1',
-      activity: 'sound_imitation',
-      level: 1,
-      practiced: 3,
-      correct: 3,
-      partial: false,
-    })) });
+    jest.spyOn(sessionStore, 'getPracticeHistory').mockResolvedValue(soundHistory());
 
     let tree;
     await act(async () => {

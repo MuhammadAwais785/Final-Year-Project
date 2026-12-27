@@ -26,4 +26,4 @@
 | AI-02 | M-04 | Sound Imitation levels 1/2/3 (`40/50/60`) + Level 1 vowel energy fallback | Level thresholds enforced (BR-16) | ✅ Pass (`clarityScorer.test.js`, `whisperEngine.test.js`) | *Pending device run* |
 | AI-03 | M-05 | Camera consent off (`cameraAllowed: false`) | Zero monitoring, no indicators emitted (BR-24) | ✅ Pass (`visionMonitor.test.js`) | *Pending device run* |
 | AI-04 | M-05/M-07 | Sustained stress over `>= 80%` of `10s` window vs single spike | Break triggers on sustained stress only (BR-27) | ✅ Pass (`shouldStartBreak.test.js`, `visionMonitor.test.js`) | *Pending camera wiring* |
-| AI-05 | M-06 | 3 passed rounds (`>= 70%`), `partial` & `practiced === 0` skipped | Level promotes `1 → 2 → 3` cleanly (BR-14) | ✅ Pass (`nextDifficulty.test.js`) | *Verified with `sessionStore`* |
+| AI-05 | M-06 | Per-target mastery, 3 consecutive correct answers and 2 low rounds. Skip short and partial rounds. | Only change level between eligible rounds (FR-9, BR-14, BR-18) | Pending after Phase 4 changes to `nextDifficulty.test.js` | Pending device run |

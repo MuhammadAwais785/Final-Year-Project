@@ -97,10 +97,11 @@ describe('easyRoundFor', () => {
     expect(easyRoundFor('nope')).toBeNull();
   });
 
-  it('returns a fresh list each call', () => {
-    const a = easyRoundFor('object_naming');
+  it.each(Object.values(ACTIVITIES))('returns a fresh %s list each call', (activity) => {
+    const a = easyRoundFor(activity);
+    const original = [...a.itemIds];
     a.itemIds.pop();
-    expect(easyRoundFor('object_naming').itemIds.length).toBeGreaterThan(a.itemIds.length);
+    expect(easyRoundFor(activity).itemIds).toEqual(original);
   });
 });
 

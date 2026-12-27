@@ -24,14 +24,21 @@ export function createDoctorVoice(speech = deviceSpeech, { clips = urduClips, pl
     await stopEngine();
   };
 
-  const play = async (request, text, language, { soft, personalized }) => {
+  const play = async (request, text, language, { soft, personalized, reference, slow }) => {
     const volume = soft ? VOICE.SOFT_VOLUME : 1;
-    const clip = language === 'ur' && !personalized ? clips[text] : null;
-    if (clip != null) {
-      if (await playClipToEnd(player, clip, volume, request)) return true;
+    const rate = slow ? VOICE.SLOW_RATE : 1;
+    // The reference and spoken model share cancellation, so a replay or
+    // background transition cannot leave a second voice playing over the mic.
+    if (reference != null) {
+      await playClipToEnd(player, reference, volume, request, rate);
       if (!request.live()) return false;
     }
-    return speakOffline(speech, text, language, { soft, volume }, request);
+    const clip = language === 'ur' && !personalized ? clips[text] : null;
+    if (clip != null) {
+      if (await playClipToEnd(player, clip, volume, request, rate)) return true;
+      if (!request.live()) return false;
+    }
+    return speakOffline(speech, text, language, { soft, volume, playbackRate: rate }, request);
   };
 
   const speakPrompt = async (text, language, options = {}) => {

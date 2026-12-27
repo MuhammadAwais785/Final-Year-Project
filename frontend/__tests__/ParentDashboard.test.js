@@ -5,6 +5,8 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { fetchReports } from '../src/api/reports';
 import { useChildProfile } from '../src/context/ChildProfileContext';
 import { ParentPortalView } from '../src/modules/m01_onboarding/ParentPortalScreen';
+import GameLevels from '../src/modules/m09_dashboard/GameLevels';
+import { CurrentGoals } from '../src/modules/m09_dashboard/ProgressSections';
 import DashboardScreen from '../src/modules/m09_dashboard/DashboardScreen';
 
 jest.mock('../src/context/ChildProfileContext', () => ({ useChildProfile: jest.fn() }));
@@ -97,8 +99,16 @@ test('offline dashboard uses translated local results without requesting a repor
   expect(texts()).toContain('جانوروں کے نام');
   expect(texts()).toContain(24);
   expect(texts()).toContainEqual(expect.stringContaining('اس فون پر محفوظ'));
-  expect(tree.root.findAll((n) => n.type === 'View' && n.props.accessibilityRole === 'progressbar')
-    .map((n) => n.props.accessibilityValue.now)).toEqual([40, 20]);
+  const bars = (section) => tree.root.findByType(section)
+    .findAll((n) => n.type === 'View' && n.props.accessibilityRole === 'progressbar');
+  expect(bars(CurrentGoals).map((n) => n.props.accessibilityValue.now)).toEqual([40, 20]);
+  const levels = bars(GameLevels);
+  expect(levels).toHaveLength(3);
+  for (const bar of levels) {
+    expect(bar.props.accessibilityLabel).toMatch(/[\u0600-\u06FF]/);
+    expect(bar.props.accessibilityValue).toMatchObject({ min: 0, now: 0 });
+    expect(bar.props.accessibilityValue.max).toBeGreaterThan(0);
+  }
   await press('open-reports');
   expect(openReports).toHaveBeenCalledTimes(1);
 });

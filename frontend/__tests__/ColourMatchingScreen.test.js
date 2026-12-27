@@ -1,12 +1,13 @@
 import React, { useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ColourMatchingScreen from '../src/modules/m03_games/ColourMatchingScreen';
-import { colourItem } from '../src/modules/m03_games/colourContent';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { COLOUR_MATCHING, colourItem } from '../src/modules/m03_games/colourContent';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
@@ -23,12 +24,12 @@ function WithChild({ child, children }) {
 }
 
 let tree;
-async function render(script, { language = 'en', childId, ...props } = {}) {
+async function render(script, { language = 'en', childId, age = 4, ...props } = {}) {
   const recognizer = createMockRecognizer({ script });
   await act(async () => {
     tree = ReactTestRenderer.create(
       <ChildProfileProvider>
-        <WithChild child={{ _id: childId, name: 'Ali', language }}>
+        <WithChild child={{ _id: childId, name: 'Ali', language, age }}>
           <ColourMatchingScreen recognizer={recognizer} itemIds={IDS} roundSize={2} {...props} />
         </WithChild>
       </ChildProfileProvider>,
@@ -56,6 +57,72 @@ afterEach(async () => {
 });
 
 describe('colour matching game (UC-12)', () => {
+  test('the choice screen and tap game never start recording or credit a speech session', async () => {
+    const recognizer = { recognize: jest.fn(), cancel: jest.fn() };
+    const sessions = { saveSession: jest.fn() };
+    const rewards = { addStars: jest.fn(async () => ({})) };
+    await render([], { childId: 'touch', recognizer, sessions, rewards, itemIds: undefined, roundSize: 1 });
+    expect(has('swatch')).toBe(false);
+    expect(has('colour-voice')).toBe(true);
+    await press('colour-touch');
+    const target = COLOUR_MATCHING.items.find((item) => item.en.word === swatch().props.accessibilityLabel);
+    expect(root().findByProps({ testID: 'prompt-translation' }).props.children).toBe(target.ur.word);
+    const choose = root().findByProps({ testID: `match-${target.id}` }).props.onPress;
+    await act(async () => { choose(); choose(); });
+    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(has('listen-button')).toBe(false);
+    await press('next');
+    expect(has('play-again')).toBe(true);
+    await press('play-again');
+    expect(swatch().props.accessibilityLabel).not.toBe(target.en.word);
+    expect(recognizer.recognize).not.toHaveBeenCalled();
+    expect(sessions.saveSession).not.toHaveBeenCalled();
+  });
+
+  test('full touch round and partial replay save distinct receipts with one sticker', async () => {
+    const onSessionSaved = jest.fn();
+    const rewards = { addStars: jest.fn(async () => ({})) };
+    const childId = 'colour-replay';
+    const choose = async () => {
+      const target = COLOUR_MATCHING.items.find((item) => item.en.word === swatch().props.accessibilityLabel);
+      await press(`match-${target.id}`);
+    };
+    await render([], { childId, onSessionSaved, rewards, itemIds: undefined, roundSize: 6, now: () => 1234 });
+    await press('colour-touch');
+    for (let i = 0; i < 6; i++) {
+      await choose();
+      await press('next');
+    }
+    expect(has('completion-award')).toBe(true);
+    await press('play-again');
+    expect(has('completion-award')).toBe(false);
+    await choose();
+    await act(async () => tree.unmount());
+    tree = null;
+    const writes = AsyncStorage.setItem.mock.calls
+      .filter(([key]) => key === '@silent_screen/play_rewards/' + childId)
+      .map(([, value]) => JSON.parse(value).at(-1));
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({ childId, mode: 'colour_touch', turns: 6, stars: 12 });
+    expect(writes[1]).toMatchObject({ childId, mode: 'colour_touch', turns: 1, stars: 2 });
+    expect(writes[1].clientId).not.toBe(writes[0].clientId);
+    expect(onSessionSaved).toHaveBeenCalledTimes(2);
+  });
+
+  test('selecting voice at level three gives a shade and both labels in Urdu mode', async () => {
+    const recognizer = createMockRecognizer({ script: [] });
+    const spy = jest.spyOn(recognizer, 'recognize');
+    await render([], { language: 'ur', itemIds: undefined, recognizer, level: 3 });
+    expect(spy).not.toHaveBeenCalled();
+    await press('colour-voice');
+    const target = COLOUR_MATCHING.items.find((item) => item.ur.word === swatch().props.accessibilityLabel);
+    expect(target.level).toBe(3);
+    expect(root().findByProps({ testID: 'prompt-translation' }).props.children).toBe(target.en.word);
+    await wait();
+    expect(spy.mock.calls[0][0].acceptedAnswers).toEqual([...target.ur.accepted, ...target.ur.roman]);
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('level');
+  });
+
   test('shows a swatch labelled with the colour word and asks for the colour', async () => {
     await render([]);
     const colour = shownColour();

@@ -82,6 +82,7 @@ create table if not exists public.sessions (
   client_id text not null,
   activity text not null check (activity in ('object_naming', 'colour_matching', 'sound_imitation')),
   level integer not null default 1 check (level >= 1 and level <= 3),
+  content_band smallint check (content_band in (3, 4, 5)),
   started_at timestamptz not null,
   ended_at timestamptz not null,
   stars integer not null default 0 check (stars >= 0),
@@ -92,6 +93,26 @@ create table if not exists public.sessions (
   updated_at timestamptz not null default now(),
   unique (guardian_id, client_id)
 );
+
+-- FR-8. Only non-speech play needs a separate receipt.
+-- Speech rewards already have an immutable sessions row.
+create table if not exists public.play_rewards (
+  id uuid primary key default gen_random_uuid(),
+  guardian_id uuid not null references public.guardians(id) on delete cascade,
+  child_id uuid not null references public.child_profiles(id) on delete cascade,
+  client_id text not null,
+  mode text not null check (mode in ('colour_touch', 'blow_balloon')),
+  turns smallint not null,
+  stars smallint not null,
+  ended_at timestamptz not null,
+  unique (guardian_id, child_id, client_id),
+  check ((mode = 'blow_balloon' and turns between 1 and 3 and stars = 2 * turns)
+    or (mode = 'colour_touch' and turns between 1 and 6 and stars between turns and 2 * turns))
+);
+alter table public.play_rewards enable row level security;
+grant all privileges on table public.play_rewards to service_role;
+create index if not exists idx_play_rewards_child_time
+  on public.play_rewards (guardian_id, child_id, ended_at desc);
 
 create table if not exists public.stress_summaries (
   id uuid primary key default gen_random_uuid(),

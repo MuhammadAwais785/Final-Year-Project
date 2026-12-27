@@ -5,8 +5,8 @@ export const PRAISE = {
 };
 
 export const MILESTONE_TEXT = {
-  en: "Well done! Today's gold star is yours!",
-  ur: 'شاباش! آج کا سنہرا ستارہ آپ کا ہے!',
+  en: "Well done! You earned today's badge!",
+  ur: 'شاباش! آپ نے آج کا بیج حاصل کر لیا!',
 };
 
 /** A different line each time: `random` is injectable so tests can pick a known one. */

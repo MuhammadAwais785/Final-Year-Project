@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import StoryPicture from '../../components/StoryPicture';
 import { colors, radius, spacing, textStyle } from '../../theme';
+import { GAME } from '../../utils/constants';
 import { GAME_TEXT } from './gameText';
 
 // A short upward arc with a soft landing. The first and last frames
@@ -36,12 +37,13 @@ export function RewardStars({ count, language, animate, large = false }) {
     };
   }, [animate, progress]);
 
-  const label = GAME_TEXT[language].earned(count);
+  const label = GAME_TEXT[language].earned(count) +
+    (count > GAME.STARS_CORRECT ? GAME_TEXT[language].streakBonus : '');
   return <View testID="reward-stars" accessible accessibilityLiveRegion="polite" accessibilityLabel={label}
     style={[styles.reward, !large && styles.inline, !large && language === 'ur' && styles.reverse]}>
     <View style={styles.stars}>
       {Array.from({ length: count }, (_, i) =>
-        <Star key={i} size={large ? 90 : 40} side={count === 1 ? 0 : i === 0 ? -1 : 1} progress={progress} />)}
+        <Star key={i} size={large ? 90 : 40} side={Math.sign(i - (count - 1) / 2)} progress={progress} />)}
     </View>
     <Text style={[textStyle('labelLg', language), styles.label]}>{label}</Text>
   </View>;

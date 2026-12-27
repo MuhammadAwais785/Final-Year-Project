@@ -8,6 +8,8 @@ import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfil
 import BlowBalloonScreen from '../src/modules/m03_games/BlowBalloonScreen';
 import StarCounter from '../src/components/StarCounter';
 import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';
+import { getPlayRewards } from '../src/modules/m03_games/playRewardStore';
+import { completionSticker } from '../../backend/src/shared/trophyPolicy';
 import { BLOW } from '../src/utils/constants';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -206,11 +208,27 @@ describe('BlowBalloonScreen', () => {
       await feed(LOUD, chunksToFill);
       await act(async () => { await jest.advanceTimersByTimeAsync(BLOW.POP_MS + 10); });
     }
+    expect(host('completion-award')).toHaveLength(1);
     const again = root().findAll((n) => n.props.testID === 'play-again' && typeof n.props.onPress === 'function')[0].props.onPress;
     await act(async () => { again(); again(); });
     await act(async () => { await jest.advanceTimersByTimeAsync(10); });
     expect(stream.start).toHaveBeenCalledTimes(2); // the first round's open plus one for the new round
     expect(rewards.addStars).toHaveBeenCalledTimes(BLOW.ROUND_BALLOONS);
+  });
+
+  test('exit during the first pop and unmount save one partial receipt without gold', async () => {
+    const onSessionSaved = jest.fn();
+    const before = await getPlayRewards('k1');
+    await mount(<BlowBalloonScreen {...props({ onSessionSaved })} />);
+    await feed(LOUD, chunksToFill);
+    await act(async () => root().findByType(HoldToExitButton).props.onExit());
+    await act(async () => tree.unmount());
+    tree = null;
+    const added = (await getPlayRewards('k1')).slice(before.length);
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ mode: 'blow_balloon', childId: 'k1', turns: 1, stars: 2, synced: false });
+    expect(completionSticker(added[0])).toBeNull();
+    expect(onSessionSaved).toHaveBeenCalledTimes(1);
   });
 
   test('nothing is saved as a session', async () => {

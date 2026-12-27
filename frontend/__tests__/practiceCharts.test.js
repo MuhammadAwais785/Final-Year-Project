@@ -51,12 +51,12 @@ test('both screens use the same session totals, date buckets and weighted answer
   expect(buildWeeklyReport({ sessions, periodDays: 30, now }).sessionsCount).toBe(5);
 });
 
-test('a partial game contributes to practice but only completed rounds earn stars', () => {
+test('a partial game retains answer stars without adding completion gold', () => {
   const partial = { ...session('partial', now, 0.5, 2, 2), partial: true };
   const report = buildWeeklyReport({ sessions: [partial, sessions[0]], now });
   expect(report.correct).toBe(3);
-  expect(report.starsEarned).toBe(sessions[0].stars);
-  expect(report.practice.daily[6].stars).toBe(0);
+  expect(report.starsEarned).toBe(sessions[0].stars + partial.stars);
+  expect(report.practice.daily[6].stars).toBe(partial.stars);
 });
 
 test('keeps a partial first date in the chart and excludes future or out-of-window sessions', () => {

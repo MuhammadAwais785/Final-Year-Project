@@ -37,9 +37,12 @@ function scheduleError(goal, catalog) {
   return null;
 }
 
-// Five is the smallest playable sound pool, including the youngest children.
+// A goal must be reachable before the child unlocks another level. Each
+// basic set has six objects, five animals, five foods, ten colours and at least five sounds.
+const singleLevelLimits = { naming_objects: 6, naming_animals: 5, naming_food: 5, colours: 10, sounds: 5 };
 function skillLimit(catalog, skill) {
-  return skill === 'sounds' ? 5 : (catalog[skill]?.length || 0);
+  const available = catalog[skill]?.length || 0;
+  return Math.min(available, singleLevelLimits[skill] ?? available);
 }
 
 function activityOf(skill) {

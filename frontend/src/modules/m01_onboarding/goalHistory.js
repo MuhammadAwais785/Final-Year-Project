@@ -1,10 +1,6 @@
 import { DAY_MS, compactRounds, deadline } from './goalRules';
 import { getGoals } from './goalsStore';
 
-export function historyStart(goals, now = Date.now()) {
-  return Math.min(...(goals || []).map((g) => g.plan?.start ?? now - 7 * DAY_MS));
-}
-
 // Full attempts stay in the normal game store. When a synced round would be
 // evicted, retain just its time and prompt outcomes while a saved goal uses it.
 export async function retainGoalHistory(childId, earlier, dropped, attempts, kept) {

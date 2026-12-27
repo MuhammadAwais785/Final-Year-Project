@@ -3,16 +3,14 @@ import { colourItemIds } from './colourContent';
 import { objectItemIds } from './objectNamingContent';
 import { soundItemIds } from './soundContent';
 
-/** Props for a short, easy round of the activity (BR-28, after a calming break), or null if it is not built yet. */
+const firstLevel = new Map([
+  [ACTIVITIES.OBJECT_NAMING, objectItemIds],
+  [ACTIVITIES.COLOUR_MATCHING, colourItemIds],
+  [ACTIVITIES.SOUND_IMITATION, soundItemIds],
+]);
+
+// A short round after a calming break owns its list. Never expose the frozen catalog.
 export function easyRoundFor(activityId) {
-  if (activityId === ACTIVITIES.OBJECT_NAMING) {
-    return { itemIds: objectItemIds(1), roundSize: GAME.EASY_ROUND_SIZE };
-  }
-  if (activityId === ACTIVITIES.COLOUR_MATCHING) {
-    return { itemIds: colourItemIds(1), roundSize: GAME.EASY_ROUND_SIZE };
-  }
-  if (activityId === ACTIVITIES.SOUND_IMITATION) {
-    return { itemIds: soundItemIds(1), roundSize: GAME.EASY_ROUND_SIZE };
-  }
-  return null;
+  const itemIds = firstLevel.get(activityId);
+  return itemIds ? { itemIds: [...itemIds(1)], roundSize: GAME.EASY_ROUND_SIZE } : null;
 }

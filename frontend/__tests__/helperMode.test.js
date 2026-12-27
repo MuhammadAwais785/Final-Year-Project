@@ -5,9 +5,10 @@ import HoldToExitButton from '../src/components/HoldToExitButton';
 import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { getHelperMode, setHelperMode } from '../src/modules/m03_games/helperStore';
+import { readLevel } from '../src/modules/m06_difficulty/nextDifficulty';
 import PromptCard from '../src/modules/m03_games/PromptCard';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = {};
@@ -83,12 +84,19 @@ test('helper mode off: never a grown-up button', async () => {
 });
 
 test('missed words of the last round come back into the new round (FR-17)', async () => {
-  const sessions = { saveSession: jest.fn(async () => ({})), getSessions: jest.fn(async () => [{ clientId: 's1', activity: 'object_naming' }]),
-    getAttempts: jest.fn(async () => [{ sessionClientId: 's1', promptId: 'sun', status: 'incorrect' }, { sessionClientId: 's1', promptId: 'egg', status: 'no_response' }]) };
+  const sessions = {
+    saveSession: jest.fn(async () => ({})),
+    getPracticeHistory: jest.fn(async () => ({
+      sessions: [{ clientId: 's1', activity: 'object_naming' }],
+      attempts: [{ sessionClientId: 's1', promptId: 'sun', status: 'incorrect' },
+        { sessionClientId: 's1', promptId: 'egg', status: 'no_response' }],
+    })),
+  };
+  const levelPlan = await readLevel(sessions.getPracticeHistory, { _id: 'c1' }, 'object_naming');
   const shown = [];
   await act(async () => {
     tree = ReactTestRenderer.create(<ChildProfileProvider><WithChild>
-      <ObjectNamingScreen recognizer={createMockRecognizer({ script: Array(6).fill('recognized') })} roundSize={6} helper={helperOn(false)} sessions={sessions} rewards={{ addStars: jest.fn(async () => ({})) }} />
+      <ObjectNamingScreen recognizer={createMockRecognizer({ script: Array(6).fill('recognized') })} roundSize={6} levelPlan={levelPlan} helper={helperOn(false)} sessions={sessions} rewards={{ addStars: jest.fn(async () => ({})) }} />
     </WithChild></ChildProfileProvider>);
   });
   const card = () => tree.root.findByType(PromptCard).props.item.id;

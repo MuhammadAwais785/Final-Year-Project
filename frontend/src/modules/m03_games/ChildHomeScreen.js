@@ -12,6 +12,7 @@ import { useScreenInFront } from '../../navigation/useScreenInFront';
 import { doctorGreeting, greetingPeriod } from '../m02_avatar/doctorGreeting';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { REST } from './homeText';
+import TrophyRoom, { TrophyLink } from './TrophyRoom';
 import ActivityMap from './ActivityMap';
 import BlowBalloonScreen from './BlowBalloonScreen';
 import DoctorPrompt from '../m02_avatar/DoctorPrompt';
@@ -28,7 +29,7 @@ export const GAMES = [
 ];
 
 // Breath-control game: opened inside this screen, so it needs no route (not a speech activity, no levels).
-export const BALLOON_GAME = { id: BLOW.ACTIVITY, icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
+const BALLOON_GAME = { id: BLOW.ACTIVITY, icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
 const ALL_GAMES = [...GAMES, BALLOON_GAME];
 const NO_STARS = {};
 
@@ -47,9 +48,10 @@ const TEXT = {
  * Checked only here, so a round is never cut short. The balloon game is not timed: it saves no session.
  */
 export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, starsUnavailable, onRefreshStars, onSelectGame, onExit, voice, levels, focus, sessions,
-  balloonProps, loadSessions = getSessions, now = Date.now }) {
+  trophies, onSessionSaved, balloonProps, loadSessions = getSessions, now = Date.now }) {
   const [balloonOpen, setBalloonOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [roomOpen, setRoomOpen] = useState(false);
   const inFront = useScreenInFront();
   // The balloon opens inside this route. Discard its optimistic balance
   // as soon as a fresh total arrives, without one frame of double credit.
@@ -86,15 +88,26 @@ export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, star
   // game shares this route and owns the speaker while it is open.
   const ready = !childId || sessions != null || played.childId === childId;
   const showMap = ready && mapOpen && !resting && !balloonOpen;
+  const showRoom = ready && roomOpen && !!trophies && !resting && !balloonOpen;
   const { speaking, replay, stop: stopGreeting } = useDoctorLine(
-    ready && !balloonOpen && !showMap ? greeting : null, language, { voice, personalized: !resting && !!child?.name },
+    ready && !balloonOpen && !showMap && !showRoom ? greeting : null, language, { voice, personalized: !resting && !!child?.name },
   );
 
   useEffect(() => {
-    if (!showMap || !inFront) return undefined;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { setMapOpen(false); return true; });
+    if ((!showMap && !showRoom) || !inFront) return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showRoom) setRoomOpen(false);
+      else setMapOpen(false);
+      return true;
+    });
     return () => back.remove();
-  }, [showMap, inFront]);
+  }, [showMap, showRoom, inFront]);
+
+  const openRoom = () => {
+    if (!trophies) return onRefreshStars?.();
+    stopGreeting();
+    setRoomOpen(true);
+  };
 
   const total = stars + bonus;
   const openGame = (game) => {
@@ -110,11 +123,15 @@ export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, star
       setBalloonOpen(false);
       if (earned) onRefreshStars?.();
     };
-    return <BlowBalloonScreen startStars={total} voice={voice} {...balloonProps} onDone={close} onExit={close} />;
+    return <BlowBalloonScreen startStars={total} voice={voice} onSessionSaved={onSessionSaved} {...balloonProps} onDone={close} onExit={close} />;
   }
 
+  if (showRoom) return <ChildPage key="trophies" language={language} exitLabel={text.exit} onExit={onExit}>
+    <TrophyRoom language={language} trophies={trophies} onBack={() => setRoomOpen(false)} />
+  </ChildPage>;
+
   if (showMap) return <ChildPage key="map" language={language} exitLabel={text.exit} onExit={onExit}>
-    <ActivityMap games={ALL_GAMES} language={language} levels={levels} total={total}
+    <ActivityMap trophies={trophies} onOpenRoom={openRoom} games={ALL_GAMES} language={language} levels={levels} total={total}
       byActivity={{ ...byActivity, [BLOW.ACTIVITY]: (byActivity[BLOW.ACTIVITY] ?? 0) + bonus }}
       onPlay={openGame} onBack={() => setMapOpen(false)} onRetry={starsUnavailable ? onRefreshStars : undefined} />
   </ChildPage>;
@@ -156,6 +173,7 @@ export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, star
         <View style={row}>{tile(GAMES[0])}{tile(GAMES[1])}</View>
         <View style={row}>{tile(GAMES[2])}{tile(BALLOON_GAME)}</View>
       </>}
+      {trophies !== undefined && <TrophyLink testID="open-trophy-room" trophies={trophies} language={language} onPress={openRoom} />}
     </View>}
   </ChildPage>;
 }

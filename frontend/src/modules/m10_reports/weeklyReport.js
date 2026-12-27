@@ -8,6 +8,7 @@ import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
 export function buildWeeklyReport({
   child,
   sessions = [],
+  playRewards = [],
   attempts = [],
   earlier = [],
   goals = [],
@@ -16,8 +17,8 @@ export function buildWeeklyReport({
   now = Date.now(),
 }) {
   // Daily and weekly targets keep their own windows when the summary period changes.
-  const stats = computeDashboardStats({ sessions, attempts, earlier, goals, rewards, now });
-  const practice = periodDays === 7 ? stats.practice : practicePeriod(sessions, periodDays, now).practice;
+  const stats = computeDashboardStats({ sessions, playRewards, attempts, earlier, goals, rewards, now });
+  const practice = periodDays === 7 ? stats.practice : practicePeriod(sessions, periodDays, now, playRewards).practice;
   return {
     childName: child?.name || '',
     generatedAt: now,

@@ -1,9 +1,9 @@
 import { AudioContext } from 'react-native-audio-api';
 
 /**
- * Plays bundled voice clips (require('...mp3')) for the Doctor (FR-5, SI-3). Playback only: nothing is
+ * Plays bundled speech and reference clips for the Doctor (FR-5, SI-3). Playback only: nothing is
  * recorded, saved or sent anywhere (BR-20). `AudioContextImpl` is injectable for tests.
- * play(source, { volume, onEnd }) resolves to { stop } once the clip started and rejects if it cannot play;
+ * play(source, { volume, playbackRate, onEnd }) resolves to { stop } once the clip started and rejects if it cannot play;
  * onEnd runs when the clip finishes by itself.
  */
 const MAX_CACHED = 24;
@@ -14,14 +14,16 @@ export function createClipPlayer(AudioContextImpl = AudioContext) {
   let playing = 0;
 
   return {
-    async play(source, { volume = 1, onEnd, isActive = () => true } = {}) {
+    async play(source, { volume = 1, playbackRate = 1, onEnd, isActive = () => true } = {}) {
       context = context ?? new AudioContextImpl();
       if (!buffers.has(source)) {
         buffers.set(source, await context.decodeAudioData(source));
         if (buffers.size > MAX_CACHED) buffers.delete(buffers.keys().next().value);
       }
       if (!isActive()) throw new Error('Playback cancelled');
-      const node = context.createBufferSource();
+      const slow = playbackRate !== 1;
+      const node = slow ? context.createBufferSource({ pitchCorrection: true }) : context.createBufferSource();
+      if (slow) node.playbackRate.value = playbackRate;
       node.buffer = buffers.get(source);
       const gain = context.createGain();
       gain.gain.value = volume;
@@ -52,7 +54,7 @@ export function createClipPlayer(AudioContextImpl = AudioContext) {
 
 // Decoding may finish after Stop. Never let a late handle play or use a
 // cancellation as a reason to start the fallback speech engine.
-export function playClipToEnd(player, source, volume, request) {
+export function playClipToEnd(player, source, volume, request, playbackRate = 1) {
   return new Promise((resolve) => {
     let handle;
     const stop = () => {
@@ -62,7 +64,7 @@ export function playClipToEnd(player, source, volume, request) {
     request.cancel = stop;
     Promise.resolve().then(() => {
       if (!request.live()) return null;
-      return player.play(source, { volume, onEnd: () => resolve(true), isActive: request.live });
+      return player.play(source, { volume, playbackRate, onEnd: () => resolve(true), isActive: request.live });
     }).then((result) => {
       handle = result;
       if (!handle || !request.live()) stop();

@@ -1,12 +1,10 @@
 const Session = require('./Session');
-const Baseline = require('./Baseline');
-const { isSpeech } = require('./speechBaseline');
-
-const DAILY_MILESTONE_STARS = 10; // Matches frontend GAME.DAILY_MILESTONE_STARS
-const ACTIVITY_IDS = ['object_naming', 'colour_matching', 'sound_imitation'];
-const LEVELS = [1, 2, 3];
-const PROMOTE_AFTER_CORRECT = 3;
-const ROUND_PASS_RATIO = 0.7;
+const Attempt = require('./Attempt');
+const { ACTIVITIES } = require('../shared/practiceCatalog');
+const { summarizeActivityLevels } = require('../shared/levelProgress');
+const PlayReward = require('./PlayReward');
+const { trophySummary, DAILY_STARS, validPlayReward, TOUCH, BALLOON } = require('../shared/trophyPolicy');
+const ACTIVITY_IDS = Object.values(ACTIVITIES);
 
 /**
  * Returns the UTC timestamp (ms) of local day start given optional timezone offset east of UTC in minutes.
@@ -18,66 +16,20 @@ function startOfDayWithOffset(now, tzOffsetMinutes = 0) {
   return shiftedMidnight - offsetMs;
 }
 
-// Mirrors M-06 startingLevel. A later screening never resets played levels.
-function startingLevel(activity, { latestBaseline: baseline, language } = {}) {
-  if (activity !== 'sound_imitation' || baseline?.status !== 'complete' ||
-      !isSpeech(baseline.checklistVersion) || baseline.checklistVersion !== `speech-v2-${language}` ||
-      !Array.isArray(baseline.responses)) return LEVELS[0];
-  const scored = baseline.responses.filter((r) => r.result === 'said' || r.result === 'incorrect');
-  const sounds = scored.filter((r) => r.taskId.startsWith('sound_') && r.result === 'said');
-  return sounds.length === 5 && scored.length >= 15 && baseline.baselineScore >= 80 ? LEVELS[1] : LEVELS[0];
-}
-
-/**
- * Mirrors frontend M-06 nextDifficulty() promotion rule (BR-14):
- * never demotes; promotes one step after 3 consecutive completed passing rounds at the current level.
- */
-function deriveDifficultyFromSessions(newestFirstSessions, activity, options) {
-  const history = [];
-  for (let i = newestFirstSessions.length - 1; i >= 0; i--) {
-    const s = newestFirstSessions[i];
-    if (!s || s.partial || s.activity !== activity || !s.practiced || s.practiced <= 0) continue;
-    const level = LEVELS.includes(s.level) ? s.level : LEVELS[0];
-    history.push({ correct: (s.correct || 0) / s.practiced >= ROUND_PASS_RATIO, level });
-  }
-
-  const currentLevel = history.length > 0 ? history[history.length - 1].level : startingLevel(activity, options);
-  const unlockedSet = new Set([LEVELS[0], currentLevel]);
-  history.forEach((h) => unlockedSet.add(h.level));
-
-  let streak = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].level !== currentLevel || !history[i].correct) break;
-    streak += 1;
-  }
-
-  const idx = LEVELS.indexOf(currentLevel);
-  let level = currentLevel;
-  if (idx < LEVELS.length - 1 && streak >= PROMOTE_AFTER_CORRECT) {
-    level = LEVELS[idx + 1];
-    unlockedSet.add(level);
-  }
-
-  return {
-    level,
-    unlocked: LEVELS.filter((l) => unlockedSet.has(l))
-  };
-}
-
-/**
- * Computes single-child rewards, unlocked levels, and per-activity game progress (FR-6, FR-8, BR-14, BR-19, BR-28).
- */
-function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
-  const { tzOffsetMinutes = 0 } = options;
-  const dayStart = startOfDayWithOffset(now, tzOffsetMinutes);
-  let totalStars = 0;
-  let todayStars = 0;
-
+function levelMap(sessions, { age, childId, attempts = [] }) {
   const levels = {};
+  for (const entry of summarizeActivityLevels({ sessions, age, childId, attempts })) {
+    const { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes } = entry;
+    levels[entry.activity] = { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes };
+  }
+  return levels;
+}
+
+// Activity counts always describe speech rounds. Touch and balloon add stars only.
+function activityProgress(sessions, levels) {
   const byActivity = {};
   for (const id of ACTIVITY_IDS) {
-    const diff = deriveDifficultyFromSessions(sessions, id, options);
-    levels[id] = { level: diff.level, unlocked: diff.unlocked };
+    const diff = levels[id];
     byActivity[id] = {
       activity: id,
       currentLevel: diff.level,
@@ -93,12 +45,6 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
   }
 
   for (const s of sessions) {
-    const earned = !s.partial ? (s.stars || 0) : 0;
-    totalStars += earned;
-    if ((s.endedAt || 0) >= dayStart) {
-      todayStars += earned;
-    }
-
     const bucket = byActivity[s.activity];
     if (!bucket) continue;
 
@@ -106,7 +52,7 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
     if (!s.partial) bucket.completedCount += 1;
     bucket.totalPracticed += s.practiced || 0;
     bucket.totalCorrect += s.correct || 0;
-    bucket.starsEarned += earned;
+    bucket.starsEarned += s.stars || 0;
     if (s.endedAt && (!bucket.lastPlayedAt || s.endedAt > bucket.lastPlayedAt)) {
       bucket.lastPlayedAt = s.endedAt;
     }
@@ -118,51 +64,81 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
       : 0;
   }
 
-  return {
+  return Object.values(byActivity);
+}
+
+// Restored pages can overlap. Keep the first copy just like an insert with
+// ignoreDuplicates. Speech sessions and play receipts have separate ID spaces.
+function childRounds(rows, childId) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    if (!row || (childId && row.childId !== childId)) return false;
+    if (!row.clientId) return true;
+    if (seen.has(row.clientId)) return false;
+    seen.add(row.clientId);
+    return true;
+  });
+}
+
+function summarizeHistory(history = [], now = Date.now(), options = {}) {
+  const { tzOffsetMinutes = 0, childId } = options;
+  const sessions = childRounds(history, childId);
+  const playRewards = childRounds((options.playRewards ?? []).filter(validPlayReward), childId);
+  const levels = levelMap(sessions, options);
+  const activities = activityProgress(sessions, levels);
+  const trophies = trophySummary({ sessions, playRewards, childId, now, tzOffsetMinutes });
+  const playStars = {};
+  let totalStars = activities.reduce((sum, row) => sum + row.starsEarned, 0);
+  for (const play of playRewards) {
+    const activity = play.mode === TOUCH ? ACTIVITIES.COLOUR_MATCHING : BALLOON;
+    playStars[activity] = (playStars[activity] || 0) + play.stars;
+    totalStars += play.stars;
+  }
+  const progress = {
     totalStars,
-    todayStars,
-    dailyMilestoneStars: DAILY_MILESTONE_STARS,
-    milestoneReachedToday: todayStars >= DAILY_MILESTONE_STARS,
+    todayStars: trophies.today,
+    playStars,
+    trophies,
+    dailyMilestoneStars: DAILY_STARS,
+    milestoneReachedToday: trophies.today >= DAILY_STARS,
     totalSessions: sessions.length,
     levels,
-    activities: Object.values(byActivity),
+    activities,
     recentSessions: sessions.slice(0, 10)
   };
+  return { sessions, playRewards, progress };
 }
 
-/**
- * Returns per-activity level badges state matching ChildHomeScreen (`{ [activity]: { level, unlocked } }`).
- */
-async function getLevelsForChild(guardianId, childId, language) {
-  const [sessions, latestBaseline] = await loadProgress(guardianId, childId);
-  const levels = {};
-  for (const id of ACTIVITY_IDS) {
-    levels[id] = deriveDifficultyFromSessions(sessions, id, { language, latestBaseline });
-  }
-  return { childId, levels };
+// The games API exposes totals and a short recent list. Full speech history
+// is only needed inside analytics and has its own paginated sync endpoint.
+function computeChildProgress(sessions, now, options) {
+  return summarizeHistory(sessions, now, options).progress;
 }
 
-function loadProgress(guardianId, childId) {
-  return Promise.all([
-    Session.findAllByGuardian(guardianId, { childId }),
-    Baseline.findLatestCompleted(guardianId, childId)
-  ]);
+async function loadProgress(guardianId, childId) {
+  const sessions = await Session.findAllByGuardian(guardianId, { childId });
+  const ids = sessions.filter((s) => !s.partial).map((s) => s.clientId);
+  const attempts = await Attempt.findByGuardianSessions(guardianId, ids);
+  return { sessions, attempts };
+}
+
+async function getLevelsForChild(guardianId, childId, age) {
+  const { sessions, attempts } = await loadProgress(guardianId, childId);
+  return { childId, levels: levelMap(sessions, { childId, age, attempts }) };
 }
 
 async function getProgressForChild(guardianId, childId, now = Date.now(), options = {}) {
-  const [sessions, latestBaseline] = await loadProgress(guardianId, childId);
-  return {
-    childId,
-    ...computeChildProgress(sessions, now, { ...options, latestBaseline })
-  };
+  const [{ sessions, attempts }, playRewards] = await Promise.all([
+    loadProgress(guardianId, childId), PlayReward.findForChild(guardianId, childId)
+  ]);
+  const progress = computeChildProgress(sessions, now, { ...options, childId, attempts, playRewards });
+  return { childId, playRewards, ...progress };
 }
 
 module.exports = {
-  ACTIVITY_IDS,
-  DAILY_MILESTONE_STARS,
-  LEVELS,
+  activityProgress,
+  summarizeHistory,
   startOfDayWithOffset,
-  deriveDifficultyFromSessions,
   computeChildProgress,
   getLevelsForChild,
   getProgressForChild

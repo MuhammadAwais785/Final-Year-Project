@@ -4,6 +4,7 @@ import { loadCompletedHistory, loadInProgress } from '../m01_onboarding/baseline
 import { loadConsent } from '../m01_onboarding/consentStore';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import { loadSavedAvatar } from '../m02_avatar/avatarStore';
+import * as playRewards from '../m03_games/playRewardStore';
 import * as sessions from '../m03_games/sessionStore';
 import * as stress from '../m05_vision_ai/stressStore';
 import * as breaks from '../m07_intervention/breakStore';
@@ -42,19 +43,22 @@ export function pendingCompletions(history, meta) {
 
 export async function readPendingProgress(childId, {
   sessionStore = sessions,
+  playRewardStore = playRewards,
   stressStore = stress,
   breakStore = breaks,
 } = {}) {
-  const [pending, summaries, events] = await Promise.all([
+  const [pending, summaries, events, receipts] = await Promise.all([
     sessionStore.getUnsynced(childId),
     stressStore?.getUnsyncedStressSummaries?.(childId) ?? [],
     breakStore?.getUnsyncedBreakEvents?.(childId) ?? [],
+    playRewardStore?.pendingPlayRewards?.(childId) ?? [],
   ]);
   if (pending.sessions.some((record) => record.childId !== childId)) throw new Error('Session child mismatch');
   const consent = summaries.length || events.length ? await loadConsent(childId) : null;
   const share = consent?.cameraAllowed === true && consent?.derivedSyncAllowed === true;
   return {
     ...pending,
+    playRewards: receipts.filter((item) => item.childId === childId),
     stressSummaries: share ? summaries.filter((item) => item.childId === childId) : [],
     breakEvents: events.filter((item) => {
       const derived = (item.triggerType || 'sustained_stress') === 'sustained_stress' ||
@@ -77,5 +81,5 @@ export async function getPendingCount(childId) {
     avatar && fingerprint.avatar(avatar) !== meta.avatarFingerprint,
   ];
   return progress.sessions.length + progress.attempts.length + progress.stressSummaries.length +
-    progress.breakEvents.length + changes.filter(Boolean).length + pendingCompletions(completed, meta).length;
+    progress.breakEvents.length + progress.playRewards.length + changes.filter(Boolean).length + pendingCompletions(completed, meta).length;
 }

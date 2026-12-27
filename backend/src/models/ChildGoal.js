@@ -1,7 +1,7 @@
 const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../config/db');
 const { badRequest, httpError } = require('../utils/httpError');
 const { validatePlan } = require('../shared/goalPolicy');
-const catalog = require('./skillPrompts.json');
+const catalog = require('./skillPrompts');
 
 function validateGoals(goals) {
   const result = validatePlan(goals, catalog);

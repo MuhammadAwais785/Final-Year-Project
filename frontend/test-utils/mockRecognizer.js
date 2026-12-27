@@ -1,5 +1,4 @@
-// Temporary stand-in for the M04 recogniser (FR-11, FR-12). Same contract, no audio is
-// ever recorded, stored or logged (BR-20). Remove once the m04 mock is in.
+// Scripted speech outcomes for game tests. No microphone or native model required.
 const OUTCOMES = ['recognized', 'incorrect', 'inconclusive', 'no_response'];
 const DEFAULT_LISTEN_MS = 1500; // short so dev and tests never wait the real 6000ms
 

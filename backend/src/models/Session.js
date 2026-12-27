@@ -1,13 +1,15 @@
+const { ACTIVITIES, BANDS, LEVELS } = require('../shared/practiceCatalog');
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest } = require('../utils/httpError');
 const { applyLimitAndOffset, chunkArray, fetchAllPaged } = require('../utils/pagination');
 
-const ALLOWED_ACTIVITIES = new Set(['object_naming', 'colour_matching', 'sound_imitation']);
+const ALLOWED_ACTIVITIES = new Set(Object.values(ACTIVITIES));
 const ALLOWED_SESSION_KEYS = new Set([
   'clientId',
   'childId',
   'activity',
   'level',
+  'contentBand',
   'startedAt',
   'endedAt',
   'stars',
@@ -59,10 +61,14 @@ function validateSessionRecord(record) {
 
   let level = 1;
   if (record.level !== undefined) {
-    if (!Number.isInteger(record.level) || record.level < 1 || record.level > 3) {
+    if (!LEVELS.includes(record.level)) {
       throw badRequest('Session level must be 1, 2, or 3');
     }
     level = record.level;
+  }
+
+  if (record.contentBand !== undefined && !BANDS.includes(record.contentBand)) {
+    throw badRequest('Invalid session content band');
   }
 
   const startedAt = toIsoTimestamp(record.startedAt, 'startedAt');
@@ -82,6 +88,7 @@ function validateSessionRecord(record) {
     child_id: childId,
     activity: record.activity,
     level,
+    ...(record.contentBand !== undefined ? { content_band: record.contentBand } : {}),
     started_at: startedAt,
     ended_at: endedAt,
     stars: toNonNegativeInt(record.stars, 'stars'),
@@ -103,6 +110,7 @@ function toResponse(row) {
     childId: row.child_id,
     activity: row.activity,
     level: row.level ?? 1,
+    ...(BANDS.includes(row.content_band) ? { contentBand: row.content_band } : {}),
     startedAt: Date.parse(row.started_at),
     endedAt: Date.parse(row.ended_at),
     stars: row.stars,

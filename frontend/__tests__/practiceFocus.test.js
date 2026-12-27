@@ -1,15 +1,16 @@
-import { objectItemIds } from '../src/modules/m03_games/objectNamingContent';
-import { colourItemIds } from '../src/modules/m03_games/colourContent';
+import { OBJECT_NAMING, objectItemIds } from '../src/modules/m03_games/objectNamingContent';
+import { COLOUR_MATCHING } from '../src/modules/m03_games/colourContent';
 import { SOUND_IMITATION } from '../src/modules/m03_games/soundContent';
-import { namedBySkill, practiceFocus, prioritisePictures } from '../src/modules/m03_games/practiceFocus';
+import { goalCatalog, evaluateGoalsProgress } from '../src/modules/m01_onboarding/goalRules';
+import { practiceFocus, prioritisePictures } from '../src/modules/m03_games/practiceFocus';
 import { pickPrompts } from '../src/modules/m03_games/round';
 import { computeDashboardStats } from '../src/modules/m09_dashboard/dashboardStats';
 import { buildWeeklyReport } from '../src/modules/m10_reports/weeklyReport';
-import serverPrompts from '../../backend/src/models/skillPrompts.json';
+import serverPrompts from '../../backend/src/models/skillPrompts';
 
 const animals = ['cat', 'dog', 'fish', 'duck', 'bird'];
 const pictures = objectItemIds();
-const colours = colourItemIds();
+const colours = COLOUR_MATCHING.items.map((item) => item.id);
 const skill = (name) => ({ id: name, type: 'skill', skill: name });
 const goals = [skill('naming_animals'), skill('colours'), { id: 'time', type: 'daily_minutes', target: 10 }];
 const order = (ids, size) => prioritisePictures(ids, ['naming_animals'], size);
@@ -31,16 +32,36 @@ test('a normal round gives the chosen topic four spots, respects the last prompt
   expect(pickPrompts(['ball', 'dog'], 3, () => 0, 'dog', order)).toEqual(['ball', 'dog', 'ball']);
 });
 
-test('the separately deployed server and phone recognise the same complete picture and colour sets', () => {
+test.each([[2, 3], [2, 5], [3, 4], [3, 7]])('level %i, age %i keeps focus within the selected set', (level, age) => {
+  const eligible = objectItemIds(level, age);
+  const picked = pickPrompts(eligible, 6, () => 0.999, undefined, order);
+  expect(picked.every((id) => eligible.includes(id))).toBe(true);
+  expect(new Set(picked).size).toBe(6);
+  expect(picked.filter((id) => serverPrompts.naming_animals.includes(id))).toHaveLength(4);
+});
+
+test('the separately deployed server and phone recognise the same complete picture, colour and sound sets', () => {
   const sessions = [{ clientId: 'p', activity: 'object_naming' }, { clientId: 'c', activity: 'colour_matching' },
     { clientId: 's', activity: 'sound_imitation' }];
+  const allPictures = OBJECT_NAMING.items.map((item) => item.id);
   const sounds = SOUND_IMITATION.items.map((item) => item.id);
-  const attempts = [...pictures, ...colours, ...sounds, 'unknown'].flatMap((promptId) =>
+  const attempts = [...allPictures, ...colours, ...sounds, 'unknown'].flatMap((promptId) =>
     ['c', 'p', 's'].map((sessionClientId) => ({ promptId, sessionClientId, status: 'recognized' })));
-  const named = namedBySkill(sessions, attempts);
-  expect([...named.keys()].sort()).toEqual(Object.keys(serverPrompts).sort());
-  expect(new Set(Object.values(serverPrompts).flat())).toEqual(new Set([...pictures, ...colours, ...sounds]));
-  for (const [key, ids] of Object.entries(serverPrompts)) expect(named.get(key)).toEqual(new Set(ids));
+  const now = Date.now();
+  const progress = evaluateGoalsProgress({
+    now,
+    goals: Object.keys(goalCatalog).map(skill),
+    sessions: sessions.map((session) => ({ ...session, endedAt: now })),
+    attempts,
+  });
+  expect(Object.keys(goalCatalog).sort()).toEqual(Object.keys(serverPrompts).sort());
+  expect(new Set(Object.values(serverPrompts).flat())).toEqual(new Set([...allPictures, ...colours, ...sounds]));
+  expect(progress).toHaveLength(Object.keys(serverPrompts).length);
+  for (const { goal, current } of progress) {
+    const ids = serverPrompts[goal.skill];
+    expect(new Set(goalCatalog[goal.skill])).toEqual(new Set(ids));
+    expect(current).toBe(ids.length);
+  }
 });
 
 test('seven-day skill totals ignore other games, old sessions, wrong answers, retries and duplicate words', () => {
