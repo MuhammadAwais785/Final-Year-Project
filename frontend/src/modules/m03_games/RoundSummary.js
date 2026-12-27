@@ -21,7 +21,7 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
     <Meadow style={[styles.scene, language === 'ur' && styles.rowRtl]}>
-      <ChildDoctor size={134} speaking={speaking} language={language} />
+      <ChildDoctor size={134} gesture={summary.stars > 0 ? 'nod' : 'encourage'} speaking={speaking} language={language} />
       <View style={styles.praise}>
         <Text style={[textStyle('labelLg', language), styles.title]}>{praise}</Text>
         {summary.stars > 0 && <View accessible accessibilityLabel={text.earned(summary.stars)}

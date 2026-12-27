@@ -9,7 +9,8 @@ const PREFERRED = { [LANGUAGES.URDU]: 'ur-PK', [LANGUAGES.ENGLISH]: 'en-US' };
 const norm = (tag) => String(tag ?? '').replace('_', '-').toLowerCase();
 // Best voice first: one that works offline (Android names network voices "...-network"; offline-first, no lag without internet),
 // then Enhanced quality, then the preferred locale.
-const rank = (v, preferred) => (/network/i.test(`${v.identifier ?? ''} ${v.name ?? ''}`) ? 0 : 4)
+const networkVoice = (v) => /network/i.test(`${v.identifier ?? ''} ${v.name ?? ''}`);
+const rank = (v, preferred) => (networkVoice(v) ? 0 : 4)
   + (v.quality === 'Enhanced' ? 2 : 0)
   + (norm(v.language) === norm(preferred) ? 1 : 0);
 
@@ -21,7 +22,7 @@ const rank = (v, preferred) => (/network/i.test(`${v.identifier ?? ''} ${v.name 
  * `player` are injectable for tests.
  */
 export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, player = clipPlayer } = {}) {
-  const locales = new Map(); // language -> { language, voice } of the chosen voice, or null when no voice (cached after a successful check)
+  const locales = new Map(); // cache the chosen voice only after a successful lookup
   const active = new Set(); // finish callbacks of lines still speaking
   const clipStops = new Set(); // stop functions of clips still playing
 
@@ -32,7 +33,7 @@ export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, play
       const voices = await speechImpl.getAvailableVoices(lang);
       const matches = (Array.isArray(voices) ? voices : []).filter((v) => norm(v?.language).split('-')[0] === lang);
       const best = matches.reduce((top, v) => (!top || rank(v, PREFERRED[lang]) > rank(top, PREFERRED[lang]) ? v : top), null); // first wins ties
-      const locale = best ? { language: best.language, voice: best.identifier } : null;
+      const locale = best ? { language: best.language, voice: best.identifier, network: networkVoice(best) } : null;
       locales.set(lang, locale);
       return locale;
     } catch {
@@ -79,7 +80,7 @@ export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, play
    * Speaks one line in the child's language. Resolves when it finishes, is stopped, fails,
    * has no voice, or after VOICE.TIMEOUT_MS. `soft` is quieter and slower (calm breathing, BR-30).
    */
-  const speakPrompt = async (text, language, { soft = false, isActive = () => true } = {}) => {
+  const speakPrompt = async (text, language, { soft = false, personalized = false, isActive = () => true } = {}) => {
     try {
       if (!text || !isActive()) return false;
       const clip = language === LANGUAGES.URDU ? clips[text] : undefined;
@@ -90,6 +91,9 @@ export function createDoctorVoice(speechImpl = Speech, { clips = urduClips, play
       }
       const picked = await localeFor(language);
       if (!picked || !isActive()) return false;
+      // Never select an explicitly network-labelled voice or an unspecified
+      // default for a child's name. The greeting stays visible as text.
+      if (personalized && (picked.network || !picked.voice)) return false;
       const { RATE, PITCH } = VOICE.BY_LANGUAGE[language === LANGUAGES.URDU ? LANGUAGES.URDU : LANGUAGES.ENGLISH];
       if (active.size) await stopSpeaking(); // one line at a time
       if (!isActive()) return false;

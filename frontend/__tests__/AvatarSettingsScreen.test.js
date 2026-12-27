@@ -5,6 +5,7 @@ import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfil
 import { LanguageProvider } from '../src/context/LanguageContext';
 import AvatarSettingsScreen from '../src/modules/m02_avatar/AvatarSettingsScreen';
 import { AVATAR_TEXT } from '../src/modules/m02_avatar/avatarText';
+import doctorVoice from '../src/modules/m02_avatar/doctorVoice';
 import { clearAvatarCache, getAvatar, saveAvatar } from '../src/modules/m02_avatar/avatarStore';
 import { colors } from '../src/theme';
 
@@ -45,9 +46,28 @@ async function render(props = {}) {
 }
 
 beforeEach(async () => { await AsyncStorage.clear(); jest.clearAllMocks(); });
-afterEach(async () => { clearAvatarCache(); if (tree) await act(async () => tree.unmount()); tree = null; });
+afterEach(async () => {
+  clearAvatarCache();
+  if (tree) await act(async () => tree.unmount());
+  tree = null;
+  jest.restoreAllMocks();
+});
 
 describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
+  test('preview speaks only on request, in the child language, and preserves the text on failure', async () => {
+    const speak = jest.spyOn(doctorVoice, 'speakPrompt').mockResolvedValue(false);
+    const s = await render({ language: 'ur' });
+    await s.type('Sunny');
+    const press = (id) => act(async () => s.root.findByProps({ testID: id }).props.onPress());
+    await press('preview-gesture');
+    const greeting = s.texts().find((line) => line.startsWith('Good '));
+    expect(greeting).toContain(", Ali! Let's play!");
+    expect(speak).not.toHaveBeenCalled();
+    await press('preview-greeting');
+    expect(speak).toHaveBeenCalledWith(greeting, 'en', expect.objectContaining({ personalized: true }));
+    expect(s.texts()).toEqual(expect.arrayContaining([greeting, AVATAR_TEXT.ur.noVoice]));
+  });
+
   test('starts with the default Doctor and no backdrop', async () => {
     const s = await render();
     expect(s.input().props.value).toBe('');

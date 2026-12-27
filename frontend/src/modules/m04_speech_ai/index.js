@@ -6,7 +6,8 @@
  * available as `mockSpeechRecognizer` (dev gallery); Jest swaps appRecognizer for it.
  *
  * Contract:
- *   speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs })
+ *   speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, onPhase? })
+ *     onPhase('listening') when the mic opens, onPhase('processing') once capture stops.
  *     → Promise<{ heard, confidence, score, status }>
  *
  *   speechRecognizer.cancel()   // resolves pending call with no_response

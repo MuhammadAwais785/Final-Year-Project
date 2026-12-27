@@ -37,7 +37,7 @@ export function createMockRecognizer({ script = [], defaultListenMs = DEFAULT_LI
     settle('no_response');
   }
 
-  function recognize({ acceptedAnswers = [], listenMs } = {}) {
+  function recognize({ acceptedAnswers = [], listenMs, onPhase } = {}) {
     cancel(); // one listen at a time: an earlier pending call resolves as no_response (same as cancel)
     const outcome = calls < script.length ? script[calls] : 'recognized';
     calls += 1;
@@ -46,6 +46,7 @@ export function createMockRecognizer({ script = [], defaultListenMs = DEFAULT_LI
     return new Promise((resolve) => {
       const timer = setTimeout(() => settle(safe), wait);
       pending = { timer, resolve, acceptedAnswers };
+      onPhase?.('listening');
     });
   }
 

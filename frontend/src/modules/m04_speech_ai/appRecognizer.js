@@ -4,7 +4,8 @@
  * jest.setup.js swaps this module for the mock recogniser.
  */
 
-import { initWhisper } from 'whisper.rn';
+// whisper.rn 0.7.4 exports ./index through its wildcard but omits the package root.
+import { initWhisper } from 'whisper.rn/index';
 import { micStream as audioStream } from './micStream';
 import { createLanguageContexts, createWhisperRecognizer } from './whisperEngine';
 

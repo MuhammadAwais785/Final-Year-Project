@@ -9,6 +9,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, spacing, textStyle } from '../../theme';
 import { BLOW } from '../../utils/constants';
 import { checkChildMicrophone } from '../m01_onboarding/microphoneAccess';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
 import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { micStream } from '../m04_speech_ai/micStream';
@@ -161,13 +162,17 @@ export default function BlowBalloonScreen({
 
   const denied = phase === 'denied';
   const popping = phase === 'popping';
+  const gesture = popping ? 'nod' : phase === 'blowing' ? 'listen' : 'idle';
   return <ChildPage language={language} exitLabel={text.exit} onExit={exit}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
       <Text style={[textStyle('labelLg', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
       <StarCounter count={startStars + earned} language={language} />
     </View>
     {phase === 'done' ? <>
-      <Meadow style={styles.scene}><StoryPicture testID="stars-burst" name="trophy" size={176} /></Meadow>
+      <Meadow style={[styles.scene, styles.reward, rtl && styles.rowRtl]}>
+        <ChildDoctor size={144} gesture="highFive" speaking={speaking} language={language} />
+        <StoryPicture testID="stars-burst" name="trophy" size={144} />
+      </Meadow>
       <Text style={[textStyle('headlineMd', language), styles.title]}>{text.summary(BLOW.ROUND_BALLOONS)}</Text>
       <PlayActions text={text} language={language} onPlayAgain={playAgain} onDone={() => onDone?.(earned)} />
     </> : <>
@@ -178,7 +183,7 @@ export default function BlowBalloonScreen({
             <StoryPicture name="balloon" size={BALLOON_SIZE} />
           </View>}
       </Meadow>
-      <DoctorPrompt message={message} language={language} speaking={speaking}
+      <DoctorPrompt message={message} language={language} speaking={speaking} gesture={gesture}
         onReplay={popping || phase === 'starting' ? undefined : replay} />
       {denied && <ActionButton testID="retry" title={text.retry} variant="play" language={language}
         leading={<ParentIcon name="retry" color={colors.card} />} onPress={() => begin(false)} />}
@@ -191,6 +196,7 @@ const styles = StyleSheet.create({
   rowRtl: { flexDirection: 'row-reverse' },
   counter: { color: colors.childText, flexShrink: 1 },
   scene: { minHeight: BALLOON_SIZE + 64, alignItems: 'center', justifyContent: 'center' },
+  reward: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   balloon: { alignSelf: 'center' },
   title: { color: colors.childText, textAlign: 'center' },
 });

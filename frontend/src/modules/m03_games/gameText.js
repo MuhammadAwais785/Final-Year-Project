@@ -3,7 +3,10 @@
 // Each game adds its own ask / next / summary / tried (see objectNamingText.js, colourText.js).
 export const GAME_TEXT = {
   en: {
+    speaking: 'Listen first',
+    preparing: 'Getting ready…',
     listening: 'Listening…',
+    processing: 'Thinking…',
     speak: 'Tap and say it',
     tryAgain: "Nice try! Let's try again.",
     somethingElse: "It's something else.", // a different word was heard; a hint always follows
@@ -21,7 +24,10 @@ export const GAME_TEXT = {
     wordsTitle: 'Your words',
   },
   ur: {
+    speaking: 'پہلے سنیں',
+    preparing: 'تیاری ہو رہی ہے…',
     listening: 'سن رہے ہیں…',
+    processing: 'سوچ رہے ہیں…',
     speak: 'دبائیں اور بولیں',
     tryAgain: 'اچھی کوشش! پھر سے بولیں۔',
     somethingElse: 'یہ کچھ اور ہے۔',

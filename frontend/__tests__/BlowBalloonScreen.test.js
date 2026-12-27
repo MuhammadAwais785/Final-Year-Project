@@ -237,13 +237,16 @@ describe('Blow the balloon tile on the Child Mode home', () => {
   });
 
   test('opening the balloon stops the Doctor\'s home greeting', async () => {
-    await mount(<ChildHomeScreen balloonProps={props()} voice={voice} />);
-    expect(voice.speakLine).toHaveBeenCalledWith("Hello Ali! Let's play!", 'en', expect.anything());
+    const now = () => new Date(2026, 11, 27, 8).getTime();
+    await mount(<ChildHomeScreen balloonProps={props()} voice={voice} now={now} />);
+    expect(voice.speakLine).toHaveBeenCalledWith("Good morning, Ali! Let's play!", 'en', expect.anything());
+    const { isActive } = voice.speakLine.mock.calls[0][2];
     const before = voice.stopSpeaking.mock.calls.length;
     // Checked right at the tap, before the balloon's own (async) start can stop the voice.
     await act(async () => {
       root().findAll((n) => n.props.testID === 'game-blow_balloon' && typeof n.props.onPress === 'function')[0].props.onPress();
       expect(voice.stopSpeaking.mock.calls.length).toBeGreaterThan(before);
+      expect(isActive()).toBe(false);
     });
     expect(root().findAllByType(BlowBalloonScreen)).toHaveLength(1);
   });

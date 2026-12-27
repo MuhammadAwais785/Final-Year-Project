@@ -52,10 +52,11 @@ afterEach(async () => {
 describe('Doctor voice on child home (FR-5, SI-3)', () => {
   test('speaks the greeting once in the child language, and the text is still shown', async () => {
     const voice = makeVoice();
-    const root = await render(ChildHomeScreen, { name: 'علی', language: 'ur' }, { voice });
+    const now = () => new Date(2026, 11, 27, 17).getTime();
+    const root = await render(ChildHomeScreen, { name: 'علی', language: 'ur' }, { voice, now });
     expect(voice.speakLine).toHaveBeenCalledTimes(1);
-    expect(voice.speakLine.mock.calls[0].slice(0, 2)).toEqual(['ہیلو علی! آئیں کھیلیں!', 'ur']);
-    expect(root.findByType(SpeechBubble).props.text).toBe('ہیلو علی! آئیں کھیلیں!');
+    expect(voice.speakLine).toHaveBeenCalledWith('شام بخیر، علی! آئیں کھیلیں!', 'ur', expect.objectContaining({ personalized: true }));
+    expect(root.findByType(SpeechBubble).props.text).toBe('شام بخیر، علی! آئیں کھیلیں!');
   });
 
   test('the speaker button replays the greeting, and unmount stops the voice', async () => {

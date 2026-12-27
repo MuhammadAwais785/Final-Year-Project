@@ -43,24 +43,24 @@ afterEach(() => {
 
 describe('ChildHomeScreen (UI-06)', () => {
   test('greets the child by name, shows stars and the three games in English', async () => {
-    const root = await render({ name: 'Ali', language: 'en' }, { stars: 12 });
-    expect(root.findByType(SpeechBubble).props.text).toBe("Hello Ali! Let's play!");
+    const root = await render({ name: 'Ali', language: 'en' }, { stars: 12, now: () => new Date(2026, 11, 27, 9).getTime() });
+    expect(root.findByType(SpeechBubble).props.text).toBe("Good morning, Ali! Let's play!");
     expect(root.findByType(StarCounter).props.count).toBe(12);
     expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['What is this?', 'Colours', 'Copy the sound', 'Blow the balloon']);
     expect(root.findByType(HoldToExitButton).props.label).toBe('Grown-ups: hold to exit');
   });
 
   test("uses the child's language: Urdu text, right to left (BR-3)", async () => {
-    const root = await render({ name: 'علی', language: 'ur' });
-    expect(root.findByType(SpeechBubble).props.text).toBe('ہیلو علی! آئیں کھیلیں!');
+    const root = await render({ name: 'علی', language: 'ur' }, { now: () => new Date(2026, 11, 27, 12).getTime() });
+    expect(root.findByType(SpeechBubble).props.text).toBe('دوپہر بخیر، علی! آئیں کھیلیں!');
     expect(root.findAllByType(GameTile).map((t) => t.props.title)).toEqual(['یہ کیا ہے؟', 'رنگ', 'آواز دہرائیں', 'غبارہ پھلائیں']);
     expect(root.findAllByType(GameTile).every((t) => t.props.language === 'ur')).toBe(true);
     expect(root.findByType(HoldToExitButton).props.label).toBe('والدین: باہر نکلنے کے لیے دبا کر رکھیں');
   });
 
   test('greets without a name when no child is selected yet', async () => {
-    const root = await render(null);
-    expect(root.findByType(SpeechBubble).props.text).toBe("Hello! Let's play!");
+    const root = await render(null, { now: () => new Date(2026, 11, 27, 19).getTime() });
+    expect(root.findByType(SpeechBubble).props.text).toBe("Good evening! Let's play!");
   });
 
   test('tapping a game tile reports which game was chosen', async () => {

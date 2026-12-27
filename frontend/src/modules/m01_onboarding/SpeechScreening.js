@@ -7,6 +7,8 @@ import { ParentCard } from '../../components/ParentPage';
 import StoryPicture from '../../components/StoryPicture';
 import Waveform from '../../components/Waveform';
 import { colors, radius, spacing, textStyle } from '../../theme';
+import ChildDoctor from '../m02_avatar/ChildDoctor';
+import { captureGesture } from '../m02_avatar/doctorMotion';
 import { MAX_ATTEMPTS, progressPercent } from './baseline';
 import { BASELINE_TEXT } from './baselineText';
 import { CONSENT_TEXT } from './consentText';
@@ -14,12 +16,16 @@ import { promptLine } from './speechChecklist';
 import { SPEECH_TEXT } from './speechScreeningText';
 import useBaselineSession from './useBaselineSession';
 
-function Question({ task, language, phase }) {
+function Question({ childId, task, language, phase }) {
   const listening = phase === 'listening';
   const prompt = promptLine(task, language);
   const image = task.section === 'naming' ? task.item.id : task.section === 'repeat' ? 'listen' : 'microphone';
   return <View style={styles.question}>
-    <StoryPicture testID="screening-art" name={image} size={144} />
+    <View style={[styles.line, styles.art, language === 'ur' && styles.flip]}>
+      <ChildDoctor childId={childId} size={104} language={language}
+        gesture={captureGesture(phase)} speaking={phase === 'speaking'} />
+      <StoryPicture testID="screening-art" name={image} size={144} />
+    </View>
     <Text style={[textStyle('headlineSm', language), styles.ink, styles.center]}>{prompt}</Text>
     {listening && <View testID="screening-listening" style={[styles.line, styles.listening, language === 'ur' && styles.flip]}>
       <ParentIcon name="mic" />
@@ -62,7 +68,7 @@ export default function SpeechScreening(props) {
       <Text style={[textStyle('labelSm', ui), styles.body]}>{b.attempt(record.attempts, MAX_ATTEMPTS)}</Text>
     </View>
     <ParentCard>
-      <Question task={task} language={language} phase={phase} />
+      <Question childId={record.childId} task={task} language={language} phase={phase} />
       {busy && phase !== 'listening' && <View style={[styles.line, flip]}>
         <ActivityIndicator color={colors.brand} />
         <Text accessibilityLiveRegion="polite" style={[textStyle('label', ui), styles.title]}>{t[phase]}</Text>
@@ -92,6 +98,7 @@ const styles = StyleSheet.create({
   track: { height: 8, backgroundColor: colors.portalLine, borderRadius: radius.pill, flexDirection: 'row' },
   bar: { backgroundColor: colors.brand, borderRadius: radius.pill },
   question: { alignItems: 'center', gap: 12 },
+  art: { justifyContent: 'center' },
   listening: { backgroundColor: colors.portalSky, padding: 12, justifyContent: 'center', borderRadius: radius.input },
   tip: { backgroundColor: colors.portalSky, borderRadius: radius.input, padding: 12 },
   success: { backgroundColor: colors.welcomeMint },

@@ -5,8 +5,3 @@ export const REST = {
   en: 'Great playing today! Now it is time to rest.',
   ur: 'آج آپ بہت اچھا کھیلے! اب آرام کا وقت ہے۔',
 };
-
-export const GREETING = {
-  en: (name) => (name ? `Hello ${name}! Let's play!` : "Hello! Let's play!"),
-  ur: (name) => (name ? `ہیلو ${name}! آئیں کھیلیں!` : 'ہیلو! آئیں کھیلیں!'),
-};

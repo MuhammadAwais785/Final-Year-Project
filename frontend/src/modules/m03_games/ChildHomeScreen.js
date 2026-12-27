@@ -8,8 +8,9 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, spacing, textStyle } from '../../theme';
 import { ACTIVITIES, LEVELS, PLAY_LIMIT } from '../../utils/constants';
+import { doctorGreeting, greetingPeriod } from '../m02_avatar/doctorGreeting';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
-import { GREETING, REST } from './homeText';
+import { REST } from './homeText';
 import BlowBalloonScreen from './BlowBalloonScreen';
 import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import LevelBadges from './LevelBadges';
@@ -28,9 +29,9 @@ export const GAMES = [
 export const BALLOON_GAME = { id: 'blow_balloon', icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
 
 const TEXT = {
-  en: { greeting: GREETING.en, title: 'My games', exit: 'Grown-ups: hold to exit', suggested: 'Try this',
+  en: { title: 'My games', exit: 'Grown-ups: hold to exit', suggested: 'Try this',
     more: `Grown-ups: hold for ${PLAY_LIMIT.EXTRA_MINUTES} more minutes`, moreHint: 'Press and hold to add play time' },
-  ur: { greeting: GREETING.ur, title: 'میرے کھیل', exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں', suggested: 'یہ کھیلیں',
+  ur: { title: 'میرے کھیل', exit: 'والدین: باہر نکلنے کے لیے دبا کر رکھیں', suggested: 'یہ کھیلیں',
     more: `والدین: مزید ${PLAY_LIMIT.EXTRA_MINUTES} منٹ کے لیے دبا کر رکھیں`, moreHint: 'وقت بڑھانے کے لیے دبا کر رکھیں' },
 };
 
@@ -53,7 +54,8 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
   const { width, height, fontScale } = useWindowDimensions();
   const single = Math.min(width, 576) / fontScale < 312 || width < 320;
   const pictureSize = Math.round(Math.min(112, width * 0.25, Math.max(76, height * 0.116)));
-  const name = child?.name ?? '';
+  // A game or a star refresh can rerender Home. Replay still belongs to this visit.
+  const [period] = useState(() => greetingPeriod(now()));
   const childId = child?._id;
   const [played, setPlayed] = useState({ childId: null, minutes: 0 });
   const [extra, setExtra] = useState({ childId: null, allowed: 0 }); // time a grown-up added for this child
@@ -63,14 +65,21 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
     let active = true;
     loadSessions(childId)
       .then((stored) => { if (active) setPlayed({ childId, minutes: minutesPlayedToday(stored, now()) }); })
-      .catch(() => {}); // unreadable storage must not block the games
+      .catch(() => {
+        if (active) setPlayed((last) => last.childId === childId ? last : { childId, minutes: 0 });
+      });
     return () => { active = false; };
   }, [childId, stars, levels, sessions, loadSessions, now]);
   const minutes = sessions ? minutesPlayedToday(sessions, now()) : played.childId === childId ? played.minutes : 0;
   const resting = !!childId && needsRest(minutes,
     extra.childId === childId ? Math.max(PLAY_LIMIT.DAILY_MINUTES, extra.allowed) : undefined);
-  const greeting = resting ? REST[language] : text.greeting(name);
-  const { speaking, replay, stop: stopGreeting } = useDoctorLine(greeting, language, { voice }); // spoken once on arrival (FR-5)
+  const greeting = resting ? REST[language] : doctorGreeting(period, language, child?.name);
+  // Wait for the play limit before inviting the child to play. The balloon
+  // game shares this route and owns the speaker while it is open.
+  const ready = !childId || sessions != null || played.childId === childId;
+  const { speaking, replay, stop: stopGreeting } = useDoctorLine(
+    ready && !balloonOpen ? greeting : null, language, { voice, personalized: !resting && !!child?.name },
+  );
 
   if (balloonOpen) {
     const close = (earned = 0) => { setBonus((b) => b + earned); setBalloonOpen(false); };
@@ -93,8 +102,8 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
       </>}
       badgeLabel={badgeLabel}
       onPress={() => {
-        if (!balloon) return onSelectGame?.(game.id);
         stopGreeting();
+        if (!balloon) return onSelectGame?.(game.id);
         setBalloonOpen(true);
       }} />;
   };
@@ -105,7 +114,8 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
       <StarCounter count={stars + bonus} language={language} />
     </View>
     <Meadow style={styles.greeting}>
-      <DoctorPrompt greeting message={greeting} language={language} speaking={speaking} onReplay={replay} />
+      <DoctorPrompt greeting gesture={resting ? 'encourage' : 'wave'} message={greeting} language={language}
+        speaking={speaking} onReplay={ready ? replay : undefined} />
     </Meadow>
     {resting ? <View style={styles.rest}>
       <StoryPicture name="moon" size={136} />

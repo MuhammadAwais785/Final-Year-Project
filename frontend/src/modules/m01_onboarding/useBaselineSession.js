@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { useScreenInFront } from '../m02_avatar/useDoctorVoice';
+import { useScreenInFront } from '../../navigation/useScreenInFront';
 import { currentTaskId } from './baseline';
 import { BaselineRecognizer } from './baselineRecognizer';
 import { scoreAttempt } from './baselineScoring';

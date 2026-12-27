@@ -15,7 +15,8 @@ function collectUrduLines() {
   const { hintText } = load('m03_games/itemShape');
   const { PRAISE } = load('m03_games/rewardText');
   const { BREAK_TEXT } = load('m07_intervention/calmingBreakText');
-  const { GREETING, REST } = load('m03_games/homeText');
+  const { doctorGreeting, GREETING_PERIODS } = load('m02_avatar/doctorGreeting');
+  const { REST } = load('m03_games/homeText');
 
   const lines = new Set();
   const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
@@ -35,11 +36,11 @@ function collectUrduLines() {
 
   PRAISE.ur.forEach(add);
   ['start', 'ready', 'breatheIn', 'breatheOut', 'soundsDoctor'].forEach((key) => add(BREAK_TEXT.ur[key]));
-  add(GREETING.ur(''));
+  GREETING_PERIODS.forEach((period) => add(doctorGreeting(period, 'ur')));
   add(REST.ur);
 
   // Runtime values (the name): spoken by TTS.
-  const leftToTts = [GREETING.ur('{name}')];
+  const leftToTts = GREETING_PERIODS.map((period) => doctorGreeting(period, 'ur', '{name}'));
   return { lines: [...lines], leftToTts };
 }
 

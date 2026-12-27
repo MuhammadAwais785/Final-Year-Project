@@ -4,14 +4,16 @@ import ParentIcon from '../../components/ParentIcon';
 import Waveform from '../../components/Waveform';
 import { colors, radius, textStyle, touch } from '../../theme';
 
-export default function ListenControl({ listening, label, language, onPress }) {
+export default function ListenControl({ stage, label, language, onPress }) {
   const row = [styles.row, language === 'ur' && styles.reverse];
-  if (listening) {
+  if (stage) {
+    const listening = stage === 'listening';
+    const icon = listening ? 'mic' : stage === 'speaking' ? 'speaker' : 'time';
     return <View testID="listening" accessible accessibilityRole="progressbar" accessibilityLabel={label}
       accessibilityLiveRegion="polite" style={[row, styles.listening]}>
-      <ParentIcon name="mic" size={26} />
+      <ParentIcon name={icon} size={26} />
       <Text style={[textStyle('labelLg', language), styles.label]}>{label}</Text>
-      <Waveform active />
+      {listening && <Waveform active />}
     </View>;
   }
   return <Pressable testID="listen-button" accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
