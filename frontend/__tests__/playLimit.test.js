@@ -67,6 +67,7 @@ describe('rest message on the child home', () => {
     const onExit = jest.fn();
     await show(ALI, async () => rounds(3, 10), { onExit });
     expect(tiles()).toBe(0);
+    expect(tree.root.findAllByProps({ testID: 'open-star-map' })).toHaveLength(0);
     expect(bubble()).toBe(REST.en);
     expect(holds().map((h) => h.props.label)).toEqual(['Grown-ups: hold for 10 more minutes', 'Grown-ups: hold to exit']);
     holds()[1].props.onExit();

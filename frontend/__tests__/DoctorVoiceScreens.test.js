@@ -14,7 +14,6 @@ const { act } = ReactTestRenderer;
 const makeVoice = () => ({
   speakLine: jest.fn(async () => {}),
   stopSpeaking: jest.fn(async () => {}),
-  hasVoice: jest.fn(async () => true),
 });
 
 // Shows the screen only once the child is set, as in the app (Child Mode opens with a child chosen).

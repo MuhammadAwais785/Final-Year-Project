@@ -8,7 +8,7 @@ const CLIP = 99;
 function fakeSpeech() {
   const noSub = () => ({ remove: jest.fn() });
   return {
-    getAvailableVoices: jest.fn(async () => [{ language: 'ur-PK' }]),
+    getAvailableVoices: jest.fn(async () => [{ identifier: 'local', language: 'ur-PK' }]),
     speak: jest.fn(async () => 'u1'),
     stop: jest.fn(async () => {}),
     onFinish: noSub, onStopped: noSub, onError: noSub,

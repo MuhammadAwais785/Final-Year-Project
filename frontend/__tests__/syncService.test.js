@@ -265,12 +265,13 @@ describe('M-08 syncService', () => {
 
     const saveGoals = jest.fn(async () => remoteGoals);
     const saveBaseline = jest.fn(async () => {});
-    const addStars = jest.fn(async () => ({ totalStars: 14 }));
+    const restoreRewards = jest.fn(async () => {});
+    const progress = { totalStars: 14, todayStars: 2, activities: [{ activity: 'object_naming', starsEarned: 14 }] };
 
     await syncChildOnboarding('c2', {
       goalsStore: { getGoals: async () => null, saveGoals },
       baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null, saveBaseline },
-      rewardStore: { getRewards: async () => ({ totalStars: 0 }), addStars },
+      rewardStore: { getRewards: async () => ({ totalStars: 0 }), restoreRewards },
       api: {
         getChildConsent: async () => ({ data: { consent: remoteConsent } }),
         saveChildConsent: jest.fn(),
@@ -278,14 +279,14 @@ describe('M-08 syncService', () => {
         saveChildGoals: jest.fn(),
         getChildBaselines: async () => ({ data: { latestCompleted: remoteBaseline, inProgress: null } }),
         saveChildBaseline: jest.fn(),
-        getChildGameProgress: async () => ({ data: { totalStars: 14 } }),
+        getChildGameProgress: async () => ({ data: progress }),
       },
     });
 
     expect(JSON.parse(storage['@silent_screen/consent/c2'])).toEqual(remoteConsent);
     expect(saveGoals).toHaveBeenCalledWith('c2', remoteGoals, { expected: null });
     expect(saveBaseline).toHaveBeenCalledWith(remoteBaseline);
-    expect(addStars).toHaveBeenCalledWith('c2', 14);
+    expect(restoreRewards.mock.calls[0].slice(0, 2)).toEqual(['c2', progress]);
   });
 
   test('syncChildSessions uploads unsynced break events and marks them synced', async () => {

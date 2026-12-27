@@ -28,4 +28,4 @@ function containsBlockedWord(text) {
   return WHOLE.some((w) => tokens.includes(w)) || ANYWHERE.some((w) => plain.replace(/\s+/g, '').includes(w));
 }
 
-module.exports = { BLOCKED_ANYWHERE, BLOCKED_WHOLE_WORD, containsBlockedWord };
+module.exports = { containsBlockedWord };

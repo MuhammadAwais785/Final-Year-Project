@@ -47,6 +47,25 @@ describe('sessionStore', () => {
     expect(raw).not.toMatch(/heard|secret/);
   });
 
+  test('keeps the displayed hint even when the child exits before the next attempt', async () => {
+    const first = applyResult(createRound(['cat']), { status: 'incorrect' }, 10);
+    const { state } = applyResult(first.state, { status: 'no_response' }, 20);
+    await saveSession('a', input({ round: state, partial: true }));
+    const attempts = await store.getAttempts('a');
+    expect(attempts[0].shownHintLevel).toBeUndefined();
+    expect(attempts[1]).toMatchObject({ hintLevel: 0, shownHintLevel: 1 });
+  });
+
+  test('stores full support separately from the recognizer decision', async () => {
+    let round = createRound(['cat']);
+    for (let i = 1; i <= 5; i++) round = applyResult(round, { status: 'incorrect' }, i).state;
+    const saved = await saveSession('a', input({ round }));
+    expect(saved).toMatchObject({ correct: 0, stars: 0, practiced: 1 });
+    expect((await store.getAttempts('a'))[4]).toMatchObject({
+      outcome: 'completed_with_support', status: 'incorrect', hintLevel: 3,
+    });
+  });
+
   test('partial flag is kept', async () => {
     expect((await saveSession('a', input({ partial: true }))).partial).toBe(true);
   });

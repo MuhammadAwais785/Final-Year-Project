@@ -176,11 +176,12 @@ describe('inconclusive answers (BR-22)', () => {
 });
 
 describe('maximum attempts (UC-5 E2)', () => {
-  it('moves on after 5 failed attempts with 0 stars', () => {
+  it('marks full support after the last hint without awarding a correct answer or stars', () => {
     const { state, feedback, feedbacks } = play(createRound(['a', 'b']), [bad, bad, bad, bad, bad]);
     expect(feedbacks.slice(0, 4)).toEqual(['try_again', 'hint', 'hint', 'hint']);
     expect(feedback).toBe('moving_on');
-    expect(state.results).toEqual([{ promptId: 'a', outcome: 'inconclusive', stars: 0, attempts: 5 }]);
+    expect(state.results).toEqual([{ promptId: 'a', outcome: 'completed_with_support', stars: 0, attempts: 5 }]);
+    expect(summarize(state)).toMatchObject({ correct: 0, stars: 0, practiced: 1, inconclusive: 0 });
     expect(currentPromptId(state)).toBe('b');
   });
   it('4 attempts are not enough to move on', () => {
@@ -192,8 +193,17 @@ describe('maximum attempts (UC-5 E2)', () => {
     expect(state.results[0]).toMatchObject({ outcome: 'inconclusive', stars: 0, attempts: 5 });
   });
   it('mixed no-success attempts reach the cap', () => {
-    const { feedback } = play(createRound(['a', 'b']), [bad, unclear, silent, unclear, bad]);
+    const { state, feedback } = play(createRound(['a', 'b']), [bad, unclear, silent, unclear, bad]);
     expect(feedback).toBe('moving_on');
+    expect(state.results[0].outcome).toBe('inconclusive');
+  });
+  it('a missing clue gives encouragement without reducing the next reward', () => {
+    const first = applyResult(createRound(['a']), bad, 1);
+    const retry = applyResult(first.state, silent, 2, { hasHint: () => false });
+    expect(retry.feedback).toBe('try_again');
+    expect(retry.state.hintLevel).toBe(0);
+    expect(retry.state.attemptLog[1].shownHintLevel).toBeUndefined();
+    expect(applyResult(retry.state, ok, 3).state.results[0].stars).toBe(GAME.STARS_CORRECT);
   });
   it('honours a config override', () => {
     const s = createRound(['a', 'b']);
@@ -228,7 +238,7 @@ describe('attempt log (Table 4.2)', () => {
     expect(state.attemptLog).toEqual([
       { promptId: 'a', status: 'incorrect', score: 20, hintLevel: 0, at: 1000 },
       { promptId: 'a', status: 'inconclusive', score: 40, hintLevel: 0, at: 1001 },
-      { promptId: 'a', status: 'incorrect', score: 20, hintLevel: 0, at: 1002 },
+      { promptId: 'a', status: 'incorrect', score: 20, hintLevel: 0, shownHintLevel: 1, at: 1002 },
       { promptId: 'a', status: 'recognized', score: 90, hintLevel: 1, at: 1003 },
       { promptId: 'b', status: 'no_response', score: 0, hintLevel: 0, at: 1004 },
     ]);
@@ -276,9 +286,9 @@ describe('summarize', () => {
     const { state } = play(createRound(['a', 'b', 'c', 'd']), [
       ok, // a: correct, 2
       bad, bad, ok, // b: with hint, 1
-      bad, bad, bad, bad, bad, // c: inconclusive, 0
+      bad, bad, bad, bad, bad, // c: completed with full support, 0
     ]);
-    expect(summarize(state)).toEqual({ stars: 3, correct: 2, practiced: 3, inconclusive: 1 });
+    expect(summarize(state)).toEqual({ stars: 3, correct: 2, practiced: 3, inconclusive: 0 });
   });
   it('is zero for a new round', () => {
     expect(summarize(createRound(['a']))).toEqual({ stars: 0, correct: 0, practiced: 0, inconclusive: 0 });
@@ -301,7 +311,7 @@ describe('reviewer checks (BR-11, BR-12, BR-22)', () => {
       }
       expect(s.finished).toBe(true);
       s.results.forEach((res) => {
-        expect(['correct', 'correct_with_hint', 'inconclusive']).toContain(res.outcome);
+        expect(['correct', 'correct_with_hint', 'inconclusive', 'completed_with_support']).toContain(res.outcome);
         expect(res.stars).toBeLessThanOrEqual(GAME.STARS_CORRECT);
       });
       expect(s.results).toHaveLength(6);
@@ -345,6 +355,11 @@ describe('pickPrompts avoid: a shuffle that would open with the avoided id (BR-1
 
 describe('withReview (FR-17)', () => {
   const { withReview } = require('../src/modules/m03_games/round');
+  test('keeps a missed word already at the end when filling other review slots', () => {
+    const round = createRound(['book', 'car', 'egg']);
+    expect(withReview(round, ['sun', 'egg', 'sun']).promptIds).toEqual(['book', 'sun', 'egg']);
+    expect(round.promptIds).toEqual(['book', 'car', 'egg']);
+  });
   test('fills from the end, never the prompt on screen, without repeats', () => {
     const r = { ...createRound(['a', 'b', 'c', 'd']), index: 1 };
     expect(withReview(r, ['x', 'y', 'z']).promptIds).toEqual(['a', 'b', 'y', 'x']);

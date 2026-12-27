@@ -31,6 +31,9 @@ const toSession = (childId, { activity, level, startedAt, endedAt, partial, roun
 };
 const toAttempt = (sessionClientId, a) => ({
   sessionClientId, promptId: a.promptId, status: a.status, score: a.score, hintLevel: a.hintLevel, at: a.at,
+  // Local feedback metadata. The sync allowlist still sends only the level used to answer.
+  ...(Number.isInteger(a.shownHintLevel) ? { shownHintLevel: a.shownHintLevel } : {}),
+  ...(a.outcome === 'completed_with_support' ? { outcome: a.outcome } : {}),
   ...(a.judgedBy ? { judgedBy: a.judgedBy } : {}), // 'parent' in helper mode; kept on the phone (sync sends its own fields)
 });
 

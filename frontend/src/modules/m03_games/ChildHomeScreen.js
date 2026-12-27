@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import ChildPage, { Meadow } from '../../components/ChildPage';
 import GameTile from '../../components/GameTile';
 import HoldToExitButton from '../../components/HoldToExitButton';
@@ -7,10 +7,12 @@ import StoryPicture from '../../components/StoryPicture';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { colors, spacing, textStyle } from '../../theme';
-import { ACTIVITIES, LEVELS, PLAY_LIMIT } from '../../utils/constants';
+import { ACTIVITIES, BLOW, LEVELS, PLAY_LIMIT } from '../../utils/constants';
+import { useScreenInFront } from '../../navigation/useScreenInFront';
 import { doctorGreeting, greetingPeriod } from '../m02_avatar/doctorGreeting';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import { REST } from './homeText';
+import ActivityMap from './ActivityMap';
 import BlowBalloonScreen from './BlowBalloonScreen';
 import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import LevelBadges from './LevelBadges';
@@ -26,7 +28,9 @@ export const GAMES = [
 ];
 
 // Breath-control game: opened inside this screen, so it needs no route (not a speech activity, no levels).
-export const BALLOON_GAME = { id: 'blow_balloon', icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
+export const BALLOON_GAME = { id: BLOW.ACTIVITY, icon: 'balloon', tone: 'rose', title: { en: 'Blow the balloon', ur: 'غبارہ پھلائیں' } };
+const ALL_GAMES = [...GAMES, BALLOON_GAME];
+const NO_STARS = {};
 
 const TEXT = {
   en: { title: 'My games', exit: 'Grown-ups: hold to exit', suggested: 'Try this',
@@ -42,11 +46,15 @@ const TEXT = {
  * After the day's play time (PLAY_LIMIT) the games give way to a rest message; a grown-up can hold a button for more time.
  * Checked only here, so a round is never cut short. The balloon game is not timed: it saves no session.
  */
-export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice, levels, focus, sessions,
+export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, starsUnavailable, onRefreshStars, onSelectGame, onExit, voice, levels, focus, sessions,
   balloonProps, loadSessions = getSessions, now = Date.now }) {
   const [balloonOpen, setBalloonOpen] = useState(false);
-  const [bonus, setBonus] = useState(0); // stars from the balloon game, until the parent's count catches up
-  useEffect(() => setBonus(0), [stars]);
+  const [mapOpen, setMapOpen] = useState(false);
+  const inFront = useScreenInFront();
+  // The balloon opens inside this route. Discard its optimistic balance
+  // as soon as a fresh total arrives, without one frame of double credit.
+  const [pending, setPending] = useState(null);
+  const bonus = pending?.base === stars && pending.source === byActivity ? pending.earned : 0;
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = TEXT[language];
@@ -77,14 +85,39 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
   // Wait for the play limit before inviting the child to play. The balloon
   // game shares this route and owns the speaker while it is open.
   const ready = !childId || sessions != null || played.childId === childId;
+  const showMap = ready && mapOpen && !resting && !balloonOpen;
   const { speaking, replay, stop: stopGreeting } = useDoctorLine(
-    ready && !balloonOpen ? greeting : null, language, { voice, personalized: !resting && !!child?.name },
+    ready && !balloonOpen && !showMap ? greeting : null, language, { voice, personalized: !resting && !!child?.name },
   );
 
+  useEffect(() => {
+    if (!showMap || !inFront) return undefined;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => { setMapOpen(false); return true; });
+    return () => back.remove();
+  }, [showMap, inFront]);
+
+  const total = stars + bonus;
+  const openGame = (game) => {
+    if (!ready || resting || !inFront) return;
+    stopGreeting();
+    if (game.id === BLOW.ACTIVITY) setBalloonOpen(true);
+    else onSelectGame?.(game.id, total);
+  };
+
   if (balloonOpen) {
-    const close = (earned = 0) => { setBonus((b) => b + earned); setBalloonOpen(false); };
-    return <BlowBalloonScreen startStars={stars + bonus} voice={voice} {...balloonProps} onDone={close} onExit={close} />;
+    const close = (earned = 0) => {
+      setPending({ base: stars, source: byActivity, earned: bonus + earned });
+      setBalloonOpen(false);
+      if (earned) onRefreshStars?.();
+    };
+    return <BlowBalloonScreen startStars={total} voice={voice} {...balloonProps} onDone={close} onExit={close} />;
   }
+
+  if (showMap) return <ChildPage key="map" language={language} exitLabel={text.exit} onExit={onExit}>
+    <ActivityMap games={ALL_GAMES} language={language} levels={levels} total={total}
+      byActivity={{ ...byActivity, [BLOW.ACTIVITY]: (byActivity[BLOW.ACTIVITY] ?? 0) + bonus }}
+      onPlay={openGame} onBack={() => setMapOpen(false)} onRetry={starsUnavailable ? onRefreshStars : undefined} />
+  </ChildPage>;
 
   const tile = (game) => {
     const balloon = game.id === BALLOON_GAME.id;
@@ -101,20 +134,17 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
         {hasLevel && <LevelBadges {...entry} language={language} tone={game.tone} />}
       </>}
       badgeLabel={badgeLabel}
-      onPress={() => {
-        stopGreeting();
-        if (!balloon) return onSelectGame?.(game.id);
-        setBalloonOpen(true);
-      }} />;
+      onPress={() => openGame(game)} />;
   };
   const row = [styles.row, rtl && styles.reverse];
   return <ChildPage language={language} exitLabel={text.exit} onExit={onExit}>
-    <View style={row}>
-      <Text accessibilityRole="header" style={[textStyle('headlineMd', language), styles.heading]}>{text.title}</Text>
-      <StarCounter count={stars + bonus} language={language} />
+    <View style={[row, single && styles.stacked]}>
+      <Text accessibilityRole="header" style={[textStyle('headlineMd', language), styles.heading, !single && styles.fill]}>{text.title}</Text>
+      <StarCounter count={starsUnavailable ? null : total} language={language}
+        onOpenMap={ready && !resting ? () => { stopGreeting(); setMapOpen(true); } : undefined} />
     </View>
     <Meadow style={styles.greeting}>
-      <DoctorPrompt greeting gesture={resting ? 'encourage' : 'wave'} message={greeting} language={language}
+      <DoctorPrompt variant="greeting" gesture={resting ? 'encourage' : 'wave'} message={greeting} language={language}
         speaking={speaking} onReplay={ready ? replay : undefined} />
     </Meadow>
     {resting ? <View style={styles.rest}>
@@ -122,7 +152,7 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
       <HoldToExitButton label={text.more} hint={text.moreHint} language={language}
         onExit={() => setExtra({ childId, allowed: minutes + PLAY_LIMIT.EXTRA_MINUTES })} />
     </View> : <View style={styles.games}>
-      {single ? [...GAMES, BALLOON_GAME].map(tile) : <>
+      {single ? ALL_GAMES.map(tile) : <>
         <View style={row}>{tile(GAMES[0])}{tile(GAMES[1])}</View>
         <View style={row}>{tile(GAMES[2])}{tile(BALLOON_GAME)}</View>
       </>}
@@ -132,8 +162,10 @@ export default function ChildHomeScreen({ stars = 0, onSelectGame, onExit, voice
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
+  stacked: { flexDirection: 'column' },
   reverse: { flexDirection: 'row-reverse' },
-  heading: { flex: 1, alignSelf: 'center', color: colors.childText },
+  heading: { alignSelf: 'center', color: colors.childText },
+  fill: { flex: 1 },
   greeting: { padding: spacing.md, minHeight: 156, justifyContent: 'center' },
   rest: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   games: { gap: 12 },

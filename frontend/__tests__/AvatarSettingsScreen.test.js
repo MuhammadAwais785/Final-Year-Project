@@ -88,6 +88,15 @@ describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
     await press('preview-greeting');
     expect(speak).toHaveBeenCalledWith(greeting, 'en', expect.objectContaining({ personalized: true }));
     expect(s.texts()).toEqual(expect.arrayContaining([greeting, AVATAR_TEXT.ur.noVoice]));
+    for (let step = 0; step < 5; step++) await press('preview-gesture');
+    expect(s.texts()).toContain("Ali, let's try again!");
+    expect(speak).toHaveBeenCalledTimes(1);
+    await press('preview-feedback');
+    expect(speak).toHaveBeenLastCalledWith("Ali, let's try again!", 'en', expect.objectContaining({ personalized: true }));
+    await press('preview-gesture');
+    await press('preview-gesture');
+    expect(s.texts()).toContain('Great job, Ali!');
+    expect(speak).toHaveBeenCalledTimes(2);
   });
 
   test('starts with the default Doctor and no backdrop', async () => {
@@ -141,7 +150,7 @@ describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
 
   test('a double tap saves once', async () => {
     let release;
-    const store = { getAvatar: async () => null, saveAvatar: jest.fn(() => new Promise((r) => { release = r; })) };
+    const store = { loadSavedAvatar: async () => null, saveAvatar: jest.fn(() => new Promise((r) => { release = r; })) };
     const s = await render({ store });
     await s.type('Sunny');
     const press = s.root.findByProps({ testID: 'save-avatar' }).props.onPress;
@@ -150,8 +159,31 @@ describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
     expect(store.saveAvatar).toHaveBeenCalledTimes(1);
   });
 
+  test('a missing child shows a way back without reading or saving another profile', async () => {
+    const store = { loadSavedAvatar: jest.fn() };
+    await act(async () => {
+      tree = ReactTestRenderer.create(<LanguageProvider><ChildProfileProvider>
+        <AvatarSettingsScreen language="ur" store={store} />
+      </ChildProfileProvider></LanguageProvider>);
+    });
+    expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toContain(AVATAR_TEXT.ur.selectChild);
+    expect(tree.root.findAllByProps({ testID: 'save-avatar' })).toHaveLength(0);
+    expect(store.loadSavedAvatar).not.toHaveBeenCalled();
+  });
+
+  test('a failed load offers retry without exposing a blank draft for Save', async () => {
+    const loadSavedAvatar = jest.fn().mockRejectedValueOnce(new Error('disk'))
+      .mockResolvedValueOnce({ name: 'Sunny', background: 'mint' });
+    const s = await render({ store: { loadSavedAvatar } });
+    expect(s.texts()).toContain(AVATAR_TEXT.en.loadFailed);
+    expect(s.root.findAllByProps({ testID: 'save-avatar' })).toHaveLength(0);
+    await act(async () => s.root.findByProps({ accessibilityLabel: 'Try again' }).props.onPress());
+    expect(s.input().props.value).toBe('Sunny');
+    expect(loadSavedAvatar).toHaveBeenCalledTimes(2);
+  });
+
   test('shows a message when saving fails and allows a retry', async () => {
-    const store = { getAvatar: async () => null, saveAvatar: jest.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({}) };
+    const store = { loadSavedAvatar: async () => null, saveAvatar: jest.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({}) };
     const onSaved = jest.fn();
     const s = await render({ store, onSaved });
     await s.save();
@@ -164,7 +196,7 @@ describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     let release;
     const onSaved = jest.fn();
-    const store = { getAvatar: async () => null, saveAvatar: () => new Promise((r) => { release = r; }) };
+    const store = { loadSavedAvatar: async () => null, saveAvatar: () => new Promise((r) => { release = r; }) };
     const s = await render({ store, onSaved });
     await act(async () => { s.root.findByProps({ testID: 'save-avatar' }).props.onPress(); });
     await act(async () => tree.unmount());

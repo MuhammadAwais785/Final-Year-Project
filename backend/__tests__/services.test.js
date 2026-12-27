@@ -1,4 +1,5 @@
-const { validateAvatarInput, containsBlockedWord } = require('../src/services/avatarValidator');
+const { containsBlockedWord } = require('../src/shared/avatarNames');
+const { validateAvatarInput } = require('../src/services/avatarValidator');
 const { computeDashboardStats, buildPeriodReport } = require('../src/services/analyticsService');
 const { buildReportPdfBuffer, buildReportHtml, escapeHtml } = require('../src/services/pdfGenerator');
 const { MemoryRateLimitStore } = require('../src/middleware/rateLimit');

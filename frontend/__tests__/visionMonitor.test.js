@@ -24,7 +24,6 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 describe('subscribeIndicators (BR-24, BR-25)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    visionMonitor.simulateIndicators(null);
   });
 
   test('does not emit when consent is missing or cameraAllowed is false', async () => {
@@ -45,22 +44,16 @@ describe('subscribeIndicators (BR-24, BR-25)', () => {
 
   test('emits 0–1 indicator snapshots when cameraAllowed is true and stops on unsubscribe', async () => {
     loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: false });
-    visionMonitor.simulateIndicators({ stress: 0.72, frustration: 0.5, boredom: 0.2, confidence: 0.8 });
-
     const cb = jest.fn();
-    const unsub = subscribeIndicators('child1', cb, { intervalMs: 500, now: () => 12345 });
+    const unsub = subscribeIndicators('child1', cb);
     await flush();
-
+    expect(cb).not.toHaveBeenCalled();
+    const face = { smilingProbability: 0.9, leftEyeOpenProbability: 0.9, rightEyeOpenProbability: 0.9 };
+    visionMonitor.pushFaceFrame(face, () => 12345);
     expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb).toHaveBeenCalledWith({
-      stress: 0.72,
-      frustration: 0.5,
-      boredom: 0.2,
-      confidence: 0.8,
-      at: 12345,
-    });
-
+    expect(cb).toHaveBeenCalledWith({ ...computeStressFromFace(face), at: 12345 });
     unsub();
+    expect(visionMonitor.pushFaceFrame(face, () => 13000)).toBeNull();
   });
 });
 
@@ -132,10 +125,13 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     expect(res.confidence).toBeGreaterThanOrEqual(0.85);
   });
 
-  test('missing face or turned head with no smile raises stress', () => {
+  test('missing or direction-only data cannot produce stress scores', () => {
     const missing = computeStressFromFace(null);
-    expect(missing.stress).toBeGreaterThanOrEqual(0.6);
+    expect(missing).toBeNull();
+    expect(computeStressFromFace({ facePresent: true, headEulerAngleY: 50 })).toBeNull();
+  });
 
+  test('expression features contribute to the score', () => {
     const tense = computeStressFromFace({
       facePresent: true,
       smilingProbability: 0.05,
@@ -153,16 +149,17 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     const unsub = subscribeIndicators('child-cam', cb, { intervalMs: 5000, now: () => 5000 });
     await flush();
 
-    // First frame at t=6000 emits; second frame 50ms later is throttled; frame at 6300 emits
-    const first = visionMonitor.pushFaceFrame({ facePresent: true, smilingProbability: 0.9 }, () => 6000);
+    // First frame emits, then a throttled sample and an unusable frame.
+    const first = visionMonitor.pushFaceFrame({
+      facePresent: true, smilingProbability: 0.9, leftEyeOpenProbability: 0.9, rightEyeOpenProbability: 0.9,
+    }, () => 6000);
     const throttled = visionMonitor.pushFaceFrame({ facePresent: true, smilingProbability: 0.1 }, () => 6050);
     const third = visionMonitor.pushFaceFrame({ facePresent: false }, () => 6300);
 
     expect(first).not.toBeNull();
     expect(throttled).toBeNull();
-    expect(third.stress).toBeGreaterThanOrEqual(0.65);
-    // 1 initial tick + 2 pushed frames = 3 calls
-    expect(cb).toHaveBeenCalledTimes(3);
+    expect(third).toBeNull();
+    expect(cb).toHaveBeenCalledTimes(1);
 
     unsub();
   });
@@ -181,7 +178,7 @@ describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', 
     await flush();
 
     const r1 = await handler.onFrame({ id: 'raw-frame-1' });
-    expect(r1.stress).toBeGreaterThanOrEqual(0.6);
+    expect(r1).toBeNull();
 
     clock = 10100; // within 250ms → skipped before calling ML Kit
     expect(await handler.onFrame({ id: 'raw-frame-2' })).toBeNull();

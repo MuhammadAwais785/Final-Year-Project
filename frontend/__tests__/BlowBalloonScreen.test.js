@@ -78,7 +78,7 @@ describe('BlowBalloonScreen', () => {
   test('the Doctor asks first (English), then the mic opens', async () => {
     await mount(<BlowBalloonScreen {...props()} />);
     expect(root().findByType(SpeechBubble).props.text).toBe('Take a big breath and blow!');
-    expect(voice.speakLine).toHaveBeenCalledWith('Take a big breath and blow!', 'en', undefined);
+    expect(voice.speakLine).toHaveBeenCalledWith('Take a big breath and blow!', 'en', expect.objectContaining({ owner: expect.any(Object) }));
     expect(stream.start).toHaveBeenCalledTimes(1);
     expect(voice.stopSpeaking.mock.invocationCallOrder[0]).toBeLessThan(stream.start.mock.invocationCallOrder[0]);
   });
@@ -86,6 +86,7 @@ describe('BlowBalloonScreen', () => {
   test('Urdu text and right to left', async () => {
     await mount(<BlowBalloonScreen {...props()} />, 'ur');
     expect(root().findByType(SpeechBubble).props.text).toBe('گہری سانس لیں اور پھونکیں!');
+    expect(host('attention-camera-status')).toHaveLength(1);
     expect(texts()).toContain('غبارہ 3 میں سے 1');
   });
 
@@ -96,7 +97,7 @@ describe('BlowBalloonScreen', () => {
     voice.speakLine.mockClear();
     await act(async () => root().findByType(SpeechBubble).props.onReplay());
     expect(stream.stop).toHaveBeenCalled();
-    expect(voice.speakLine).toHaveBeenCalledWith('Take a big breath and blow!', 'en', undefined);
+    expect(voice.speakLine).toHaveBeenCalledWith('Take a big breath and blow!', 'en', expect.objectContaining({ owner: expect.any(Object) }));
     expect(stream.stop.mock.invocationCallOrder[0]).toBeLessThan(voice.speakLine.mock.invocationCallOrder[0]);
     await act(async () => { await jest.advanceTimersByTimeAsync(10); });
     expect(stream.start).toHaveBeenCalledTimes(2);
@@ -105,12 +106,12 @@ describe('BlowBalloonScreen', () => {
 
   test('the Doctor sums up the round by voice once the last balloon pops', async () => {
     await mount(<BlowBalloonScreen {...props()} />);
-    expect(voice.speakLine).not.toHaveBeenCalledWith('You popped 3 balloons!', 'en', undefined);
+    expect(voice.speakLine).not.toHaveBeenCalledWith('Great job, Ali! You popped 3 balloons!', 'en', expect.objectContaining({ personalized: true }));
     for (let b = 0; b < BLOW.ROUND_BALLOONS; b++) {
       await feed(LOUD, chunksToFill);
       await act(async () => { await jest.advanceTimersByTimeAsync(BLOW.POP_MS + 10); });
     }
-    expect(voice.speakLine).toHaveBeenCalledWith('You popped 3 balloons!', 'en', undefined);
+    expect(voice.speakLine).toHaveBeenCalledWith('Great job, Ali! You popped 3 balloons!', 'en', expect.objectContaining({ personalized: true }));
   });
 
   test('the balloon grows while blowing and shrinks a little when the child stops', async () => {
@@ -138,7 +139,7 @@ describe('BlowBalloonScreen', () => {
     expect(host('pop')).toHaveLength(1);
     await feed(LOUD, 5); // more blowing while it pops changes nothing
     expect(rewards.addStars).toHaveBeenCalledTimes(1);
-    expect(rewards.addStars).toHaveBeenCalledWith('k1', BLOW.STARS, expect.any(Number));
+    expect(rewards.addStars).toHaveBeenCalledWith('k1', BLOW.STARS, expect.any(Number), 'blow_balloon');
     await act(async () => { await jest.advanceTimersByTimeAsync(BLOW.POP_MS + 10); });
     expect(host('balloon')).toHaveLength(1);
     expect(texts()).toContain('Balloon 2 of 3');
@@ -152,7 +153,7 @@ describe('BlowBalloonScreen', () => {
       await act(async () => { await jest.advanceTimersByTimeAsync(BLOW.POP_MS + 10); });
     }
     expect(rewards.addStars).toHaveBeenCalledTimes(BLOW.ROUND_BALLOONS);
-    expect(texts()).toContain('You popped 3 balloons!');
+    expect(texts()).toContain('Great job, Ali! You popped 3 balloons!');
     expect(stream.stop).toHaveBeenCalled();
     await tap('done');
     expect(onDone).toHaveBeenCalledWith(BLOW.ROUND_BALLOONS * BLOW.STARS);
@@ -225,7 +226,7 @@ describe('Blow the balloon tile on the Child Mode home', () => {
     const onSelectGame = jest.fn();
     await mount(<ChildHomeScreen onSelectGame={onSelectGame} balloonProps={props()} />);
     await tap('game-colour_matching');
-    expect(onSelectGame).toHaveBeenCalledWith('colour_matching');
+    expect(onSelectGame).toHaveBeenCalledWith('colour_matching', 0);
     await tap('game-blow_balloon');
     expect(onSelectGame).toHaveBeenCalledTimes(1);
     await act(async () => { await jest.advanceTimersByTimeAsync(10); });
@@ -260,5 +261,8 @@ describe('Blow the balloon tile on the Child Mode home', () => {
     await act(async () => root().findByType(HoldToExitButton).props.onExit());
     expect(root().findAllByType(BlowBalloonScreen)).toHaveLength(0);
     expect(root().findByType(StarCounter).props.count).toBe(12 + BLOW.STARS);
+    await tap('open-star-map');
+    const balloon = root().findByProps({ testID: 'map-game-blow_balloon' });
+    expect(balloon.props.accessibilityLabel).toContain(`${BLOW.STARS} stars`);
   });
 });

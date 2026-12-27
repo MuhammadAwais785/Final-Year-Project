@@ -1,8 +1,8 @@
 /**
  * M05 — Vision AI: VisionCamera + ML Kit Frame Adapter
  *
- * Bridges `<Camera>` (front camera only, attached on game screens with Fasih)
- * to `visionMonitor.pushFaceFrame()`.
+ * Optional expression input for visionMonitor.pushFaceFrame(). The Doctor's
+ * head-direction source stays independent of this interface.
  *
  * Privacy & performance rules:
  *   - Throttles at DEFAULT_SAMPLE_INTERVAL_MS (250 ms = 4 fps) BEFORE running
@@ -16,7 +16,7 @@ import { visionMonitor } from './visionMonitor';
 
 /** Extract only numeric ML Kit face attributes; never keep frame objects. */
 function extractLandmarkFields(faces) {
-  if (!Array.isArray(faces) || faces.length === 0) {
+  if (!Array.isArray(faces) || faces.length !== 1) {
     return { facePresent: false };
   }
   const f = faces[0];

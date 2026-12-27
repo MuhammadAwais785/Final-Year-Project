@@ -1,6 +1,5 @@
 const { badRequest } = require('../utils/httpError');
 const { AVATAR, validateAvatarFields } = require('../shared/avatarPolicy');
-const { containsBlockedWord } = require('../shared/avatarNames');
 
 const ALLOWED_KEYS = new Set(['name', 'background', 'appearance']);
 const messages = {
@@ -25,10 +24,4 @@ function validateAvatarInput(input) {
   return result.value;
 }
 
-module.exports = {
-  AVATAR_NAME_MIN: AVATAR.NAME_MIN,
-  AVATAR_NAME_MAX: AVATAR.NAME_MAX,
-  ALLOWED_BACKGROUNDS: AVATAR.BACKGROUNDS,
-  containsBlockedWord,
-  validateAvatarInput
-};
+module.exports = { validateAvatarInput };

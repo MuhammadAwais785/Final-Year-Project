@@ -1,4 +1,4 @@
-import { clearAvatarCache, DEFAULT_AVATAR, getAvatar, peekAvatar, saveAvatar } from '../src/modules/m02_avatar/avatarStore';
+import { clearAvatarCache, DEFAULT_AVATAR, forgetAvatar, getAvatar, loadSavedAvatar, peekAvatar, saveAvatar } from '../src/modules/m02_avatar/avatarStore';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   let data = {};
@@ -24,6 +24,35 @@ describe('avatarStore (UC-6, BR-9)', () => {
     clearAvatarCache();
     expect(await getAvatar('one')).toEqual(local);
     expect(await getAvatar('two')).toEqual(DEFAULT_AVATAR);
+  });
+
+  test('a read requested during Save sees the new value, and cleanup wins over pending reads', async () => {
+    const look = { name: 'Sunny', background: 'sky' };
+    const saving = saveAvatar('one', look);
+    const reading = loadSavedAvatar('one');
+    const clearing = forgetAvatar('one');
+    await saving;
+    await expect(reading).resolves.toEqual(look);
+    await clearing;
+    expect(peekAvatar('one')).toBeUndefined();
+  });
+
+  test('a failed save cannot block the next edit or another profile', async () => {
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('disk'));
+    const look = { name: 'Sunny', background: 'mint' };
+    const first = saveAvatar('one', look);
+    const retry = saveAvatar('one', look);
+    await expect(first).rejects.toThrow('disk');
+    await expect(retry).resolves.toEqual(look);
+    await expect(loadSavedAvatar('two')).resolves.toBeNull();
+  });
+
+  test('sync ignores JSON field order but distinguishes an explicit reset from a missing record', async () => {
+    await saveAvatar('one', DEFAULT_AVATAR);
+    const remote = { name: 'Sunny', background: 'sky' };
+    await expect(saveAvatar('one', remote, { expected: null })).resolves.toEqual(DEFAULT_AVATAR);
+    const expected = { background: 'none', name: null };
+    await expect(saveAvatar('one', remote, { expected })).resolves.toEqual(remote);
   });
 
   test('default is no name and no backdrop', async () => {

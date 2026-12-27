@@ -13,33 +13,59 @@ import { objectItem } from './objectNamingContent';
 // except ta and da, whose ages we have not checked yet. Level 3 words are not filtered by age.
 const P_FROM_AGE = 4;
 const EAR = 'listen';
-const makeSound = (id, level, icon, en, ur, minAge) => ({ ...makeWordItem(id, en, ur, level), icon, ...(minAge ? { minAge } : {}) });
+// For short sounds a letter name can model the wrong sound. Start with a
+// movement or rhythm, then practise one sound before the full imitation.
+const makeSound = (id, icon, en, ur, minAge, level = 1) => ({
+  ...makeWordItem(id, en, ur, level), icon, ...(minAge ? { minAge } : {}),
+});
 
-// Level 3 reuses the object words through the shared helper; English accepts only the word itself,
-// Urdu keeps the object's own spellings (e.g. بال for ball). Level 1 has no bare "i"/"o" Roman spelling: they are fillers.
-const makeWord = (id) => {
+function makePair(en, ur, minAge) {
+  const id = `${en}-${en}`;
+  return makeSound(id, EAR, {
+    accepted: [id, `${en} ${en}`, en + en],
+    clue: 'Clap twice. One sound for each clap.',
+    startCue: `Start with “${en}”. Now say it twice.`,
+  }, {
+    accepted: [ur + ur, `${ur} ${ur}`], roman: [en + en],
+    clue: 'دو بار تالی بجائیں۔ ہر تالی پر ایک آواز نکالیں۔',
+    startCue: `پہلے ${ur} بولیں۔ اب دو بار بولیں۔`,
+  }, minAge, 2);
+}
+
+// Level 3 keeps the object's clues and Urdu spellings. English accepts only the target word.
+function makeWord(id) {
   const o = objectItem(id);
-  return makeSound(`word_${id}`, 3, o.icon,
-    { accepted: [o.en.word], clue: `Say the word: ${o.en.word}` },
-    { accepted: o.ur.accepted, roman: o.ur.roman, clue: `یہ لفظ بولیں: ${o.ur.word}` });
-};
+  return { ...makeWordItem(`word_${id}`, { accepted: [o.en.word], clue: o.en.clue }, o.ur, 3), icon: o.icon };
+}
 
 export const SOUND_IMITATION = {
   version: 'v1',
   items: [
-    makeSound('aa', 1, 'aa', { accepted: ['aa', 'ah'], clue: 'Open your mouth wide: aa' }, { accepted: ['آ', 'آہ'], roman: ['aa', 'ah'], clue: 'منہ کھول کر بولیں: آ' }),
-    makeSound('ee', 1, 'ee', { accepted: ['ee'], clue: 'Smile big and say: ee' }, { accepted: ['ای'], roman: ['ee'], clue: 'مسکرا کر بولیں: ای' }),
-    makeSound('oo', 1, 'oo', { accepted: ['oo', 'ooh'], clue: 'Make your lips round: oo' }, { accepted: ['او'], roman: ['oo'], clue: 'ہونٹ گول کر کے بولیں: او' }),
-    makeSound('ma', 1, EAR, { accepted: ['ma', 'maa'], clue: 'Press your lips together: ma' }, { accepted: ['ما'], roman: ['ma', 'maa'], clue: 'ہونٹ ملا کر بولیں: ما' }),
-    makeSound('ba', 1, EAR, { accepted: ['ba', 'baa'], clue: 'Pop your lips open: ba' }, { accepted: ['با'], roman: ['ba', 'baa'], clue: 'ہونٹ کھول کر بولیں: با' }),
-    makeSound('pa', 1, EAR, { accepted: ['pa', 'paa'], clue: 'Blow a little puff: pa' }, { accepted: ['پا'], roman: ['pa', 'paa'], clue: 'ہلکی سی پھونک کے ساتھ بولیں: پا' }, P_FROM_AGE),
+    makeSound('aa', 'aa',
+      { accepted: ['aa', 'ah'], clue: 'Open your mouth wide.', startCue: 'Hold the sound “aa”.' },
+      { accepted: ['آ', 'آہ'], roman: ['aa', 'ah'], clue: 'منہ کھولیں۔', startCue: 'آ کی آواز لمبی نکالیں۔' }),
+    makeSound('ee', 'ee',
+      { accepted: ['ee'], clue: 'Give me a big smile.', startCue: 'Keep smiling and say “ee”.' },
+      { accepted: ['ای'], roman: ['ee'], clue: 'خوب مسکرائیں۔', startCue: 'مسکراتے ہوئے ای بولیں۔' }),
+    makeSound('oo', 'oo',
+      { accepted: ['oo', 'ooh'], clue: 'Make your lips round.', startCue: 'Hold the sound “oo”.' },
+      { accepted: ['او'], roman: ['oo'], clue: 'ہونٹ گول کریں۔', startCue: 'او کی آواز لمبی نکالیں۔' }),
+    makeSound('ma', EAR,
+      { accepted: ['ma', 'maa'], clue: 'Bring your lips together.', startCue: 'Hum “mmm”, then open your mouth.' },
+      { accepted: ['ما'], roman: ['ma', 'maa'], clue: 'ہونٹ ملائیں۔', startCue: 'پہلے م کی آواز نکالیں، پھر منہ کھولیں۔' }),
+    makeSound('ba', EAR,
+      { accepted: ['ba', 'baa'], clue: 'Bring your lips together.', startCue: 'Open your lips as you say “ba”.' },
+      { accepted: ['با'], roman: ['ba', 'baa'], clue: 'ہونٹ ملائیں۔', startCue: 'با کہتے ہوئے ہونٹ کھولیں۔' }),
+    makeSound('pa', EAR,
+      { accepted: ['pa', 'paa'], clue: 'Blow a little puff of air.', startCue: 'Try “pa” with a little puff.' },
+      { accepted: ['پا'], roman: ['pa', 'paa'], clue: 'ہلکی سی پھونک ماریں۔', startCue: 'ہلکی سی پھونک کے ساتھ پا بولیں۔' }, P_FROM_AGE),
 
-    makeSound('ba-ba', 2, EAR, { accepted: ['ba-ba', 'ba ba', 'baba'], clue: 'Say ba two times: ba-ba' }, { accepted: ['بابا', 'با با'], roman: ['baba'], clue: 'با دو بار بولیں: بابا' }),
-    makeSound('ma-ma', 2, EAR, { accepted: ['ma-ma', 'ma ma', 'mama'], clue: 'Say ma two times: ma-ma' }, { accepted: ['ماما', 'ما ما'], roman: ['mama'], clue: 'ما دو بار بولیں: ماما' }),
-    makeSound('pa-pa', 2, EAR, { accepted: ['pa-pa', 'pa pa', 'papa'], clue: 'Say pa two times: pa-pa' }, { accepted: ['پاپا', 'پا پا'], roman: ['papa'], clue: 'پا دو بار بولیں: پاپا' }, P_FROM_AGE),
-    makeSound('ta-ta', 2, EAR, { accepted: ['ta-ta', 'ta ta', 'tata'], clue: 'Say ta two times: ta-ta' }, { accepted: ['تاتا', 'تا تا'], roman: ['tata'], clue: 'تا دو بار بولیں: تاتا' }),
-    makeSound('da-da', 2, EAR, { accepted: ['da-da', 'da da', 'dada'], clue: 'Say da two times: da-da' }, { accepted: ['دادا', 'دا دا'], roman: ['dada'], clue: 'دا دو بار بولیں: دادا' }),
-    makeSound('na-na', 2, EAR, { accepted: ['na-na', 'na na', 'nana'], clue: 'Say na two times: na-na' }, { accepted: ['نانا', 'نا نا'], roman: ['nana'], clue: 'نا دو بار بولیں: نانا' }),
+    makePair('ba', 'با'),
+    makePair('ma', 'ما'),
+    makePair('pa', 'پا', P_FROM_AGE),
+    makePair('ta', 'تا'),
+    makePair('da', 'دا'),
+    makePair('na', 'نا'),
 
     ...['ball', 'cat', 'dog', 'fish', 'milk', 'sun'].map(makeWord),
   ],

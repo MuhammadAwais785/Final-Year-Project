@@ -1,10 +1,11 @@
-import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { AudioManager } from 'react-native-audio-api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadConsent, restoreConsent, saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import { checkChildMicrophone } from '../src/modules/m01_onboarding/microphoneAccess';
 import { createWhisperRecognizer } from '../src/modules/m04_speech_ai/whisperEngine';
 import { subscribeIndicators, visionMonitor } from '../src/modules/m05_vision_ai/visionMonitor';
+import { subscribeHeadPose } from '../src/modules/m05_vision_ai/headPoseSource';
 import { hasCameraPermission, requestCamera, requestMicrophone } from '../src/utils/permissions';
 
 jest.mock('react-native-audio-api', () => ({
@@ -69,6 +70,50 @@ test('late downloads cannot replace a local withdrawal or grant access to a sibl
   expect(await checkChildMicrophone('kid')).toBe('consentNeeded');
 });
 
+test('the camera reports which permission is missing without asking during play', async () => {
+  const previous = AppState.currentState;
+  AppState.currentState = 'active';
+  const onStatus = jest.fn();
+  const stop = subscribeHeadPose('kid', { onReset: jest.fn(), onStatus, onSample: jest.fn() });
+  try {
+    await flush();
+    expect(onStatus).toHaveBeenLastCalledWith('parentOff');
+    expect(check).not.toHaveBeenCalled();
+    check.mockResolvedValue(false);
+    await saveConsent('kid', allowed);
+    await flush();
+    expect(onStatus).toHaveBeenLastCalledWith('phoneOff');
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    AppState.currentState = previous;
+  }
+});
+
+test('a late permission check cannot start attention after camera consent is withdrawn', async () => {
+  const previous = AppState.currentState;
+  const original = NativeModules.AttentionCamera;
+  const start = jest.fn();
+  NativeModules.AttentionCamera = { start, stop: jest.fn(), addListener: jest.fn(), removeListeners: jest.fn() };
+  AppState.currentState = 'active';
+  let grant;
+  check.mockImplementationOnce(() => new Promise((resolve) => { grant = resolve; }));
+  await saveConsent('kid', allowed);
+  const stop = subscribeHeadPose('kid', { onReset: jest.fn(), onStatus: jest.fn(), onSample: jest.fn() });
+  try {
+    await flush();
+    await saveConsent('kid', { ...allowed, cameraAllowed: false, derivedSyncAllowed: false });
+    grant(true);
+    await flush();
+    expect(start).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    stop();
+    NativeModules.AttentionCamera = original;
+    AppState.currentState = previous;
+  }
+});
+
 test('camera requires device permission and stops when a newer saved record withdraws it', async () => {
   const local = await saveConsent('kid', allowed);
   check.mockResolvedValue(false);
@@ -80,7 +125,7 @@ test('camera requires device permission and stops when a newer saved record with
     check.mockResolvedValue(true);
     const granted = await saveConsent('kid', allowed);
     await flush();
-    expect(receive).toHaveBeenCalledTimes(1);
+    expect(receive).not.toHaveBeenCalled(); // Permission alone is not an observation.
     expect(visionMonitor.getCaptureSession().childId).toBe('kid');
     await restoreConsent('kid', { ...local, version: 3, cameraAllowed: false, derivedSyncAllowed: false }, granted);
     expect(visionMonitor.pushFaceFrame({ facePresent: true })).toBeNull();

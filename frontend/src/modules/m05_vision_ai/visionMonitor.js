@@ -22,38 +22,10 @@ import { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSigna
 const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0));
 
 function createVisionMonitor() {
-  let simulated = null;
   let prevFace = null;
   let lastPushedAt = 0;
-  let latestCameraSnapshot = null;
   const activeListeners = new Set();
   let captureSession = null;
-
-  /** Pre-load the indicator values emitted on the next ticks (for tests / dev gallery). */
-  function simulateIndicators(values) {
-    simulated = values ? { ...values } : null;
-  }
-
-  function nextSnapshot(now) {
-    const t = now();
-    // Use the latest camera-derived snapshot while live frames are arriving (within 2s)
-    if (!simulated && latestCameraSnapshot && t - latestCameraSnapshot.at <= 2000) {
-      return { ...latestCameraSnapshot, at: t };
-    }
-    const base = simulated ?? {
-      stress: 0.15,
-      frustration: 0.1,
-      boredom: 0.1,
-      confidence: 0.85,
-    };
-    return {
-      stress: clamp01(base.stress),
-      frustration: clamp01(base.frustration),
-      boredom: clamp01(base.boredom),
-      confidence: clamp01(base.confidence),
-      at: t,
-    };
-  }
 
   /**
    * Process one ML Kit face-landmark sample from VisionCamera at 2–5 fps.
@@ -69,13 +41,13 @@ function createVisionMonitor() {
     if (lastPushedAt > 0 && at - lastPushedAt < DEFAULT_SAMPLE_INTERVAL_MS) {
       return null;
     }
+    if (at - lastPushedAt > 2000) prevFace = null;
     lastPushedAt = at;
 
     const scores = computeStressFromFace(face, prevFace);
-    prevFace = face ? { ...face } : null;
-
+    if (!scores) { prevFace = null; return null; }
+    prevFace = { headEulerAngleY: face.headEulerAngleY, headEulerAngleX: face.headEulerAngleX };
     const snapshot = { ...scores, at };
-    latestCameraSnapshot = snapshot;
     if (activeListeners.size > 0) {
       activeListeners.forEach((emit) => emit(snapshot));
     }
@@ -83,23 +55,20 @@ function createVisionMonitor() {
   }
 
   /**
-   * Subscribe to periodic on-device emotion/stress snapshots.
+   * Subscribe to actual observations. Never repeat an old observation to
+   * fill a gap or infer a child's mood from an attention gesture.
    * Checks `loadConsent(childId)` before starting (BR-24).
    *
    * @param {string}   childId
    * @param {Function} callback - receives { stress, frustration, boredom, confidence, at }
-   * @param {object}   [options]
-   * @param {number}   [options.intervalMs=2000]
-   * @param {Function} [options.now=Date.now]
    * @returns {Function} unsubscribe
    */
-  function subscribeIndicators(childId, callback, { intervalMs = 2000, now = Date.now } = {}) {
+  function subscribeIndicators(childId, callback) {
     if (typeof callback !== 'function' || !childId) {
       return () => {};
     }
 
     let cancelled = false;
-    let timer = null;
     let revision = 0;
 
     const pause = () => {
@@ -107,12 +76,7 @@ function createVisionMonitor() {
       if (!activeListeners.size) {
         captureSession = null;
         prevFace = null;
-        latestCameraSnapshot = null;
         lastPushedAt = 0;
-      }
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
       }
     };
 
@@ -127,8 +91,6 @@ function createVisionMonitor() {
         if (captureSession && captureSession.childId !== childId) return;
         captureSession = captureSession || { childId };
         activeListeners.add(callback);
-        timer = setInterval(() => callback(nextSnapshot(now)), intervalMs);
-        callback(nextSnapshot(now));
       } catch {
         if (run === revision) pause();
       }
@@ -148,7 +110,7 @@ function createVisionMonitor() {
     };
   }
 
-  return { subscribeIndicators, simulateIndicators, pushFaceFrame, getCaptureSession: () => captureSession };
+  return { subscribeIndicators, pushFaceFrame, getCaptureSession: () => captureSession };
 }
 
 export const visionMonitor = createVisionMonitor();

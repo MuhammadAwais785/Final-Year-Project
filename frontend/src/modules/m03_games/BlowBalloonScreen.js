@@ -10,15 +10,19 @@ import { colors, spacing, textStyle } from '../../theme';
 import { BLOW } from '../../utils/constants';
 import { checkChildMicrophone } from '../m01_onboarding/microphoneAccess';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
-import defaultVoice from '../m02_avatar/doctorVoice';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
+import { doctorFeedback } from '../m02_avatar/doctorFeedback';
+import { useDoctorAttention } from '../m02_avatar/useDoctorAttention';
+import { AttentionPause, CameraControl } from '../m02_avatar/AttentionControls';
 import { micStream } from '../m04_speech_ai/micStream';
 import { balloonScale, nextFill } from './blowBalloon';
 import { BLOW_TEXT } from './blowText';
 import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import PlayActions from './PlayActions';
 import { createMicLevel } from './micLevel';
-import * as defaultRewards from './rewardStore';
+import MilestoneBadge from './MilestoneBadge';
+import { RewardSaveNotice, RewardStars } from './RewardStars';
+import { useGameRewards } from './useGameRewards';
 
 const BALLOON_SIZE = 204;
 
@@ -32,8 +36,8 @@ const BALLOON_SIZE = 204;
 export default function BlowBalloonScreen({
   audioStream = micStream,
   requestMic = checkChildMicrophone,
-  voice = defaultVoice,
-  rewards = defaultRewards,
+  voice,
+  rewards,
   now = Date.now,
   startStars = 0,
   onDone,
@@ -44,13 +48,14 @@ export default function BlowBalloonScreen({
   const text = BLOW_TEXT[language];
   const rtl = language === 'ur';
   const childId = child?._id;
-  const { speaking, say, stop } = useDoctorVoice(language, voice);
+  const doctor = useDoctorVoice(language, voice);
+  const { speaking, say, stop } = doctor;
   const mic = useMemo(() => createMicLevel({ audioStream, now }), [audioStream, now]);
 
   const [phase, setPhaseState] = useState('starting');
   const [fill, setFill] = useState(0);
   const [index, setIndex] = useState(0); // balloons popped so far in this round
-  const [visitStars, setVisitStars] = useState(0); // stars popped this visit, across rounds
+  const { visitStars, milestone, award, saveFailed, animate, newRound } = useGameRewards(childId, BLOW.ACTIVITY, rewards);
   const phaseRef = useRef(phase);
   const fillRef = useRef(0);
   const indexRef = useRef(0);
@@ -61,13 +66,24 @@ export default function BlowBalloonScreen({
 
   const setPhase = (next) => { phaseRef.current = next; setPhaseState(next); };
 
+  // Blowing uses a continuous microphone. Keep the invitation visual so
+  // the Doctor's voice cannot inflate a balloon or award a star.
+  const attention = useDoctorAttention({
+    child, voice: doctor, enabled: phase === 'blowing' || (phase === 'popping' && index < BLOW.ROUND_BALLOONS),
+    receptive: phase === 'blowing', canSpeak: () => false,
+    canPause: () => phaseRef.current === 'blowing' && aliveRef.current,
+    onPause: () => {
+      setPhase('paused');
+      mic.stop();
+    },
+  });
+
   const pop = () => {
     setPhase('popping');
-    if (childId) rewards.addStars(childId, BLOW.STARS, now()).catch(() => {}); // a storage problem must not break the game
+    award(BLOW.STARS, now());
     const popped = indexRef.current + 1;
     indexRef.current = popped;
     setIndex(popped);
-    setVisitStars((s) => s + BLOW.STARS);
     timerRef.current = setTimeout(() => {
       if (!aliveRef.current) return;
       fillRef.current = 0;
@@ -130,11 +146,16 @@ export default function BlowBalloonScreen({
   }, [mic]);
 
   // The Doctor sums up the round once the last balloon has popped (the mic is already off).
+  const childName = child?.name?.trim();
+  const summary = text.summary(BLOW.ROUND_BALLOONS);
+  const closingLine = childName ? `${doctorFeedback('correct', language, childName).message} ${summary}` : summary;
   useEffect(() => {
-    if (phase === 'done') say(text.summary(BLOW.ROUND_BALLOONS));
-  }, [phase, say, text]);
+    if (phase === 'done') say(closingLine, { personalized: !!childName });
+  }, [phase, say, closingLine, childName]);
 
   const playAgain = () => {
+    if (phaseRef.current !== 'done') return;
+    newRound();
     indexRef.current = 0;
     fillRef.current = 0;
     setIndex(0);
@@ -144,6 +165,7 @@ export default function BlowBalloonScreen({
 
   const exit = () => {
     aliveRef.current = false;
+    attention.turnOff();
     clearTimeout(timerRef.current);
     mic.stop();
     stop();
@@ -163,28 +185,33 @@ export default function BlowBalloonScreen({
   const denied = phase === 'denied';
   const popping = phase === 'popping';
   const gesture = popping ? 'nod' : phase === 'blowing' ? 'listen' : 'idle';
-  return <ChildPage language={language} exitLabel={text.exit} onExit={exit}>
+  return <ChildPage language={language} exitLabel={text.exit} onExit={exit}
+    header={phase !== 'done' && <CameraControl attention={attention} language={language} />}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
       <Text style={[textStyle('labelLg', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
       <StarCounter count={startStars + earned} language={language} />
     </View>
-    {phase === 'done' ? <>
+    {saveFailed && <RewardSaveNotice language={language} />}
+    {phase === 'paused' ? <AttentionPause language={language} onResume={() => {
+      if (phaseRef.current === 'paused') begin(true);
+    }} /> : phase === 'done' ? <>
       <Meadow style={[styles.scene, styles.reward, rtl && styles.rowRtl]}>
         <ChildDoctor size={144} gesture="highFive" speaking={speaking} language={language} />
         <StoryPicture testID="stars-burst" name="trophy" size={144} />
       </Meadow>
-      <Text style={[textStyle('headlineMd', language), styles.title]}>{text.summary(BLOW.ROUND_BALLOONS)}</Text>
+      <Text style={[textStyle('headlineMd', language), styles.title]}>{closingLine}</Text>
+      {milestone && <MilestoneBadge language={language} />}
       <PlayActions text={text} language={language} onPlayAgain={playAgain} onDone={() => onDone?.(earned)} />
     </> : <>
       <Meadow style={styles.scene}>
-        {popping ? <StoryPicture testID="pop" name="star" size={154} />
+        {popping ? <View testID="pop"><RewardStars count={BLOW.STARS} language={language} animate={animate} large /></View>
           : denied ? <StoryPicture name="microphone" size={130} />
           : <View testID="balloon" style={[styles.balloon, { transform: [{ scale: balloonScale(fill) }] }]}>
             <StoryPicture name="balloon" size={BALLOON_SIZE} />
           </View>}
       </Meadow>
-      <DoctorPrompt message={message} language={language} speaking={speaking} gesture={gesture}
-        onReplay={popping || phase === 'starting' ? undefined : replay} />
+      <DoctorPrompt variant="game" message={attention.message || message} language={language} speaking={speaking}
+        gesture={attention.gesture || gesture} onReplay={popping || phase === 'starting' ? undefined : replay} />
       {denied && <ActionButton testID="retry" title={text.retry} variant="play" language={language}
         leading={<ParentIcon name="retry" color={colors.card} />} onPress={() => begin(false)} />}
     </>}

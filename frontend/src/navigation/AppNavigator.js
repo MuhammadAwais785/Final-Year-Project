@@ -94,7 +94,7 @@ function ChildHomeContent({ navigation }) {
         for (const { activity, level, unlocked } of summarizeActivityLevels(childId, sessions, map)) {
           levels[activity] = { level, unlocked };
         }
-        setSnapshot({ childId, stars: rewards?.totalStars ?? 0, levels, focus: practiceFocus(goals, { sessions, attempts, earlier }), sessions, review });
+        setSnapshot({ childId, rewards, levels, focus: practiceFocus(goals, { sessions, attempts, earlier }), sessions, review });
       });
     return () => { active = false; };
   }, [childId, child?.language]));
@@ -102,12 +102,18 @@ function ChildHomeContent({ navigation }) {
   if (!snapshot || snapshot.childId !== childId) {
     return <View style={styles.bootScreen}><ActivityIndicator color={colors.brand} /></View>;
   }
-  const { stars, levels, focus, sessions, review } = snapshot;
-  const selectGame = (activityId) => {
+  const { rewards, levels, focus, sessions, review } = snapshot;
+  // The balloon shares this route, so there is no navigation focus event
+  // when it closes. Refresh only the balance, without reloading goals.
+  const refreshStars = async () => {
+    const saved = await getRewards(childId).catch(() => null);
+    setSnapshot((current) => current === snapshot ? { ...current, rewards: saved } : current);
+  };
+  const selectGame = (activityId, startStars) => {
     const routeName = screenForActivity(activityId);
     if (!routeName) return;
     navigation.navigate(routeName, {
-      startStars: stars,
+      startStars,
       level: levels?.[activityId]?.level ?? LEVELS[0],
       focusSkills: focus[activityId],
       reviewIds: review[activityId],
@@ -116,7 +122,11 @@ function ChildHomeContent({ navigation }) {
 
   return (
     <ChildHomeScreen
-      stars={stars}
+      key={childId}
+      stars={rewards?.totalStars ?? 0}
+      byActivity={rewards?.byActivity}
+      starsUnavailable={!rewards}
+      onRefreshStars={refreshStars}
       levels={levels}
       focus={focus}
       sessions={sessions}
@@ -189,6 +199,7 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved 
 
   return (
     <Screen
+      key={childId}
       itemIds={itemIds}
       focusSkills={focusSkills}
       reviewIds={reviewIds}

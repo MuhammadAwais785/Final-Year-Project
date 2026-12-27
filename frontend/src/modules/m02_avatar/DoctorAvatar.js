@@ -2,16 +2,15 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AVATAR } from '../../utils/constants';
 import { colors, radius, spacing, textStyle } from '../../theme';
+import { doctorName } from './avatarText';
 import DoctorCharacter from './DoctorCharacter';
-
-export { DOCTOR_ASPECT } from './DoctorCharacter';
 
 // Each child's cosmetic settings stay independent of motion (UC-6, BR-9).
 export default function DoctorAvatar({
   size = 180, gesture, speaking = false, language = 'en', name, background, appearance, onArtworkError,
 }) {
   const image = <DoctorCharacter size={size} gesture={gesture} speaking={speaking} language={language}
-    appearance={appearance} onArtworkError={onArtworkError} label={name || (language === 'ur' ? 'ڈاکٹر' : 'Doctor')} />;
+    appearance={appearance} onArtworkError={onArtworkError} label={doctorName({ name }, language)} />;
   const tone = background !== 'none' && AVATAR.BACKGROUNDS.includes(background) ? colors[background] : null;
   if (!name && !tone) return image;
 

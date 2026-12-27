@@ -14,16 +14,17 @@ export default function useVoicePreview(text, language, { disabled, personalized
     setStatus('idle');
     if (!inFront || disabled || !text) return undefined;
     const stop = () => {
-      if (!current.current) return;
+      const token = current.current;
+      if (!token) return;
       current.current = null;
-      doctorVoice.stopSpeaking();
+      doctorVoice.stopSpeaking(token);
     };
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') return;
       stop();
       setStatus('idle');
     });
-    return () => { stop(); sub.remove(); };
+    return () => { stop(); sub?.remove(); };
   }, [inFront, text, language, disabled, personalized]);
 
   const play = async () => {
@@ -33,7 +34,7 @@ export default function useVoicePreview(text, language, { disabled, personalized
     current.current = token;
     const isActive = () => current.current === token;
     setStatus('playing');
-    const played = await doctorVoice.speakPrompt(text, language, { isActive, personalized });
+    const played = await doctorVoice.speakPrompt(text, language, { isActive, personalized, owner: token });
     if (!isActive()) return;
     current.current = null;
     setStatus(played ? 'idle' : 'failed');

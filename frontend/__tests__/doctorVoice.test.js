@@ -1,9 +1,13 @@
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { createDoctorVoice } from '../src/modules/m02_avatar/doctorVoice';
 import { VOICE } from '../src/utils/constants';
 
 // A fake of the speech library: events are emitted by the test (no native code, FR-5).
-function fakeSpeech({ voices = { en: [{ language: 'en-US' }], ur: [{ language: 'ur-PK' }] }, ...rest } = {}) {
+const installed = {
+  en: [{ language: 'en-US', identifier: 'en-local' }],
+  ur: [{ language: 'ur-PK', identifier: 'ur-local' }],
+};
+function fakeSpeech({ voices = installed, ...rest } = {}) {
   const speakResult = 'speakResult' in rest ? rest.speakResult : 'u1';
   const handlers = { finish: [], stopped: [], error: [] };
   const sub = (list) => (fn) => { list.push(fn); return { remove: jest.fn(() => { list.splice(list.indexOf(fn), 1); }) }; };
@@ -42,7 +46,7 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
   });
 
   test('uses the locale the device offers, and a soft line is quieter', async () => {
-    const speech = fakeSpeech({ voices: { en: [{ language: 'en_GB' }] } });
+    const speech = fakeSpeech({ voices: { en: [{ language: 'en_GB', identifier: 'gb-local' }] } });
     const voice = createDoctorVoice(speech);
     const p = voice.speakLine('Breathe in', 'en', { soft: true });
     await flush();
@@ -82,7 +86,7 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     }
   });
 
-  test('picks the best voice: offline, then Enhanced, then the preferred locale', async () => {
+  test('picks an installed regional voice first, then enhanced quality within that locale', async () => {
     const v = (identifier, language, quality = 'Default') => ({ identifier, name: identifier, language, quality });
     const pick = async (list) => {
       const speech = fakeSpeech({ voices: { ur: list } });
@@ -92,7 +96,8 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
       await p;
       return speech.speak.mock.calls[0][1];
     };
-    expect(await pick([v('a-local', 'ur-PK'), v('b-local', 'ur-IN', 'Enhanced')])).toEqual(expect.objectContaining({ voice: 'b-local', language: 'ur-IN' }));
+    expect(await pick([v('a-local', 'ur-PK'), v('b-local', 'ur-IN', 'Enhanced')])).toEqual(expect.objectContaining({ voice: 'a-local', language: 'ur-PK' }));
+    expect(await pick([v('a-local', 'ur-PK'), v('b-local', 'ur-PK', 'Enhanced')])).toMatchObject({ voice: 'b-local' });
     expect(await pick([v('a-network', 'ur-PK'), v('b-local', 'ur-IN')])).toEqual(expect.objectContaining({ voice: 'b-local' }));
     expect(await pick([v('a-network', 'ur-PK', 'Enhanced'), v('b-local', 'ur-IN')])).toEqual(expect.objectContaining({ voice: 'b-local' }));
     expect(await pick([v('a-local', 'ur-IN'), v('b-local', 'ur-PK')])).toEqual(expect.objectContaining({ voice: 'b-local', language: 'ur-PK' }));
@@ -106,14 +111,31 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     expect(speech.speak).not.toHaveBeenCalled();
   });
 
-  test('sends no voice option when the chosen voice has no identifier (language only)', async () => {
+  test.each(['en-network', '', undefined])('also refuses an unsafe voice for a fixed prompt (%s)', async (identifier) => {
+    const speech = fakeSpeech({ voices: { en: [{ language: 'en-US', identifier }] } });
+    await expect(createDoctorVoice(speech).speakPrompt('Hello', 'en')).resolves.toBe(false);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+
+  test('a native refusal never falls back to the system default or another language', async () => {
     const speech = fakeSpeech();
-    const p = createDoctorVoice(speech).speakLine('x', 'en');
+    speech.speakOffline = jest.fn(async () => false);
+    await expect(createDoctorVoice(speech).speakPrompt('شاباش، علی!', 'ur', { personalized: true })).resolves.toBe(false);
+    expect(speech.speakOffline).toHaveBeenCalledWith('شاباش، علی!', 'ur', 'ur-local', VOICE.BY_LANGUAGE.ur.RATE, 1, 1);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+
+  test('stopping during lookup settles immediately and a late voice cannot speak', async () => {
+    let release;
+    const speech = fakeSpeech();
+    speech.getAvailableVoices.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    const voice = createDoctorVoice(speech);
+    const pending = voice.speakPrompt('Great job, Ali!', 'en', { personalized: true });
+    await voice.stopSpeaking();
+    await expect(pending).resolves.toBe(false);
+    release(installed.en);
     await flush();
-    expect(speech.speak.mock.calls[0][1]).not.toHaveProperty('voice');
-    expect(speech.speak.mock.calls[0][1].language).toBe('en-US');
-    speech.emit('finish', 'u1');
-    await p;
+    expect(speech.speak).not.toHaveBeenCalled();
   });
 
   test('resolves on finish, stopped and error for its own utterance only', async () => {
@@ -160,30 +182,64 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
   });
 
   test('stays silent and resolves when the language has no voice (R-07)', async () => {
-    const speech = fakeSpeech({ voices: { en: [{ language: 'en-US' }] } });
+    const speech = fakeSpeech({ voices: { en: installed.en } });
+    speech.speakOffline = jest.fn(async () => true);
     const voice = createDoctorVoice(speech);
     await expect(voice.speakLine('ہیلو', 'ur')).resolves.toBeUndefined();
     expect(speech.speak).not.toHaveBeenCalled();
-    expect(await voice.hasVoice('ur')).toBe(false);
-    expect(await voice.hasVoice('en')).toBe(true);
+    expect(await voice.speakPrompt('ہیلو', 'ur')).toBe(false);
+    expect(speech.speakOffline).not.toHaveBeenCalled();
+    expect(await voice.speakPrompt('Hello', 'en')).toBe(true);
   });
 
-  test('hasVoice is cached per language', async () => {
+  test('installing or removing a voice takes effect on the next request', async () => {
     const speech = fakeSpeech();
+    speech.getAvailableVoices.mockResolvedValueOnce([]).mockResolvedValueOnce(installed.ur).mockResolvedValueOnce([]);
+    speech.speakOffline = jest.fn(async () => true);
     const voice = createDoctorVoice(speech);
-    expect(await voice.hasVoice('ur')).toBe(true);
-    expect(await voice.hasVoice('ur')).toBe(true);
-    expect(speech.getAvailableVoices).toHaveBeenCalledTimes(1);
-    await voice.hasVoice('en');
-    expect(speech.getAvailableVoices).toHaveBeenCalledTimes(2);
+    expect(await voice.speakPrompt('ہیلو', 'ur')).toBe(false);
+    expect(await voice.speakPrompt('ہیلو', 'ur')).toBe(true);
+    expect(await voice.speakPrompt('ہیلو', 'ur')).toBe(false);
   });
 
   test('a failed voice check is not cached', async () => {
     const speech = fakeSpeech();
-    speech.getAvailableVoices = jest.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue([{ language: 'en-US' }]);
+    speech.getAvailableVoices = jest.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(installed.en);
+    speech.speakOffline = jest.fn(async () => true);
     const voice = createDoctorVoice(speech);
-    expect(await voice.hasVoice('en')).toBe(false);
-    expect(await voice.hasVoice('en')).toBe(true);
+    expect(await voice.speakPrompt('Hello', 'en')).toBe(false);
+    expect(await voice.speakPrompt('Hello', 'en')).toBe(true);
+  });
+
+  test('background requests stay silent and never look up voices', async () => {
+    const speech = fakeSpeech();
+    const previous = AppState.currentState;
+    try {
+      AppState.currentState = 'background';
+      await expect(createDoctorVoice(speech).speakPrompt('Hello', 'en')).resolves.toBe(false);
+      expect(speech.getAvailableVoices).not.toHaveBeenCalled();
+    } finally {
+      AppState.currentState = previous;
+    }
+  });
+
+  test('backgrounding an active prompt releases events and the timeout', async () => {
+    const speech = fakeSpeech();
+    let change;
+    const remove = jest.fn();
+    AppState.addEventListener.mockImplementationOnce((event, listener) => {
+      change = listener;
+      return { remove };
+    });
+    const playing = createDoctorVoice(speech).speakPrompt('Hello', 'en');
+    await flush();
+    expect(speech.speak).toHaveBeenCalledTimes(1);
+    change('background');
+    await expect(playing).resolves.toBe(false);
+    expect(speech.stop).toHaveBeenCalledTimes(1);
+    expect(speech.handlers).toEqual({ finish: [], stopped: [], error: [] });
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(jest.getTimerCount()).toBe(0);
   });
 
   test('stopSpeaking stops the engine and settles the line that is speaking', async () => {
@@ -195,6 +251,17 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     await flush();
     expect(speech.stop).toHaveBeenCalled();
     expect(s.done).toBe(true);
+  });
+
+  test('cleanup from another screen cannot interrupt the current preview', async () => {
+    const speech = fakeSpeech();
+    const voice = createDoctorVoice(speech);
+    const preview = voice.speakPrompt('Hello', 'en', { owner: {} });
+    await flush();
+    await voice.stopSpeaking({});
+    expect(speech.stop).not.toHaveBeenCalled();
+    speech.emit('finish', 'u1');
+    await expect(preview).resolves.toBe(true);
   });
 
   test('a stop during queueing also stops the late utterance', async () => {

@@ -10,6 +10,8 @@ import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import MilestoneBadge from '../src/modules/m03_games/MilestoneBadge';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';
+import DoctorPrompt from '../src/modules/m02_avatar/DoctorPrompt';
+import * as headPose from '../src/modules/m05_vision_ai/headPoseSource';
 
 // The screen imports the real reward store; the tests pass a fake one, so storage is only stubbed.
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -65,6 +67,58 @@ afterEach(async () => {
 });
 
 describe('answers (UC-11)', () => {
+  test('a wave stays silent during recording, then offers the same question with no miss', async () => {
+    let sample;
+    let finish;
+    const unsubscribe = jest.fn();
+    jest.spyOn(headPose, 'subscribeHeadPose').mockImplementation((id, handlers) => {
+      sample = handlers.onSample;
+      handlers.onStatus('on');
+      return unsubscribe;
+    });
+    const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+    const recognizer = {
+      recognize: jest.fn(() => new Promise((resolve) => { finish = resolve; })),
+      cancel: jest.fn(),
+    };
+    await render([], { childId: 'kid', recognizer, voice });
+    const word = shownWord();
+    voice.speakLine.mockClear();
+    await act(async () => { for (let at = 0; at <= 2500; at += 250) sample(40, at); });
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('attention');
+    expect(voice.speakLine).not.toHaveBeenCalled();
+    await wait(1400);
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('point');
+    await act(async () => finish({ status: 'no_response', score: 0, heard: null }));
+    await act(async () => { for (let at = 2750; at <= 4500; at += 250) sample(40, at); });
+    expect(voice.speakLine).toHaveBeenCalledTimes(1);
+    expect(voice.speakLine).toHaveBeenCalledWith("Hey Ali! Let's play together!", 'en',
+      expect.objectContaining({ personalized: true, soft: true }));
+    await act(async () => { for (let at = 4750; at <= 5250; at += 250) sample(0, at); });
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('nod');
+    await act(async () => { for (let at = 5500; at <= 8000; at += 250) sample(-40, at); });
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('attention');
+    await wait(1400);
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('point');
+    expect(voice.speakLine).toHaveBeenCalledTimes(1);
+    expect(recognizer.recognize).toHaveBeenCalledTimes(1);
+    expect(shownWord()).toBe(word);
+    expect(has('listen-button')).toBe(true);
+    expect(has('attention-camera-status')).toBe(true);
+    await press('attention-camera-off');
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    // A late native event and the old gesture timer must both be harmless.
+    await act(async () => { for (let at = 8250; at <= 9000; at += 250) sample(0, at); });
+    await wait(1500);
+    expect(root().findByType(DoctorPrompt).props.gesture).not.toBe('nod');
+    expect(voice.speakLine).toHaveBeenCalledTimes(1);
+    expect(has('attention-camera-status')).toBe(true);
+    expect(has('attention-camera-off')).toBe(false);
+    expect(root().findAllByType(Text).some((t) => t.props.children === 'Camera off')).toBe(true);
+    await press('listen-button');
+    expect(recognizer.recognize).toHaveBeenCalledTimes(2);
+  });
+
   test('saved focus affects the first picture but never changes an explicit easy round', async () => {
     await render([], { itemIds: undefined, roundSize: 6, focusSkills: ['naming_animals'] });
     const picture = () => root().findByProps({ testID: 'prompt-picture' }).props.name;
@@ -94,7 +148,7 @@ describe('answers (UC-11)', () => {
     await render(['recognized']);
     const first = shownWord();
     await wait();
-    expect(bubble()).toBe('Great job!');
+    expect(bubble()).toBe('Great job, Ali!');
     expect(has('correct-tick')).toBe(true);
     expect(root().findByType(StarCounter).props.count).toBe(2);
     expect(root().findAllByType(Text).some((t) => t.props.children === '+2 Stars!')).toBe(true);
@@ -104,16 +158,27 @@ describe('answers (UC-11)', () => {
     expect(has('listening')).toBe(true);
   });
 
-  test('a different word is never praised: the Doctor says it is something else, gives the clue, and the mic is ready', async () => {
-    await render(['incorrect']);
+  test('the first wrong word gets encouragement only, including on replay', async () => {
+    const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+    await render(['incorrect'], { voice });
     const word = shownWord();
     expect(root().findAllByType(Waveform).length).toBe(1); // waveform while listening
     await wait();
-    expect(bubble()).toBe(`${ELSE} ${objectItem(IDS.find((id) => objectItem(id).en.word === word)).en.clue}`);
-    expect(bubble()).not.toMatch(/nice|great|wrong/i);
+    expect(shownWord()).toBe(word);
+    expect(bubble()).toBe("Ali, let's try again!");
+    expect(root().findByType(SpeechBubble).props.tone).toBe('default');
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('encourage');
+    await act(async () => root().findByType(SpeechBubble).props.onReplay());
+    expect(voice.speakLine.mock.calls.map(([line]) => line)).toEqual(['What is this?', bubble(), bubble()]);
+    const previous = voice.speakLine.mock.calls[1][2];
+    const replay = voice.speakLine.mock.calls[2][2];
+    expect(previous.isActive()).toBe(false);
+    expect(replay.isActive()).toBe(true);
     expect(has('listen-button')).toBe(true);
     expect(has('listening')).toBe(false);
     expect(root().findAllByType(Waveform).length).toBe(0);
+    await press('listen-button');
+    expect(replay.isActive()).toBe(false);
   });
 
   test('the hint uses the hint tone; a first silent miss does not', async () => {
@@ -135,7 +200,7 @@ describe('answers (UC-11)', () => {
   test('a silent answer is treated like a miss', async () => {
     await render(['no_response']);
     await wait();
-    expect(bubble()).toBe("Nice try! Let's try again.");
+    expect(bubble()).toBe("Ali, let's try again!");
   });
 
   test('a hint appears from the Doctor after 2 misses', async () => {
@@ -147,7 +212,7 @@ describe('answers (UC-11)', () => {
     expect(bubble()).toBe(`${ELSE} ${objectItem(IDS.find((id) => objectItem(id).en.word === word)).en.clue}`);
   });
 
-  test('a hint after a first wrong word still leaves both stars (BR-13 counts from 2 misses)', async () => {
+  test('a correct retry after one wrong word earns both stars without a hint', async () => {
     await render(['incorrect', 'recognized']);
     await wait();
     await press('listen-button');
@@ -165,14 +230,16 @@ describe('answers (UC-11)', () => {
     expect(bubble()).toBe(objectItem(IDS.find((id) => objectItem(id).en.word === word)).en.clue);
   });
 
-  test('moves on kindly after the maximum attempts, with no stars', async () => {
+  test('after all hints the Doctor models the word and moves on without stars', async () => {
     await render(['incorrect', 'incorrect', 'incorrect', 'incorrect', 'incorrect']);
+    const word = shownWord();
     for (let i = 0; i < 4; i++) {
       await wait();
       await press('listen-button');
     }
     await wait();
-    expect(bubble()).toBe("That's okay! Let's try another one.");
+    expect(bubble()).toBe(`Here it is. ${word}. Let's try another one!`);
+    expect(has('correct-tick')).toBe(false);
     expect(root().findByType(StarCounter).props.count).toBe(0);
     await press('next');
     expect(bubble()).toBe('What is this?');
@@ -209,13 +276,13 @@ describe('summary (UI-4)', () => {
     expect(root().findAllByType(Text).some((t) => t.props.children === 'You named 0 of 2 things!')).toBe(false);
   });
 
-  test('two right answers give 4 stars and Play again restarts', async () => {
+  test('Play again resets the round and keeps the 4 stars already earned', async () => {
     await finishRound(['recognized', 'recognized']);
     expect(root().findByType(StarCounter).props.count).toBe(4);
     expect(root().findAllByType(Text).some((t) => t.props.children === 'You named 2 of 2 things!')).toBe(true);
     await press('play-again');
     expect(has('listening')).toBe(true);
-    expect(root().findByType(StarCounter).props.count).toBe(0);
+    expect(root().findByType(StarCounter).props.count).toBe(4);
   });
 
   test('a hinted answer gives 1 star and Done calls onDone', async () => {
@@ -290,7 +357,7 @@ describe('flow rules (reviewer)', () => {
     expect(has('listen-button')).toBe(true);
   });
 
-  test('hint level climbs: clue, then first sound, then say it with me', async () => {
+  test('hint level climbs from a clue to the first letter to saying the word together', async () => {
     await render(['incorrect', 'incorrect', 'incorrect', 'incorrect']);
     const word = shownWord();
     const item = objectItem(IDS.find((id) => objectItem(id).en.word === word));
@@ -298,6 +365,7 @@ describe('flow rules (reviewer)', () => {
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`${ELSE} ${item.en.clue}`);
+    expect(root().findByType(DoctorPrompt).props.gesture).toBe('point');
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`${ELSE} It starts with "${word[0]}".`);
@@ -348,13 +416,13 @@ describe('flow rules (reviewer)', () => {
       await press('next');
     }
     expect(new Set(seen).size).toBe(2);
-    expect(root().findByType(StarCounter).props.count).toBe(4);
+    expect(root().findByType(StarCounter).props.count).toBe(8);
   });
 });
 
 describe('Urdu (BR-3)', () => {
   test('uses Urdu text, each script in its own Text, right to left', async () => {
-    await render(['incorrect'], { language: 'ur' });
+    await render(['incorrect', 'incorrect'], { language: 'ur' });
     expect(bubble()).toBe('یہ کیا ہے؟');
     expect(root().findByType(HoldToExitButton).props.label).toBe('والدین: باہر نکلنے کے لیے دبا کر رکھیں');
     const word = shownWord('ur');
@@ -368,6 +436,10 @@ describe('Urdu (BR-3)', () => {
     });
     const urdu = texts.find((t) => t.props.children === word);
     expect([].concat(urdu.props.style).flat().some((s) => s && s.writingDirection === 'rtl')).toBe(true);
+    await wait();
+    expect(bubble()).toBe('Ali، آئیں دوبارہ کوشش کریں۔');
+    expect(root().findByType(SpeechBubble).props.tone).toBe('default');
+    await press('listen-button');
     await wait();
     const item = IDS.map(objectItem).find((i) => i.ur.word === word);
     expect(bubble()).toBe(`یہ کچھ اور ہے۔ ${item.ur.clue}`);
@@ -385,14 +457,34 @@ describe('rewards (FR-6, FR-8, BR-19)', () => {
     }
   };
 
-  test('saves the round stars once for this child when the round ends', async () => {
+  test('credits each correct turn immediately and never credits the summary again', async () => {
     const rewards = fakeRewards();
-    await finish(['recognized', 'recognized'], { childId: 'kid-1', rewards, now: () => 123 });
+    await render(['recognized', 'recognized'], { childId: 'kid-1', rewards, now: () => 123 });
+    await wait();
+    expect(has('reward-stars')).toBe(true);
     expect(rewards.addStars).toHaveBeenCalledTimes(1);
-    expect(rewards.addStars).toHaveBeenCalledWith('kid-1', 4, 123);
+    expect(rewards.addStars).toHaveBeenCalledWith('kid-1', 2, 123, 'object_naming');
+    await press('next');
+    expect(has('reward-stars')).toBe(false);
+    await wait();
+    await press('next');
     expect(has('milestone-badge')).toBe(false);
     await wait(5000);
-    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(rewards.addStars).toHaveBeenCalledTimes(2);
+  });
+
+  test('retry and hints stay unawarded until a correct response earns one star', async () => {
+    const rewards = fakeRewards();
+    await render(['incorrect', 'incorrect', 'recognized'], { childId: 'kid-1', rewards });
+    for (let i = 0; i < 2; i++) {
+      await wait();
+      expect(has('reward-stars')).toBe(false);
+      expect(rewards.addStars).not.toHaveBeenCalled();
+      await press('listen-button');
+    }
+    await wait();
+    expect(has('reward-stars')).toBe(true);
+    expect(rewards.addStars).toHaveBeenCalledWith('kid-1', 1, expect.any(Number), 'object_naming');
   });
 
   test('shows the daily badge when the milestone is just reached, and hides it on Play again', async () => {
@@ -412,7 +504,7 @@ describe('rewards (FR-6, FR-8, BR-19)', () => {
       done.props.onPress();
       done.props.onPress();
     });
-    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(rewards.addStars).toHaveBeenCalledTimes(2);
   });
 
   test('nothing is saved without a child id', async () => {
@@ -444,7 +536,7 @@ describe('rewards (FR-6, FR-8, BR-19)', () => {
       await wait();
       await press('next');
     }
-    expect(rewards.addStars).toHaveBeenCalledTimes(2);
+    expect(rewards.addStars).toHaveBeenCalledTimes(4);
   });
 
   test('a late milestone from the last round does not show on the next round', async () => {
@@ -460,13 +552,13 @@ describe('rewards (FR-6, FR-8, BR-19)', () => {
       await wait();
       await press('next');
     }
-    expect(addStars).toHaveBeenCalledTimes(2);
+    expect(addStars).toHaveBeenCalledTimes(4);
     expect(root().findAllByType(MilestoneBadge)).toHaveLength(0);
   });
 
   test('a slow save finishing after unmount sets no state', async () => {
     let release;
-    const rewards = { addStars: jest.fn(() => new Promise((resolve) => { release = resolve; })) };
+    const rewards = { addStars: jest.fn().mockResolvedValueOnce({}).mockImplementation(() => new Promise((resolve) => { release = resolve; })) };
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     await finish(['recognized', 'recognized'], { childId: 'kid-1', rewards });
     await act(async () => tree.unmount());

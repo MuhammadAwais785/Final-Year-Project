@@ -27,6 +27,16 @@ function isDefaultAppearance(appearance = DEFAULT_APPEARANCE) {
   return fields.every((key) => appearance?.[key] === DEFAULT_APPEARANCE[key]);
 }
 
+// A missing record, an old record without a wardrobe, and an explicit
+// reset have different sync meanings. JSON property order has none.
+function sameAvatar(left, right) {
+  if (left === right) return true;
+  if (!left || !right || left.name !== right.name || left.background !== right.background) return false;
+  if (left.appearance === right.appearance) return true;
+  if (!left.appearance || !right.appearance) return false;
+  return fields.every((key) => left.appearance[key] === right.appearance[key]);
+}
+
 function validateAvatarFields({ name, background, appearance }) {
   const errors = {};
   const trimmed = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
@@ -48,4 +58,4 @@ function validateAvatarFields({ name, background, appearance }) {
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
 }
 
-module.exports = { AVATAR, DEFAULT_APPEARANCE, appearanceError, isDefaultAppearance, validateAvatarFields };
+module.exports = { AVATAR, DEFAULT_APPEARANCE, sameAvatar, isDefaultAppearance, validateAvatarFields };

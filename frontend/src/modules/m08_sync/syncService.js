@@ -396,10 +396,11 @@ async function syncChildDetails(
   if (!meta.rewardsRestored && rewardStore?.getRewards && api.getChildGameProgress) {
     const localRewards = await rewardStore.getRewards(childId);
     if ((localRewards?.totalStars || 0) === 0) {
-      const progressRes = await api.getChildGameProgress(childId);
+      const progressRes = await api.getChildGameProgress(childId, { tzOffsetMinutes: -new Date().getTimezoneOffset() });
       const serverStars = progressRes?.data?.totalStars || 0;
       if (serverStars > 0) {
-        await rewardStore.addStars(childId, serverStars);
+        checkActive(isActive);
+        await rewardStore.restoreRewards(childId, progressRes.data, Date.now(), isActive);
       }
       if (progressRes?.data && typeof progressRes.data.totalStars === 'number') {
         nextMeta.rewardsRestored = true;

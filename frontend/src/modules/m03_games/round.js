@@ -30,11 +30,16 @@ export function pickPrompts(ids, count, random = Math.random, avoid, order) {
  * Words already in the round are not added twice; the round keeps its length.
  */
 export function withReview(state, reviewIds = []) {
-  const add = reviewIds.filter((id) => !state.promptIds.includes(id));
+  const review = new Set(reviewIds);
+  const add = [...review].filter((id) => !state.promptIds.includes(id));
   if (state.finished || add.length === 0) return state;
   const promptIds = [...state.promptIds];
   let changed = false;
-  for (let i = promptIds.length - 1; i > state.index && add.length > 0; i--) { promptIds[i] = add.shift(); changed = true; }
+  for (let i = promptIds.length - 1; i > state.index && add.length > 0; i--) {
+    if (review.has(promptIds[i])) continue;
+    promptIds[i] = add.shift();
+    changed = true;
+  }
   return changed ? { ...state, promptIds } : state;
 }
 
@@ -68,18 +73,23 @@ function advance(state, result) {
   };
 }
 
-// status: 'recognized' | 'incorrect' | 'inconclusive' | 'no_response' (M04 contract). judgedBy: 'parent' when a grown-up
-// counted the answer in helper mode; it is kept with the attempt.
-// Every attempt, including inconclusive ones, counts toward the attempt cap so a round always ends.
-export function applyResult(state, { status, score, judgedBy }, at, config = {}) {
-  if (state.finished) {
-    return { state, feedback: null };
+// BR-13. Only a real miss advances the ladder. An unclear recording leaves it
+// alone, and a missing clue must never reduce the reward for a later answer.
+function retryAfterMiss(state, cfg) {
+  const consecutiveFails = state.consecutiveFails + 1;
+  const level = Math.min(consecutiveFails - cfg.HINT_AFTER_FAILS + 1, cfg.MAX_HINT_LEVEL);
+  const retry = { ...state, consecutiveFails };
+  if (level < 1 || cfg.hasHint?.(level) === false) {
+    return { state: retry, feedback: 'try_again' };
   }
-  const cfg = { ...GAME, ...config };
+  return { state: { ...retry, hintLevel: level }, feedback: 'hint' };
+}
+
+// Even unclear recordings count towards the attempt cap so the child can move on.
+function decideTurn(state, status, cfg) {
   const promptId = currentPromptId(state);
   const attempts = state.attempts + 1;
-  const attemptLog = [...state.attemptLog, { promptId, status, score, hintLevel: state.hintLevel, at, ...(judgedBy ? { judgedBy } : {}) }];
-  const base = { ...state, attempts, attemptLog };
+  const base = { ...state, attempts };
 
   if (status === 'recognized') {
     const hinted = state.hintLevel > 0;
@@ -92,31 +102,36 @@ export function applyResult(state, { status, score, judgedBy }, at, config = {})
     return { state: advance(base, result), feedback: 'correct' };
   }
 
-  let next = base;
-  let feedback = 'unclear'; // BR-22: inconclusive is never a failure
-  if (status === 'incorrect' || status === 'no_response') {
-    const consecutiveFails = state.consecutiveFails + 1;
-    const hintLevel =
-      consecutiveFails >= cfg.HINT_AFTER_FAILS
-        ? Math.min(consecutiveFails - cfg.HINT_AFTER_FAILS + 1, cfg.MAX_HINT_LEVEL)
-        : 0;
-    next = { ...base, consecutiveFails, hintLevel };
-    feedback = hintLevel > 0 ? 'hint' : 'try_again';
-  }
-
   if (attempts >= cfg.MAX_ATTEMPTS) {
+    // UC-15. Only count support already shown before this attempt. The cap
+    // can also be reached with unclear recordings and no hints at all.
+    const supported = state.hintLevel > 0 && state.hintLevel === cfg.MAX_HINT_LEVEL;
+    const outcome = supported ? 'completed_with_support' : 'inconclusive';
     return {
-      state: advance(next, { promptId, outcome: 'inconclusive', stars: 0, attempts }),
+      state: advance(base, { promptId, outcome, stars: 0, attempts }),
       feedback: 'moving_on',
     };
   }
-  return { state: next, feedback };
+  if (status === 'incorrect' || status === 'no_response') return retryAfterMiss(base, cfg);
+  return { state: base, feedback: 'unclear' };
+}
+
+// hintLevel describes the help available BEFORE the answer (scoring and sync).
+// Keep the new hint separately, even if the family exits before trying again.
+export function applyResult(state, { status, score, judgedBy }, at, config = {}) {
+  if (state.finished) return { state, feedback: null };
+  const { state: next, feedback } = decideTurn(state, status, { ...GAME, ...config });
+  const attempt = { promptId: currentPromptId(state), status, score, hintLevel: state.hintLevel, at };
+  if (judgedBy) attempt.judgedBy = judgedBy;
+  if (feedback === 'hint') attempt.shownHintLevel = next.hintLevel;
+  if (feedback === 'moving_on') attempt.outcome = next.results[next.results.length - 1].outcome;
+  return { state: { ...next, attemptLog: [...state.attemptLog, attempt] }, feedback };
 }
 
 export function summarize(state) {
   return {
     stars: state.results.reduce((sum, r) => sum + r.stars, 0),
-    correct: state.results.filter((r) => r.outcome !== 'inconclusive').length,
+    correct: state.results.filter((r) => r.outcome === 'correct' || r.outcome === 'correct_with_hint').length,
     practiced: state.results.length,
     inconclusive: state.results.filter((r) => r.outcome === 'inconclusive').length,
   };

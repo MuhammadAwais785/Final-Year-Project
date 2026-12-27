@@ -9,27 +9,31 @@ import doctorVoice from './doctorVoice';
 export function useDoctorVoice(language, voice = doctorVoice) {
   const [count, setCount] = useState(0);
   const mountedRef = useRef(true);
+  const owner = useRef({});
   const inFront = useScreenInFront();
   const inFrontRef = useRef(inFront);
   inFrontRef.current = inFront;
 
   const say = useCallback((text, options) => {
-    if (!text || !inFrontRef.current) return Promise.resolve();
+    if (!text || !mountedRef.current || !inFrontRef.current) return Promise.resolve();
     setCount((c) => c + 1);
-    return Promise.resolve(voice.speakLine(text, language, options)).catch(() => {}).then(() => {
+    const request = { ...options, owner: owner.current };
+    return Promise.resolve(voice.speakLine(text, language, request)).catch(() => {}).then(() => {
       if (mountedRef.current) setCount((c) => c - 1);
     });
   }, [voice, language]);
 
-  const stop = useCallback(() => Promise.resolve(voice.stopSpeaking()).catch(() => {}), [voice]);
+  const stop = useCallback(() => Promise.resolve(voice.stopSpeaking(owner.current)).catch(() => {}), [voice]);
+
+  useEffect(() => {
+    if (!inFront) return undefined;
+    return () => { stop(); };
+  }, [inFront, stop]);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      stop();
-    };
-  }, [stop]);
+    return () => { mountedRef.current = false; };
+  }, []);
 
   return { speaking: count > 0, say, stop, inFront };
 }
@@ -60,5 +64,5 @@ export function useDoctorLine(text, language, { voice, soft = false, personalize
     pending.current = null;
     return stop();
   }, [stop]);
-  return { speaking, replay, say, stop: stopLine };
+  return { speaking, replay, stop: stopLine };
 }

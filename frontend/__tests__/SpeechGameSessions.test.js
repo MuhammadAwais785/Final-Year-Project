@@ -152,8 +152,7 @@ describe('speech game saves sessions (UC-5 POST-1)', () => {
     await wait(3000);
     expect(sessions.saveSession).toHaveBeenCalledTimes(1);
     expect(sessions.saveSession.mock.calls[0][1].partial).toBe(false);
-    expect(rewards.addStars).toHaveBeenCalledTimes(1);
-    expect(rewards.addStars.mock.calls[0][1]).toBe(4);
+    expect(rewards.addStars.mock.calls.map(([, stars]) => stars)).toEqual([2, 2]);
   });
 
   test('a round with no prompts saves no empty session', async () => {

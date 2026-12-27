@@ -120,6 +120,25 @@ describe('Doctor look on child screens (UC-6, BR-9)', () => {
     expect(backdrops(tree.root)).toHaveLength(0); // no child, so the default: no backdrop
   });
 
+  test('a late initial read cannot undo a live edit', async () => {
+    let publish;
+    let finish;
+    let seen;
+    const store = {
+      subscribeAvatar: (id, update) => { publish = update; },
+      getAvatar: () => new Promise((resolve) => { finish = resolve; }),
+    };
+    function Probe() {
+      seen = useAvatar('kid', store);
+      return null;
+    }
+    await render(<Probe />);
+    const saved = { name: 'Sunny', background: 'sky' };
+    await act(async () => publish(saved));
+    await act(async () => finish({ name: null, background: 'none' }));
+    expect(seen).toEqual(saved);
+  });
+
   test('useAvatar reads from an injected store and falls back to the default on failure', async () => {
     let seen;
     const Probe = ({ store }) => { seen = useAvatar('kid', store); return null; };

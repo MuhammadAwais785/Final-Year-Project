@@ -5,6 +5,7 @@ const root = '../src/modules';
 const load = (path) => require(`${root}/${path}`);
 
 function collectUrduLines() {
+  const { GAME } = require('../src/utils/constants');
   const { GAME_TEXT } = load('m03_games/gameText');
   const { NAMING_TEXT } = load('m03_games/objectNamingText');
   const { COLOUR_TEXT } = load('m03_games/colourText');
@@ -12,25 +13,31 @@ function collectUrduLines() {
   const { OBJECT_NAMING } = load('m03_games/objectNamingContent');
   const { COLOUR_MATCHING } = load('m03_games/colourContent');
   const { SOUND_IMITATION } = load('m03_games/soundContent');
-  const { hintText } = load('m03_games/itemShape');
+  const { hintLine, hintText } = load('m03_games/itemShape');
   const { PRAISE } = load('m03_games/rewardText');
   const { BREAK_TEXT } = load('m07_intervention/calmingBreakText');
   const { doctorGreeting, GREETING_PERIODS } = load('m02_avatar/doctorGreeting');
+  const { doctorFeedback } = load('m02_avatar/doctorFeedback');
   const { REST } = load('m03_games/homeText');
 
   const lines = new Set();
   const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
 
   // Feedback spoken after each try (SpeechGameScreen).
-  ['unclear', 'tryAgain', 'correct', 'movingOn'].forEach((key) => add(GAME_TEXT.ur[key]));
+  ['unclear', 'movingOn', 'effort'].forEach((key) => add(GAME_TEXT.ur[key]));
+  ['correct', 'retry'].forEach((kind) => add(doctorFeedback(kind, 'ur').message));
   [NAMING_TEXT, COLOUR_TEXT, SOUND_TEXT].forEach((t) => add(t.ur.ask));
 
-  // Hint ladder for every item (BR-12); sound imitation also says the sound after the prompt.
+  // Include each hint and the final supported answer (BR-13, UC-15).
   [[OBJECT_NAMING, NAMING_TEXT], [COLOUR_MATCHING, COLOUR_TEXT], [SOUND_IMITATION, SOUND_TEXT]].forEach(([content, text]) => {
-    content.items.forEach((item) => [1, 2, 3].forEach((level) => {
-      add(hintText(item, 'ur', level));
-      add(`${text.ur.somethingElse} ${hintText(item, 'ur', level)}`); // after a different word
-    }));
+    content.items.forEach((item) => {
+      add(text.ur.fullSupport(item.ur.word));
+      for (let level = 1; level <= GAME.MAX_HINT_LEVEL; level++) {
+        const hint = hintText(item, 'ur', level);
+        add(hintLine(hint, 'no_response', text.ur));
+        add(hintLine(hint, 'incorrect', text.ur));
+      }
+    });
   });
   SOUND_IMITATION.items.forEach((item) => add(`${SOUND_TEXT.ur.ask} ${item.ur.word}`));
 

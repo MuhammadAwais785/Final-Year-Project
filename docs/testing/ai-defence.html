@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Silent Screen | AI defence notes and metrics</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#17344a;background:#edf4f3;line-height:1.48;font-size:16px;--teal:#086356;--line:#d3e2e3}
+body{margin:0}
+main,nav{width:min(960px,100%);margin:auto}
+nav{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:18px}
+nav strong{margin-right:auto;color:var(--teal)}
+button{cursor:pointer;border:0;border-radius:8px;background:var(--teal);color:white;padding:10px 16px;font:inherit;font-weight:650}
+a{color:#005e71;text-underline-offset:3px}
+section{background:white;border-radius:18px;padding:clamp(20px,5vw,52px);margin-bottom:22px;box-shadow:0 2px 6px #15364a0a}
+.kicker{display:flex;justify-content:space-between;color:var(--teal);letter-spacing:.11em;font-weight:750;font-size:.79rem;border-bottom:2px solid #13736e;padding-bottom:12px;text-transform:uppercase}
+h1,h2,h3,p{margin:0}
+h1,h2{margin:20px 0 10px;letter-spacing:-.035em;font-size:clamp(1.7rem,5vw,2.3rem);line-height:1.12}
+h3{font-size:1.1rem;line-height:1.32;margin:20px 0 6px}
+p+p{margin-top:9px}
+.quote,.warning{background:#e9f6f1;border-left:4px solid #168574;border-radius:0 9px 9px 0;margin:16px 0;padding:14px 18px}
+.warning{background:#fff6e5;border-color:#b87518}
+.wrap{overflow-x:auto;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.93rem}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{background:#eff5f6;font-weight:680}
+td.num,th.num{text-align:right;white-space:nowrap}
+td.highlight{font-weight:750;color:var(--teal)}
+small,.sources,.note{font-size:.87rem;color:#405c6a}
+.sources{border-top:1px solid var(--line);margin-top:22px;padding-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:0 28px}
+code{font-size:.95em}
+.camera th[scope="row"]{width:30%;background:transparent;color:var(--teal)}
+.camera th,.camera td{vertical-align:top}
+.camera ol{margin:8px 0 0;padding-left:1.45em}
+.camera li+li{margin-top:6px}
+.camera li::marker{color:var(--teal);font-weight:700}
+input{font:inherit;background:white;border:1px solid #729597;border-radius:6px;width:100%;min-width:4.5em;padding:7px;color:#122e36;text-align:right}
+input:invalid{border-color:#aa4319;background:#fff4e8}
+:focus-visible{outline:3px solid #117c85;outline-offset:3px}
+output{font-weight:750;color:var(--teal)}
+@media(max-width:600px){section{border-radius:0}nav{gap:14px;font-size:.85rem}nav strong{width:100%}th,td{padding:8px 6px}table{font-size:.86rem}.kicker{font-size:.71rem}.quote,.warning{padding:11px}}
+@page{size:A4;margin:14mm}
+@media print{
+ :root{background:white;font-size:10.5pt;line-height:1.38;color:#112938}
+ nav,button{display:none}section{padding:0;box-shadow:none;break-before:page;margin:0}section:first-child{break-before:auto}
+ h1,h2{font-size:22pt;margin-top:15px}h3{font-size:12pt;margin-top:14px}
+ .wrap{overflow:visible;margin:10px 0}th,td{padding:6px}input{min-width:0;padding:3px}.quote,.warning{padding:8px 12px;margin:12px 0}
+ tr,.quote,.warning{break-inside:avoid}.sources{margin-top:14px}.grid{grid-template-columns:1fr 1fr}
+ h3{break-after:avoid}.camera li,.sources{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<nav aria-label="Sections"><strong>Silent Screen</strong><a href="#results">Results</a><a href="#viva">Viva</a><a href="#android">Android · ML Kit</a><a href="#ios">iOS · Vision</a><a href="#metrics">Calculator</a><button type="button" onclick="window.print()">Print / PDF</button></nav>
+<main>
+<section id="results">
+<div class="kicker"><span>Silent Screen · Evidence</span><span>01 / 05</span></div>
+<h1>What did the system achieve?</h1>
+<p class="quote"><strong>Defence answer</strong><br>“On our previous laptop evaluation, the app accepted 85.3% of correct Urdu game-word clips and 88.8% of correct English game-word clips. The results describe two different sets. We still need to evaluate the target children on the phone and measure the camera gesture separately.”</p>
+<h3>Speech &nbsp;·&nbsp; Correct answers accepted</h3>
+<p>The team’s M-04 report counts how often the app passed a correct response. These percentages include the app’s scoring rules. Each row has its own population.</p>
+<div class="wrap"><table>
+<thead><tr><th scope="col">Evaluation set</th><th scope="col" class="num">Samples</th><th scope="col" class="num">Before</th><th scope="col" class="num">Reported</th></tr></thead>
+<tbody>
+<tr><td>Urdu game words · noisy drama and vlog clips</td><td class="num">75</td><td class="num">29.3%</td><td class="num highlight">85.3%</td></tr>
+<tr><td>Urdu game words · one synthetic voice</td><td class="num">34</td><td class="num">73.5%</td><td class="num highlight">88.2%</td></tr>
+<tr><td>Urdu general vocabulary · 246 words, four adults</td><td class="num">984</td><td class="num">55.4%</td><td class="num highlight">86.7%</td></tr>
+<tr><td>English game vocabulary · 16 words, mostly adults</td><td class="num">447</td><td class="num">57.5%</td><td class="num highlight">88.8%</td></tr>
+<tr><td>English numbers 1–10 · 11 children, mean age 4.9</td><td class="num">202</td><td class="num">55.9%</td><td class="num highlight">82.7%</td></tr>
+</tbody></table></div>
+<p class="note">The earlier system used multilingual Tiny with an answer prompt. The later setup used language-specific models and removed answer prompts for words. Both factors changed. The report does not isolate the effect of fine-tuning.</p>
+<h3>Where did it make mistakes?</h3>
+<p>For synthetic near-miss pronunciations, the false acceptance rate rose from 15% to <strong>19% in English</strong>. It fell from 20.7% to <strong>15.5% in Urdu</strong> across 58 clips. For completely different words the reported rate was 0–1.3%. On words outside training, acceptance fell to 53.5% for Urdu and 48.4% for English.</p>
+<p class="warning"><strong>Defence mein yaad rakho</strong><br>85.3% ka matlab hai ke pehle se sahi qarar diye gaye Urdu clips mein se itne pass huay. Is se har tarah ke jawab par overall accuracy, precision ya F1 sabit nahi hotay. Urdu bolne walay bachon ka phone par in-game result abhi darj nahi hai.</p>
+<h3>Speed and camera evidence</h3>
+<p>An earlier Infinix check reported <strong>3.35–3.5 seconds for transcription</strong>. It exceeded the 3-second budget. The current build still needs timing from the end of speech to visible or spoken feedback. Camera precision, recall, F1 and time to first gesture also need labelled device trials.</p>
+<p class="sources">27 December 2026 · Historical evidence, no fresh benchmark. See the <a href="../../frontend/src/modules/m04_speech_ai/README.md">M-04 report and training sources</a>, <a href="../../frontend/src/modules/m04_speech_ai/AI_TEST_PLAN.md">AI-01 timing note</a> and <a href="../srs-audit.md">SRS audit</a>.</p>
+</section>
+<section id="viva">
+<div class="kicker"><span>Silent Screen · Viva questions</span><span>02 / 05</span></div>
+<h2>How does the app decide?</h2>
+<h3>1. Which models are used, and who trained them?</h3>
+<p>The project report describes two team-fine-tuned Whisper Tiny models, one English and one Urdu, quantised to Q5_1. The app bundles both files and uses <code>whisper.rn</code> on the phone. The training claim comes from the report. The model files alone cannot verify the training process or speaker split.</p>
+<h3>2. What exactly does Whisper do?</h3>
+<p>The app checks microphone permission, captures 16 kHz mono sound in memory and filters silence. The usual listening window is up to six seconds, with an early stop after about 800 ms of quiet following speech. Whisper transcribes the voiced segment. The app compares the text against allowed answers, including spelling variants. It can return <code>recognized</code>, <code>incorrect</code>, <code>inconclusive</code> or <code>no_response</code>.</p>
+<p class="quote"><strong>Example</strong><br>Apple ki tasveer par agar Whisper “apple” likhe aur app ko exact match mile, to clarity score 100 ho sakta hai. Yeh aik jawab ka score hai. Model ki accuracy jaanne ke liye bohat se independently labelled jawab chahiye.</p>
+<h3>3. Where does speech recognition run?</h3>
+<p>Baseline screening uses the profile language. Object naming and colours use the selected word model. In Sound Imitation, levels 1–2 use the English model even in Urdu mode, with short-sound prompts and Roman variants. Level 3 uses the selected language. An empty level-1 transcript in a game can still pass on sustained voice energy. Screening disallows that shortcut. The balloon game measures loudness, and the Doctor’s spoken output uses text-to-speech or clips.</p>
+<p class="note">The older AI test plan describes a general Urdu prompt. The current engine only supplies answer prompts in game levels 1–2 of Sound Imitation. Its baseline response time measures the child’s delay before speaking, separate from transcription time.</p>
+<h3>4. Is the clarity score a probability?</h3>
+<p>Word acceptance starts at 60/100. Sound levels use 40, 50 and 60. The app uses signal and text rules to estimate confidence, with a 0.60 cutoff. A confidence value of 0.85 is a rule output. The parent dashboard shows correct items divided by practiced items. Neither value establishes model performance or clinical pronunciation quality.</p>
+<h3 id="why-ml-kit">5. Why use machine learning for the Doctor’s wave?</h3>
+<p>“A child may be quiet while thinking about the picture. A timer only tells us how long the child has been quiet. <a href="#android">Google ML Kit on Android</a> and <a href="#ios">Apple Vision on iOS</a> also let us estimate how far the head has turned. We used their existing models and wrote the rules for the Doctor’s response.”</p>
+<p><strong>Example on either phone.</strong> During a game prompt, a 35° turn for one second is too short. When fresh readings stay at least 30° to either side for 2.5 seconds, the Doctor can wave and point. Facing within 16° of centre for half a second confirms a return. A second sustained turn can then trigger another wave, even a few seconds after the first.</p>
+<p>The Doctor can wave during recording. A spoken reminder waits until the microphone is off and the Doctor is free to speak. The app allows one reminder request every 15 seconds in a game. If the next request comes too soon, the Doctor uses the gesture alone.</p>
+<p class="note">Our team chose these settings. If the face disappears, a second face appears or readings stop for 900 ms, the turn timer resets. A gap alone cannot trigger a repeat wave. A head turn cannot prove where the eyes are looking or how the child feels. The <a href="../srs-audit.md">SRS audit</a> lists eye contact and facial expressions under FR-14 as unfinished.</p>
+<h3>6. Have we met the SRS?</h3>
+<p>FR-11 and PER-3 require at least 85% recognition for each language in quiet conditions, with a 90% goal. PER-1 sets a one-second feedback requirement. FR-13 allows up to three seconds and gives an aspirational target below 100 ms. Report both limits. FR-4 requires the animation to start within five seconds of detecting a turn. The 2.5-second setting measures persistence before detection.</p>
+<p class="sources">Code references · <a href="../../frontend/src/modules/m04_speech_ai/appRecognizer.js">Model wiring</a> · <a href="../../frontend/src/modules/m04_speech_ai/whisperEngine.js">Whisper engine</a> · <a href="../../frontend/src/modules/m04_speech_ai/ClarityScorer.js">Clarity rules</a> · <a href="../../frontend/src/modules/m02_avatar/attentionController.js">Attention rules</a></p>
+</section>
+<section class="camera" id="android" aria-labelledby="android-title">
+<div class="kicker"><span>Silent Screen · Android</span><span>03 / 05</span></div>
+<h2 id="android-title">Google ML Kit Face Detection</h2>
+<p class="quote"><strong>Why did we choose it?</strong><br>“We needed one angle to tell when a child turns left or right. ML Kit gives us that angle directly on the phone. We include the model in the app so the first game can use it offline. The trade-off is a larger app.”</p>
+<h3>How does the phone read a head turn?</h3>
+<ol>
+<li><strong>Get a picture.</strong> <a href="https://developer.android.com/media/camera/camerax/analyze">CameraX</a> supplies frames from the front camera. If the detector is busy, the app keeps only the newest waiting frame. It aims to check one frame every 250 ms.</li>
+<li><strong>Find one face.</strong> We use ML Kit Face Detection 16.1.7 in FAST mode with facial landmarks enabled. Landmarks are points such as the nose and eyes. Our code requires exactly one face with a box at least 100 pixels wide.</li>
+<li><strong>Read the angle.</strong> Google calls the left or right turn <a href="https://developers.google.com/ml-kit/vision/face-detection/face-detection-concepts">Euler Y</a>, also called yaw. The <a href="https://developers.google.com/android/reference/com/google/mlkit/vision/face/Face">Face API</a> gives it in degrees. The game uses the size of the turn in the <a href="#why-ml-kit">Doctor’s rules</a>. It does not identify the child.</li>
+</ol>
+<h3>What numbers does Google publish?</h3>
+<div class="wrap"><table aria-label="How to interpret Google's published figures">
+<thead><tr><th scope="col">Google’s figure</th><th scope="col">What it means for our choice</th></tr></thead>
+<tbody>
+<tr><th scope="row">About 60 ms</th><td>Google’s <a href="https://developers.google.com/ml-kit/vision/face-mesh-detection">comparison table</a> gives this processing time for <strong>Face Detection</strong> in FAST mode on a Pixel 3. The time from a head turn to our Doctor’s wave also includes the wait for a sustained turn.</td></tr>
+<tr><th scope="row">6.9 MB or 800 KB</th><td>Google’s <a href="https://developers.google.com/ml-kit/vision/face-detection/android">Android guide</a> estimates that bundling adds about 6.9 MB. The smaller option adds about 800 KB and may need a model download before first use.</td></tr>
+<tr><th scope="row">About 0.89</th><td>This is the smile score for one face in <a href="https://developers.google.com/ml-kit/vision/face-detection">Google’s example</a>. Our wave uses head angle. A smile score cannot tell us how often the wave is correct.</td></tr>
+</tbody></table></div>
+<p class="warning"><strong>Did we compare accuracy before choosing ML Kit?</strong> We chose it for offline use and direct access to the head angle. We have no comparison showing which detector is more accurate. Our Android wave accuracy, precision, recall, F1 and response time still need <a href="#metrics">labelled trials on a phone</a>.</p>
+<p class="note"><strong>Privacy.</strong> <a href="https://developers.google.com/ml-kit/terms">Google’s ML Kit privacy terms</a> say that images and results stay on the device. The library sends Google usage and performance metrics.</p>
+<p class="sources">Project files · <a href="../../frontend/android/app/build.gradle">Android libraries</a> · <a href="../../frontend/android/app/src/main/java/com/silentscreensyndrome/AttentionCameraModule.kt">Camera and detector</a> · <a href="../../frontend/src/modules/m05_vision_ai/stressSignal.js">Sampling interval</a> · <a href="../../frontend/src/modules/m02_avatar/attentionController.js">Turn and timing rules</a></p>
+</section>
+<section class="camera" id="ios" aria-labelledby="ios-title">
+<div class="kicker"><span>Silent Screen · iOS</span><span>04 / 05</span></div>
+<h2 id="ios-title">Apple Vision and AVFoundation</h2>
+<p class="quote"><strong>Why did we choose Apple Vision?</strong><br>“Apple provides <a href="https://developer.apple.com/documentation/vision">ready-to-use vision models</a> on the iPhone. Vision can find a face and estimate its angle. We can use the same game rules as Android without adding a separate model file to the iOS app.”</p>
+<h3>How does the iPhone read a head turn?</h3>
+<ol>
+<li><strong>Get a picture.</strong> Once iOS grants <a href="https://developer.apple.com/documentation/avfoundation/requesting-authorization-to-capture-and-save-media">camera permission</a>, <a href="https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutput">AVFoundation</a> supplies front camera frames. The app skips late frames and runs Vision on a separate thread so the game can keep drawing the screen.</li>
+<li><strong>Find the face.</strong> Apple’s <a href="https://developer.apple.com/documentation/vision/vndetectfacerectanglesrequest">face detection request</a> returns a box around each face it finds. The app checks the result before using it.</li>
+<li><strong>Convert the angle.</strong> Apple’s <a href="https://developer.apple.com/documentation/vision/vnfaceobservation/yaw">yaw value</a> is in radians. We multiply it by 180 and divide by π to get degrees. For example, 0.61 radians is about 35°. Both phones can now use the <a href="#why-ml-kit">same 30° rule</a>.</li>
+</ol>
+<h3>When does the iPhone accept a reading?</h3>
+<div class="wrap"><table aria-label="Checks made by the iOS camera code">
+<thead><tr><th scope="col">Check</th><th scope="col">Our rule</th></tr></thead>
+<tbody>
+<tr><th scope="row">Face size</th><td>There must be exactly one face. Its <a href="https://developer.apple.com/documentation/vision/vndetectedobjectobservation/boundingbox">box</a> must cover at least 18% of the picture’s width.</td></tr>
+<tr><th scope="row">Confidence</th><td>We require a <a href="https://developer.apple.com/documentation/vision/vnobservation/confidence">Vision confidence score</a> of at least 0.60 for that face. We chose this cutoff. It does not mean the system is 60% accurate.</td></tr>
+<tr><th scope="row">Angle available</th><td>Vision may find a face without providing yaw. If any check fails, the game treats the direction as unknown and resets the turn timer.</td></tr>
+</tbody></table></div>
+<p class="warning"><strong>What does Apple report?</strong> The linked Apple guides explain the outputs. They give no accuracy, precision, recall, F1 or response time for our game. We need <a href="#metrics">separate iPhone trials</a>. Google’s Pixel 3 timing applies only to that Android example.</p>
+<h3>What happens to the pictures on both phones?</h3>
+<p>The parent must allow camera use for the child and the phone must grant access. The app processes frames on the phone without saving or uploading them. The game receives the angle when available, a time, a temporary session ID or a camera status. Tapping <strong>Turn off</strong> stops the camera and lets the game continue. Switching apps also stops the camera.</p>
+<p class="sources">Project files · <a href="../../frontend/ios/SilentScreenSyndrome/CameraPermission.m">iOS permission</a> · <a href="../../frontend/ios/SilentScreenSyndrome/AttentionCamera.m">iPhone camera and Vision</a> · <a href="../../frontend/src/modules/m05_vision_ai/headPoseSource.js">Consent and camera access</a> · <a href="../../frontend/src/modules/m02_avatar/useDoctorAttention.js">Doctor’s gestures</a></p>
+</section>
+<section id="metrics">
+<div class="kicker"><span>Silent Screen · Worksheet</span><span>05 / 05</span></div>
+<h2>Calculate metrics from real trials</h2>
+<p>Enter counts for each task separately. Use 0 for a measured zero. Blank or undefined results stay blank. This worksheet runs offline and does not retain entries after a reload. Print a copy to keep the results.</p>
+<p class="warning">For each trial, record an independent observer’s decision before checking the app’s response. Enter counts only. Keep names, photos and recordings out of this sheet. Use the camera row for one phone at a time. Save each phone’s results before replacing its counts.</p>
+<div class="grid">
+<div><h3>Speech · Decision to accept</h3><p>One trial is one spoken answer. Positive means an independent listener judged the answer acceptable. App positive means <code>recognized</code>. Include correct answers, near misses and different words. Keep silence and unclear trials separate.</p></div>
+<div><h3>Camera · Decision to wave</h3><p>Count one eligible game prompt per trial. An observer marks a sustained turn as positive and a brief turn or a forward-facing child as negative. Count a wave within the agreed time as the app’s positive response. A wave after a brief turn is a false positive. A missed sustained turn is a false negative.</p></div>
+</div>
+<h3>Counts from one evaluation</h3>
+<p>For the camera, <strong>accuracy</strong> asks how often the app made the right decision to wave or stay still. <strong>Precision</strong> asks what percentage of waves were justified. <strong>Recall</strong> asks what percentage of sustained turns got a wave. <strong>F1</strong> combines precision and recall in one score.</p>
+<p class="note">TP = correct positive · FP = false positive · FN = missed positive · TN = correct negative. Record missing faces separately. If the observer can judge a turn and the app misses it, count the miss. Use Skipped for trials the observer cannot judge.</p>
+<div class="wrap"><table><thead><tr><th>Task</th><th class="num" scope="col">TP</th><th class="num" scope="col">FP</th><th class="num" scope="col">FN</th><th class="num" scope="col">TN</th><th class="num" scope="col">Skipped</th></tr></thead><tbody>
+<tr><th scope="row">Urdu words</th><td><input aria-label="Urdu words TP" data-set="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu words FP" data-set="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu words FN" data-set="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu words TN" data-set="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu words Skipped" data-set="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td></tr>
+<tr><th scope="row">English words</th><td><input aria-label="English words TP" data-set="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English words FP" data-set="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English words FN" data-set="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English words TN" data-set="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English words Skipped" data-set="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td></tr>
+<tr><th scope="row">Camera cue</th><td><input aria-label="Camera cue TP" data-set="2" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Camera cue FP" data-set="2" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Camera cue FN" data-set="2" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Camera cue TN" data-set="2" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Camera cue Skipped" data-set="2" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td></tr>
+</tbody></table></div>
+<div class="wrap" aria-live="polite"><table><thead><tr><th>Task</th><th class="num" scope="col">Accuracy</th><th class="num" scope="col">Precision</th><th class="num" scope="col">Recall</th><th class="num" scope="col">F1</th><th class="num" scope="col">Specificity</th><th class="num" scope="col">Coverage</th></tr></thead><tbody>
+<tr><th scope="row">Urdu words</th><td class="num"><output aria-label="Urdu words Accuracy" data-result="0">—</output></td><td class="num"><output aria-label="Urdu words Precision" data-result="0">—</output></td><td class="num"><output aria-label="Urdu words Recall" data-result="0">—</output></td><td class="num"><output aria-label="Urdu words F1" data-result="0">—</output></td><td class="num"><output aria-label="Urdu words Specificity" data-result="0">—</output></td><td class="num"><output aria-label="Urdu words Coverage" data-result="0">—</output></td></tr>
+<tr><th scope="row">English words</th><td class="num"><output aria-label="English words Accuracy" data-result="1">—</output></td><td class="num"><output aria-label="English words Precision" data-result="1">—</output></td><td class="num"><output aria-label="English words Recall" data-result="1">—</output></td><td class="num"><output aria-label="English words F1" data-result="1">—</output></td><td class="num"><output aria-label="English words Specificity" data-result="1">—</output></td><td class="num"><output aria-label="English words Coverage" data-result="1">—</output></td></tr>
+<tr><th scope="row">Camera cue</th><td class="num"><output aria-label="Camera cue Accuracy" data-result="2">—</output></td><td class="num"><output aria-label="Camera cue Precision" data-result="2">—</output></td><td class="num"><output aria-label="Camera cue Recall" data-result="2">—</output></td><td class="num"><output aria-label="Camera cue F1" data-result="2">—</output></td><td class="num"><output aria-label="Camera cue Specificity" data-result="2">—</output></td><td class="num"><output aria-label="Camera cue Coverage" data-result="2">—</output></td></tr>
+</tbody></table></div>
+<p class="note">For decided trials, N = TP + FP + FN + TN. Accuracy = (TP + TN) / N. Precision = TP / (TP + FP). Recall = TP / (TP + FN). F1 = 2TP / (2TP + FP + FN). Specificity = TN / (TN + FP). Coverage = N / (N + skipped). Always show skipped counts and coverage alongside the conditional metrics.</p>
+<h3>Transcription quality · Word error rate</h3>
+<p class="note">Compare Whisper’s raw output with the words actually spoken, including wrong answers. Enter total substitutions, deletions, insertions and reference words after consistent text normalisation. WER = (S + D + I) / reference words. Insertions can push WER above 100%.</p>
+<div class="wrap"><table><thead><tr><th>Language</th><th class="num">S</th><th class="num">D</th><th class="num">I</th><th class="num">Words</th><th class="num">WER</th></tr></thead><tbody>
+<tr><th scope="row">Urdu</th><td><input aria-label="Urdu Substitutions" data-wer="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu Deletions" data-wer="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu Insertions" data-wer="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="Urdu Reference words" data-wer="0" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td class="num"><output data-rate="0" aria-live="polite">—</output></td></tr>
+<tr><th scope="row">English</th><td><input aria-label="English Substitutions" data-wer="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English Deletions" data-wer="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English Insertions" data-wer="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td><input aria-label="English Reference words" data-wer="1" type="number" min="0" step="1" max="100000000" inputmode="numeric" autocomplete="off"></td><td class="num"><output data-rate="1" aria-live="polite">—</output></td></tr>
+</tbody></table></div>
+<p class="sources">Use held-out speakers and record device, version, noise or lighting, trial count, excluded cases, median and 95th-percentile delay. Include explicit consent for any child evaluation. Historical laptop results are intentionally excluded from the calculator.</p>
+</section>
+</main>
+<script>
+function percent(n,d) {
+  return d > 0 ? (100*n/d).toFixed(1) + '%' : '—';
+}
+function readCounts(inputs) {
+  if (!inputs.every(input => input.validity.valid && input.value !== '')) return null;
+  return inputs.map(input => input.valueAsNumber);
+}
+function observeCells(inputs, calculate) {
+  const update = () => calculate(readCounts(inputs));
+  inputs.forEach(input => input.addEventListener('input', update));
+  update();
+}
+for (let i = 0; i < 3; i++) {
+  const output = document.querySelectorAll('[data-result="' + i + '"]');
+  const inputs = Array.from(document.querySelectorAll('[data-set="' + i + '"]'));
+  observeCells(inputs, counts => {
+    output.forEach(cell => cell.value = '—');
+    if (!counts) return;
+    const [tp,fp,fn,tn,skip] = counts;
+    const n = tp + fp + fn + tn;
+    const values = [percent(tp+tn,n),percent(tp,tp+fp),percent(tp,tp+fn),
+      percent(2*tp,2*tp+fp+fn),percent(tn,tn+fp),percent(n,n+skip)];
+    values.forEach((value,j) => output[j].value = value);
+  });
+}
+for (let i = 0; i < 2; i++) {
+  const result = document.querySelector('[data-rate="' + i + '"]');
+  const inputs = Array.from(document.querySelectorAll('[data-wer="' + i + '"]'));
+  observeCells(inputs, counts => {
+    result.value = '—';
+    if (!counts) return;
+    const [s,d,ins,words] = counts;
+    result.value = s + d > words ? 'Check S + D' : percent(s+d+ins,words);
+  });
+}
+</script>
+</body>
+</html>

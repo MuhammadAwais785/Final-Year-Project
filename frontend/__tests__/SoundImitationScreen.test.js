@@ -106,7 +106,7 @@ describe('sound imitation game (UC-13)', () => {
   test('a right answer shows praise and stars, then Next sound moves on', async () => {
     await render(['recognized']);
     await wait();
-    expect(bubble()).toBe('Great job!');
+    expect(bubble()).toBe('Great job, Ali!');
     expect(root().findByType(StarCounter).props.count).toBe(2);
     expect(root().findByProps({ testID: 'next' }).props.title).toBe('Next sound');
   });
@@ -115,6 +115,7 @@ describe('sound imitation game (UC-13)', () => {
     await render(['incorrect', 'incorrect']);
     const item = shown('en');
     await wait();
+    expect(bubble()).toBe("Ali, let's try again!");
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`Almost! ${item.en.clue}`);
