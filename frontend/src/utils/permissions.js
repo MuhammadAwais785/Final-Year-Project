@@ -13,7 +13,7 @@ const RATIONALE = {
   },
   camera: {
     title: 'Camera',
-    message: 'Mood monitoring uses the front camera. Images are processed only on this phone and never saved or uploaded.',
+    message: 'The Doctor can wave when your child turns away during play. Camera images stay on this phone and are never saved or uploaded.',
   },
 };
 

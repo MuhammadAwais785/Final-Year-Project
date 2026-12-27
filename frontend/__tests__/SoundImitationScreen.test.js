@@ -115,6 +115,7 @@ describe('sound imitation game (UC-13)', () => {
     await render(['incorrect', 'incorrect']);
     const item = shown('en');
     await wait();
+    expect(bubble()).toBe("Nice try! Let's try again.");
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`Almost! ${item.en.clue}`);

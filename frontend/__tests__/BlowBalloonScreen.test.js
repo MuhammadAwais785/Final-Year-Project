@@ -86,6 +86,7 @@ describe('BlowBalloonScreen', () => {
   test('Urdu text and right to left', async () => {
     await mount(<BlowBalloonScreen {...props()} />, 'ur');
     expect(root().findByType(SpeechBubble).props.text).toBe('گہری سانس لیں اور پھونکیں!');
+    expect(host('attention-camera-status')).toHaveLength(1);
     expect(texts()).toContain('غبارہ 3 میں سے 1');
   });
 

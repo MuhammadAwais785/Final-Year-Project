@@ -15,8 +15,9 @@ export function Meadow({ children, style }) {
 }
 
 // Child Mode keeps the deliberate hold gesture on every game and break screen.
-export default function ChildPage({ children, language, exitLabel, onExit, calm = false }) {
+export default function ChildPage({ children, header, language, exitLabel, onExit, calm = false }) {
   return <SafeAreaView style={[styles.screen, calm && styles.calm]}>
+    {header && <View style={styles.header}>{header}</View>}
     <ScrollView contentContainerStyle={styles.content}>
       {children}
       <View style={styles.footer}>
@@ -29,6 +30,7 @@ export default function ChildPage({ children, language, exitLabel, onExit, calm 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.childBackground },
   calm: { backgroundColor: colors.playCalm },
+  header: { width: '100%', alignSelf: 'center', maxWidth: 576, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   content: { width: '100%', alignSelf: 'center', maxWidth: 576, flexGrow: 1, gap: spacing.md,
     paddingHorizontal: spacing.md, paddingTop: 12, paddingBottom: spacing.md },
   meadow: { backgroundColor: colors.welcomeSky, borderRadius: radius.bubble, overflow: 'hidden' },

@@ -81,6 +81,7 @@ describe('colour matching game (UC-12)', () => {
     await render(['incorrect', 'incorrect']);
     const colour = shownColour();
     await wait();
+    expect(bubble()).toBe("Nice try! Let's try again.");
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`It's something else. ${colour.en.clue}`);

@@ -24,18 +24,16 @@ const round2 = (n) => Math.round(clamp01(n) * 100) / 100;
  *
  * @param {object|null} face     - Current frame's face landmarks (or null if no face visible)
  * @param {object|null} [prev]   - Previous frame's face landmarks (for head-movement delta)
- * @returns {{ stress: number, frustration: number, boredom: number, confidence: number }}
+ * @returns {{ stress: number, frustration: number, boredom: number, confidence: number } | null}
  */
 export function computeStressFromFace(face, prev = null) {
-  // No face in view → child turned away or stepped back
-  if (!face || face.facePresent === false) {
-    return { stress: 0.68, frustration: 0.4, boredom: 0.55, confidence: 0.25 };
-  }
+  // UC-9. No expression data, including a head angle alone, means unknown.
+  if (!face || face.facePresent === false ||
+      ![face.smilingProbability, face.leftEyeOpenProbability, face.rightEyeOpenProbability]
+        .every((value) => Number.isFinite(value) && value >= 0 && value <= 1)) return null;
 
-  const smile = typeof face.smilingProbability === 'number' ? clamp01(face.smilingProbability) : 0.4;
-  const leftEye = typeof face.leftEyeOpenProbability === 'number' ? clamp01(face.leftEyeOpenProbability) : 0.8;
-  const rightEye = typeof face.rightEyeOpenProbability === 'number' ? clamp01(face.rightEyeOpenProbability) : 0.8;
-  const eyeOpen = (leftEye + rightEye) / 2;
+  const smile = face.smilingProbability;
+  const eyeOpen = (face.leftEyeOpenProbability + face.rightEyeOpenProbability) / 2;
 
   const yaw = Math.abs(Number(face.headEulerAngleY) || 0);   // left/right turn
   const pitch = Math.abs(Number(face.headEulerAngleX) || 0); // up/down tilt

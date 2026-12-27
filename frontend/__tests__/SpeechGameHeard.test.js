@@ -66,7 +66,7 @@ describe('"I heard" card (task 19)', () => {
 
   test('an incorrect answer shows gently, with a lower meter and a kind correction', async () => {
     await render([{ status: 'incorrect', heard: 'ape', score: 65, confidence: 0.8 }]);
-    expect(texts()).toEqual(expect.arrayContaining(['ape', expect.stringMatching(/^It's something else\. ./)]));
+    expect(texts()).toEqual(expect.arrayContaining(['ape', "Nice try! Let's try again."]));
     expect(dots()).toBe(2);
     expect(texts().join(' ')).not.toMatch(/wrong/i);
   });

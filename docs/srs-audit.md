@@ -12,13 +12,17 @@
 
 **27 December 2026 · M-02 Doctor customisation** — [Outfits aur accessories ki tasveer](design/previews/doctor-outfits.png) aur per-child settings ka local code tayyar hai. Is tasveer mein bundled artwork ke poses hain. Phone par screen, restart ke baad settings aur live sync ki tasdeeq baqi hai. Code aur artwork ka review hua. Tests aur build nahi chalaye. Existing Supabase par backend deploy se pehle [doctor-appearance.sql](../backend/supabase/doctor-appearance.sql) chalani hai.
 
+**27 December 2026 · M-02 attention aur M-05 camera** — FR-4 aur UC-9 ke liye Android aur iOS par Doctor ke gesture ko front camera se jorne ka code likha hai. [Attention controller](../frontend/src/modules/m02_avatar/attentionController.js) aur [camera ki ijazat aur lifecycle](../frontend/src/modules/m05_vision_ai/headPoseSource.js) ka local review hua. Tests aur native builds nahi chalaye. Pehle se installed app mein native camera code ke liye nayi build chahiye. Phone par detection, timing aur privacy verify karni hai.
+
+**27 December 2026 · M-02 aur M-03 ki hints** — FR-4, FR-17, UC-15 aur BR-13 ke mutabiq [round](../frontend/src/modules/m03_games/round.js) tay karta hai ke kab hint deni hai. [Speech turn](../frontend/src/modules/m03_games/speechTurn.js) usi faislay se Doctor ki baat, ishara aur hint ka rang chunta hai. English aur Urdu ke liye code aur test cases parh kar review kiye. Tests aur build nahi chalaye. Phone par awaaz, replay, ishara aur reward ki tasdeeq baqi hai.
+
 **Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
 
 ## 1. Seedhi baat
 
 Parent account bana kar bachay ki profile, permissions, baseline aur goals set kar sakta hai. Bacha tasveer ka naam bol sakta hai, rang pehchan sakta hai aur awaaz dohra sakta hai. Phone par speech recognition ka code laga hua hai. Parent ko practice ka record aur bunyadi report milti hai.
 
-**Sab se aham kami** — Live camera se bachay ke expressions game tak nahi aa rahe. Camera aur summary sharing ki ijazat ho to bina live frames ke bhi code fixed stress values save kar sakta hai. In numbers ko bachay ki asal halat samajhna ghalat hoga. Filhal demo mein camera aur mood sharing off rakhna behtar hai.
+**Camera ki maujooda had** — Doctor game ke dauran sar ka daayein ya baayein murhna dekh kar ishara kar sakta hai. Exact eye contact aur facial expression model baqi hain. Bina input ke fixed mood numbers banana band kiya hai. Purani reports ke mood numbers ki asal tasdeeq baqi hai.
 
 | Code ki surat-e-haal | Ginti | Matlab |
 | --- | --- | --- |
@@ -152,7 +156,7 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-4 H | Doctor avatar | Adhoora | Naam aur waqt ke mutabiq greeting, wave, saans, palkein, bolna, sunna, sochna, hint par ishara, hosla aur khushi se sar hilana. Naam, background, outfit aur accessories har bachay ke liye alag save hotay hain. Ghalat combination highlight hota hai. | Attention gesture preview mein hai. Nazar hatne ki detection aur 5 seconds ke andar reaction baqi hain. |
+| FR-4 H | Doctor avatar | Adhoora | Naam aur waqt ke mutabiq greeting, wave, saans, palkein, bolna, sunna, sochna, hint par ishara, hosla aur khushi se sar hilana. Naam, background, outfit aur accessories har bachay ke liye alag save hotay hain. Ghalat combination highlight hota hai. | Sar murne par gesture ka code tayyar hai. Phone par detection ke 5 seconds ke andar reaction aur FR-14 ki eye-contact monitoring baqi hain. |
 | FR-5 H | Doctor ki awaaz | Bunyadi | Profile ki zaban mein greeting, replay, phone TTS aur text fallback. Naam wali greeting mein network label wali ya baghair identifier ki voice skip hoti hai. Urdu clips ka loader hai magar `urduClips.js` ki list khaali hai. | Har voice ka offline hona uske naam se confirm nahi ho sakta. Phone ka internet band karke Urdu, English aur naam ki adaigi check karna baqi hai. Doosray prompts mein offline voice ko preference milti hai. |
 | FR-6 M | Positive reward | Bunyadi | Speech game ke sahi jawab par high-five, tick, stars aur tareef. Retry par hosla, koi naye stars nahi. Balloon phatne par nod aur round ke end par high-five. | Star animation aur activity map baqi hain. Phone par sahi jawab ke 1 second ke andar reward shuru hone ki tasdeeq karein. |
 
@@ -164,9 +168,25 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 **Preview a wave → Hear greeting** se [DoctorPreview.js](../frontend/src/modules/m02_avatar/DoctorPreview.js) mein greeting sunein. Controls parent ki zaban mein hain. Doctor bachay ka saved naam aur uski zaban use karta hai. Awaaz sirf button dabane par chalti hai. Preview mein mic aur camera band rehte hain. Pose profile mein save nahi hota.
 
+**Tawajjoh ka ishara** — Parent Portal mein bachay ki **Consent & permissions** settings se optional camera allow karein. Object naming, colours aur sounds ke round mein Doctor haath hilata hai, sar halka sa jhukata hai aur phir tasveer ki taraf ishara karta hai. Mic band hone ke baad bhi sar mura ho to Doctor aik martaba bachay ki zaban mein narmi se bulata hai. Awaaz na mile to text aur gesture rehte hain. Balloon mein mic lagataar chalta hai, is liye sirf ishara hai. Jawab milne par uska normal result rehta hai. Isharay wali baari par sirf khamoshi ho to wohi sawal dobara milta hai aur miss nahi lagti.
+
+**Timing ka faisla** — SRS detection ke baad 5 seconds ke andar animation maangta hai. Is version mein 30° ya zyada ka musalsal side turn 2.5 seconds baad wave shuru karta hai. Saamne 16° ke andar aadha second nazar aane par Doctor sar hila kar muskurata hai. Dobara bulane mein kam az kam 15 seconds ka waqfa hai. Lagataar 12 seconds par jawab ya recording roke baghair munasib waqt par pause hota hai. **Keep playing** se wohi sawal ya balloon wapas aata hai. Ye local timing choices hain. Inhein phone par tune karna hai. Is waqfay se stress event ya parent alert nahi banta.
+
 [DoctorCharacter.js](../frontend/src/modules/m02_avatar/DoctorCharacter.js) artwork dikhata hai. [doctorMotion.js](../frontend/src/modules/m02_avatar/doctorMotion.js) mein poses aur [useDoctorMotion.js](../frontend/src/modules/m02_avatar/useDoctorMotion.js) mein timing, screen focus aur Reduce Motion ka control hai.
 
-**Bachay ki baari** — Baseline aur speech games mein Doctor sawal bolta hai. Mic khulne par haath kaan ke paas aata hai aur lehar nazar aati hai. Mic band hone par jawab check karte waqt Doctor sochta hai. Munh ki harkat bolne ke dauran aik rhythm se chalti hai. Har lafz ke saath honton ki exact matching baqi hai. Game mein pointing round ke hint par hoti hai. Pehle ghalat lafz par text clue ka purana farq BR-13 mein darj hai. Screening mein koi naya clue ya reward shamil nahi kiya gaya.
+**Bachay ki baari** — Baseline aur speech games mein Doctor sawal bolta hai. Mic khulne par haath kaan ke paas aata hai aur lehar nazar aati hai. Mic band hone par jawab check karte waqt Doctor sochta hai. Munh ki harkat bolne ke dauran aik rhythm se chalti hai. Har lafz ke saath honton ki exact matching baqi hai. Screening mein koi naya clue ya reward shamil nahi kiya gaya.
+
+**Aik hi sawal par madad** — Object Naming, Colours aur Sounds mein ghalat lafz ya khamoshi ke baad ye silsila chalta hai. Unclear recording madad ka level na barhati hai na pehle mili madad mitati hai. Camera se bulane wali baari ki khamoshi miss nahi gini jati.
+
+| Koshish | Doctor ka response |
+| --- | --- |
+| Pehli miss | Sirf hosla aur dobara bolne ka mauqa. |
+| Doosri miss | Doctor ishara karta hai. Tasveer ya rang ka clue milta hai. Chhoti awaaz ke liye honton ki harkat aur dohri awaaz ke liye taal ka ishara hai. |
+| Teesri miss | Lafz ka pehla harf, chhoti awaaz ki practice ya dohri awaaz ka pehla hissa. |
+| Chauthi miss | Doctor ke saath poora lafz ya awaaz dohrane ka mauqa. |
+| Paanchwin koshish | Sahi jawab ab bhi reward le sakta hai. Tamam hints ke bawajood jawab na milay to Doctor jawab batata hai. **Next** se agla sawal aata hai. Isay `completed_with_support` aur 0 stars milte hain. Unclear recordings ki wajah se tamam hints se pehle limit aa jaye to nateeja `inconclusive` rehta hai. |
+
+Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf hosla milta hai. [Local history](../frontend/src/modules/m03_games/sessionStore.js) mein `hintLevel` jawab se pehle ki madad aur `shownHintLevel` uske baad dikhayi gayi hint hai. Full support ka alag label aur nayi hint ki tafseel phone par hain. Cloud ko pehle ki tarah `hintLevel` hi jata hai.
 
 ### M-03 · Games aur rewards
 
@@ -191,9 +211,13 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-14 H | Expressions | Baqi | Consent, camera permission aur face detector ko jorne ke helpers hain. | Game mein active front camera se frames lene wala connection aur SRS ka TensorFlow.js classifier nahi mila. Happy, confused, frustrated aur looking away ka live result baqi. |
-| FR-15 H | Stress score | Adhoora | Face ki numeric details se score ka formula, time window aur break signal hain. | Live input na ho to fixed stress 0.15 aur confidence 0.85 aa sakta hai. No data state, real inputs, quality checks, boredom suggestion aur validated thresholds chahiye. |
-| FR-16 H | Vision privacy | Adhoora | Camera default off, consent change par monitor rukta hai. Adapter mein sampling limit aur numeric fields hain. | Live integration par frames ko memory mein discard, revoke/background par foran stop aur storage/traffic mein zero image ya video verify karna hai. |
+| FR-14 H | Expressions | Adhoora | Front camera se sar ke side turn ka andaza Doctor tak aata hai. | SRS ki eye-contact monitoring, TensorFlow.js classifier, happy, confused aur frustrated labels aur mukhtalif roshni mein tasdeeq baqi hain. |
+| FR-15 H | Stress score | Adhoora | Formula aur window ka code hai. Bina real sample ke fixed ya purana score emit nahi hota. | Real expression input, quality checks, boredom suggestion aur thresholds ki tasdeeq baqi hai. |
+| FR-16 H | Vision privacy | Adhoora | Camera default off hai. Game mein band karne, consent revoke, pause, blur aur background par capture rokne ka code hai. | Phone par release, offline processing aur storage aur network mein zero photos aur video ki tasdeeq baqi hai. |
+
+**Camera ka data** — [Android](../frontend/android/app/src/main/java/com/silentscreensyndrome/AttentionCameraModule.kt) mein CameraX aur [bundled ML Kit](https://developers.google.com/ml-kit/vision/face-detection/android) aur [iOS](../frontend/ios/SilentScreenSyndrome/AttentionCamera.m) mein AVFoundation aur [Apple Vision](https://developer.apple.com/documentation/vision/vnfaceobservation/yaw) se horizontal angle milta hai. Sirf aik saaf chehra ho to angle, waqt aur temporary session ID app tak aate hain. Khaali frame, multiple faces, 900 ms se purana sample ya signal ka gap ho to purana andaza khatam hota hai. Permission sirf parent ki settings mein milti hai. Head turn ki photo, video ya mood summary save ya upload karne ka koi raasta nahi rakha.
+
+**27 December 2026 · Game mein camera ka status** — Speech aur balloon game mein [camera ka status](../frontend/src/modules/m02_avatar/AttentionControls.js) progress aur stars ke upar rehta hai. Scroll karne par bhi nazar aata hai. Pehla fresh camera signal aane par **Camera on** aata hai. Camera shuru hote waqt ya chalne ke dauran **Turn off** is game ke liye camera rokta hai. **Camera off** ke saath parent ki consent, phone ki permission, purani app ya camera ki kharabi ka alag message aata hai. Parent **Child settings → Consent & permissions → Camera → Save permissions** se ijazat de sakta hai. Game khud permission nahi maangti. Local code ka review hua. Tests, build aur phone par UI ki tasdeeq baqi hain.
 
 ### M-06 · Difficulty aur personal practice
 
@@ -249,13 +273,13 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-6 | Doctor ko customize karna | Naam, background, outfit, accessories, live preview, greeting, ghalat combination ki rehnumai aur reset shamil hain. Doctor ka aik character style hai. Alag voice select karne ka option nahi hai. |
 | UC-7 | Awaaz phone par process karna | Mic se local model tak connection hai. Offline aur traffic checks baqi. |
 | UC-8 | Pronunciation score | Lafz ki likhai se match aur level rules hain. Reference audio se reliable phonetic match baqi. |
-| UC-9 | Chehra monitor karna | Permission aur helper hain. Camera stream se live classification baqi. |
+| UC-9 | Chehra monitor karna | Permission ke baad games mein direction stream, camera band karne ka button aur missing sample handling shamil hain. Expression classification aur asli phone par tasdeeq baqi hai. |
 | UC-10 | Stress nikalna | Formula hai. Real, fresh aur reliable signal ki zaroorat hai. |
 | UC-11 | Object naming | Tasveer, synonyms aur voice response hain. Goals aur screening review se selection hai. Level ke hisaab se content baqi. |
 | UC-12 | Colour matching | Rang ka naam bolna bana hai. Level aur goal ke mutabiq sets baqi. |
 | UC-13 | Sound imitation | Awaaz, syllable aur word levels hain. Reviewed audio, dheemi replay aur persistent difficulty flag baqi. |
 | UC-14 | Reward lena | Stars aur daily milestone hain. Stickers, unlocked items aur trophy history baqi. |
-| UC-15 | Hint lena | Clue, pehla harf aur saath bolne ka prompt hai. Pehle wrong answer par hint jaldi aa sakta hai. |
+| UC-15 | Hint lena | Do misses se shuru hone wali teen hints, phir poori madad aur dobara koshish ka record. Missing clue par hosla milta hai. Admin CMS mein missing asset ki report baqi hai. |
 | UC-16 | Level adjust karna | Round performance par promotion hai. Neeche lana, response time aur hint-based adjustment baqi. |
 | UC-17 | Break shuru karna | Signal se screen tak route hai. Real stress par trigger verify nahi. |
 | UC-18 | Guided breathing | Animation, voice, skip aur exit hain. Real interruption ke baad recovery check baqi. |
@@ -286,11 +310,11 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-4 se BR-6 | Naye guided setup mein baseline complete ya explicit skip ke baad goals aate hain. 3 baseline attempts aur 30-day recheck hain. Baseline se sound game ka pehla level set hota hai. Object aur colour ke higher content sets baqi. |
 | BR-7 se BR-8 | Setup aur Parent Portal mein weekly words, daily minutes aur 1 se 3 topics hain. Har completed session par progress, expiry reminder, renew aur close local code mein hain. Purani list pehli dafa edit aur save karne par schedule mein badalti hai. |
 | BR-9 | Har bachay ka aik active Doctor hai. Naam, background aur outfit ke [rules](../backend/src/shared/avatarPolicy.js) phone aur API mein mushtarka hain. Appearance ka difficulty, scores ya screening data par asar nahi hai. |
-| BR-10 se BR-13 | Voice, positive feedback, ek reward aur graded hints hain. Ek waqt mein ek zaban dikh rahi hai. Wrong answer par pehla clue 2 failures se pehle aa sakta hai. |
+| BR-10 se BR-13 | Voice, positive feedback, ek reward aur doosri miss se barhti hui madad ka code hai. Ek waqt mein ek zaban dikh rahi hai. |
 | BR-14 se BR-16 | Prompt shuffle aur sound tiers hain. Jawab aur round ki streak alag hain. Age/level sets, strict phonetic scoring aur adjustments ki history baqi. |
 | BR-17 se BR-19 | Per-child rewards aur report disclaimer hain. Persistent difficulty ki supportive observation aur har lafz par mastery baqi. |
 | BR-20 se BR-23 | Screening mein mic aur selected model local hain. Unclear ka score nahi banta. Games mein Urdu model exception, inconclusive ka zero score, accuracy denominator aur age-based calibration par kaam hai. |
-| BR-24 se BR-27 | Camera opt-in, revoke listener, sampling cap aur sustained window hain. Asal frames, real signal aur privacy validation baqi. |
+| BR-24 se BR-27 | Camera opt-in, consent wapas lena aur 4 samples per second ka target hai. Stress ke liye alag valid expression signal aur device par privacy verification baqi hai. |
 | BR-28 se BR-31 | Partial progress, breathing aur easy return ka code hai. Media playback, preview, silent alert, merging aur log ka poora flow baqi. |
 | BR-32 se BR-33 | App locally save karti hai aur HTTPS par server ke jawab ke baad synced mark karti hai. Low battery pause aur interruptions mein data integrity ka proof baqi. |
 | BR-34 se BR-36 | PIN hash, lockout, background lock, account ownership aur gentle alerts hain. Inactivity timeout aur dashboard timestamp baqi. Sync card par last sync alag hai. |
@@ -300,10 +324,10 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 
 ## 7. Kahan result ghalat samjha ja sakta hai
 
-1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) mein naya frame na aaye ya 2 seconds purana ho jaye to fixed snapshot mil sakta hai. [AppNavigator.js](../frontend/src/navigation/AppNavigator.js) use sunta hai aur consent ho to summary save kar sakta hai. Window bhi sirf aakhri 10 seconds ki hai. Missing frames ko unknown rakhein. Purane records mein data ka source confirm kiye baghair unhein verified measurements na kahein.
+1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) se fixed snapshots aur purani reading ko dobara emit karna hata diya hai. Chehra na milne ya sirf sar ka angle hone par koi stress number nahi banta. Pehle saved records ka source confirm kiye baghair unhein verified measurements na kahein.
 2. **Unclear jawab se accuracy ghat sakti hai** — [round.js](../frontend/src/modules/m03_games/round.js) mein 5 tries ke baad inconclusive bhi practiced mein shamil hai. [practiceStats.js](../frontend/src/modules/m09_dashboard/practiceStats.js) correct ko practiced se divide karta hai. Agar 4 sahi aur 2 unscorable hon to 67% nazar aa sakta hai. BR-22 ke mutabiq 4 scoreable mein se 4 sahi aur 2 alag unscorable dikhayein. Nayi baseline mein unclear alag hain. Game rounds ka hisaab abhi baqi hai.
 3. **Weekly words aur aam game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein ek lafz 5 baar sahi ho to weekly target mein 1 count hota hai. Aam game totals aur accuracy mein repeat jawab bhi rehte hain. Vocabulary growth chart ki purani buckets ko alag lafzon par lana baqi hai.
-4. **Level aur hint** — [nextDifficulty.js](../frontend/src/modules/m06_difficulty/nextDifficulty.js) session ko ek result samajhta hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs default level se leta hai. Pehli ghalti par clue dikh bhi sakta hai jab log mein hint level 0 ho. Is se score, stars aur parent ka hint count alag ho sakte hain.
+4. **Level aur hint** — [nextDifficulty.js](../frontend/src/modules/m06_difficulty/nextDifficulty.js) session ko ek result samajhta hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs default level se leta hai. Parent reports mein hint ke saath ki gayi koshishein gini jati hain. Sirf hint dekh kar round chhorne ki tafseel local attempt mein rehti hai.
 5. **Local stars aur report** — Local reward total mein balloon aur partial round ke earned stars aa sakte hain. Report period ki stars calculation partial stars chhor deti hai aur balloon speech session hi nahi hai. Parent ko total stars aur completed speech stars ke labels alag dikhane chahiye.
 6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
 
@@ -347,7 +371,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 
 ## 10. Agla kaam aur uski tasdeeq
 
-**26 December ke audit ki risk priority** — M-05 mein bina live camera input ke stress values banana band karein. Real frame nahi, camera off, permission deny, face missing ya stale data ho to app “Mood data available nahi” dikhaye. Koi score, summary, upload, break ya alert us missing input se na bane. Speech games chalti rahein. Is change ko camera model se pehle bhi check kar sakte hain.
+**27 December ka follow-up** — Fixed mood data hatane ka code tayyar hai. Phone par camera off, denied permission, missing face, purana data aur revoke ki surat mein koi naya mood score, summary, alert ya stress break na bane. Speech games available hon.
 
 Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 

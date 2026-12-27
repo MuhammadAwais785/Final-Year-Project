@@ -2,8 +2,8 @@
  * M05 — Vision AI: public entry point
  *
  * Exports `subscribeIndicators`, `visionMonitor`, and `buildStressSummary`.
- * Currently backed by a consent-gated mock stream until the on-device
- * VisionCamera + TFLite/MediaPipe model is integrated.
+ * The optional head-direction stream only drives the Doctor's gestures.
+ * A future expression detector must supply its own observations.
  *
  * Privacy (BR-24, BR-25):
  *   - Only runs when `consent.cameraAllowed === true` (via `loadConsent(childId)`).
@@ -15,3 +15,4 @@
 export { visionMonitor, subscribeIndicators, buildStressSummary } from './visionMonitor';
 export { computeStressFromFace, DEFAULT_SAMPLE_INTERVAL_MS } from './stressSignal';
 export { createCameraStressHandler } from './cameraAdapter';
+export { subscribeHeadPose } from './headPoseSource';
