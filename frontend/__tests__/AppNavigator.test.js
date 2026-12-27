@@ -182,6 +182,10 @@ describe('AppNavigator integration flow', () => {
     await act(async () => {
       root.findByProps({ testID: 'game-sound_imitation' }).props.onPress();
     });
+    expect(root.findAllByProps({ testID: 'listening' })).toHaveLength(0);
+    await act(async () => {
+      root.findByProps({ testID: 'sound-speech' }).props.onPress();
+    });
     expect(root.findByProps({ testID: 'listening' })).toBeTruthy();
 
     await act(async () => {

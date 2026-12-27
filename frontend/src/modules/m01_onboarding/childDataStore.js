@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetAvatar } from '../m02_avatar/avatarStore';
+import { removeColourMatches } from '../m03_games/colourMatchStore';
 import { removeReports } from '../m10_reports/reportCache';
 
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
@@ -17,7 +18,7 @@ export async function removeChildData(id) {
   // If storage is full, still attempt to free the data.
   await AsyncStorage.setItem(marker, '1').catch(() => {});
   await forgetAvatar(id);
-  await Promise.all([AsyncStorage.removeMany(keys), removeReports(id)]);
+  await Promise.all([AsyncStorage.removeMany(keys), removeReports(id), removeColourMatches(id)]);
   await AsyncStorage.removeItem(marker);
 }
 

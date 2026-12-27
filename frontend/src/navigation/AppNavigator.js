@@ -33,6 +33,7 @@ import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
 import { practiceFocus, screeningReview } from '../modules/m03_games/practiceFocus';
 import { getRewards } from '../modules/m03_games/rewardStore';
 import { getPracticeHistory, getSessions } from '../modules/m03_games/sessionStore';
+import useSoundFocus from '../modules/m03_games/useSoundFocus';
 import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
 import { saveStressSummary } from '../modules/m05_vision_ai/stressStore';
@@ -89,7 +90,7 @@ function ChildHomeContent({ navigation }) {
         if (!active) return;
         const result = speechMap(baseline);
         const map = result?.language === child?.language ? result : null;
-        const review = screeningReview(map, sessions);
+        const review = screeningReview(map, sessions, attempts);
         const levels = {};
         for (const { activity, level, unlocked } of summarizeActivityLevels(childId, sessions, map)) {
           levels[activity] = { level, unlocked };
@@ -143,7 +144,7 @@ function ChildGameRoute(props) {
   </ChildConsentGate>;
 }
 
-function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved }) {
+function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved, soundFocus }) {
   const { child } = useChildProfile();
   const childId = child?._id;
   const { itemIds, roundSize, focusSkills, reviewIds, startStars = 0, level = LEVELS[0] } = route.params || {};
@@ -202,6 +203,7 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved 
       key={childId}
       itemIds={itemIds}
       focusSkills={focusSkills}
+      soundFocus={soundFocus}
       reviewIds={reviewIds}
       roundSize={roundSize}
       startStars={startStars}
@@ -301,6 +303,7 @@ export default function AppNavigator() {
   const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
   const { child, clearChildren } = useChildProfile();
   const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
+  const soundFocus = useSoundFocus(guardian?.id, child);
   const [pinState, setPinState] = useState(null);
   const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
 
@@ -426,6 +429,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Dashboard">
               {({ navigation }) => (
                 <DashboardScreen
+                  soundFocus={soundFocus}
                   offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
                   onOpenReports={() => navigation.navigate('Reports')}
@@ -565,6 +569,7 @@ export default function AppNavigator() {
                   {...props}
                   activity={ACTIVITIES.SOUND_IMITATION}
                   Screen={SoundImitationScreen}
+                  soundFocus={soundFocus}
                   onSessionSaved={runSync}
                 />
               )}

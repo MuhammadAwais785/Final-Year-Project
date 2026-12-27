@@ -14,8 +14,8 @@ import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import CalmingBreakScreen from '../src/modules/m07_intervention/CalmingBreakScreen';
 
-// One language per screen (team decision). Only the language toggle and the child-language chips
-// may show both scripts, so the user can recognise their own language.
+// Controls follow one language. The language selectors and FR-7 picture
+// translation are intentional exceptions.
 jest.mock('../src/api/profiles', () => ({ createProfile: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => {
   let data = {};
@@ -38,12 +38,12 @@ function SetChild({ child }) {
   return null;
 }
 
-// All Text strings on screen, minus the language toggle and the child-language chips.
+// The translation is a Text node itself, unlike the selector containers.
 const EXEMPT_IDS = ['lang-en', 'lang-ur', 'option-en', 'option-ur'];
 function screenTexts(root) {
   const exempt = new Set(EXEMPT_IDS.flatMap((id) => root.findAllByProps({ testID: id })).flatMap((n) => n.findAllByType(Text)));
   return root.findAllByType(Text)
-    .filter((t) => !exempt.has(t))
+    .filter((t) => !exempt.has(t) && t.props.testID !== 'prompt-translation')
     .map((t) => [].concat(t.props.children).flat().filter((c) => typeof c === 'string' || typeof c === 'number').join(''));
 }
 
@@ -133,9 +133,13 @@ describe('one language per screen: child screens follow the child language', () 
     noLatin((await mount(<CalmingBreakScreen />, urdu)).root);
   });
 
-  test('Object naming game', async () => {
-    const game = () => <ObjectNamingScreen recognizer={createMockRecognizer({ script: [] })} itemIds={['apple', 'ball']} roundSize={2} />;
-    noUrdu((await mount(game(), english)).root);
-    noLatin((await mount(game(), urdu)).root);
+  test('Object naming translates only the picture label', async () => {
+    const game = () => <ObjectNamingScreen recognizer={createMockRecognizer({ script: [] })} itemIds={['apple']} roundSize={1} />;
+    const en = (await mount(game(), english)).root;
+    const ur = (await mount(game(), urdu)).root;
+    expect(en.findByProps({ testID: 'prompt-translation' }).props.children).toBe('سیب');
+    expect(ur.findByProps({ testID: 'prompt-translation' }).props.children).toBe('apple');
+    noUrdu(en);
+    noLatin(ur);
   });
 });

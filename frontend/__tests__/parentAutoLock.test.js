@@ -240,11 +240,16 @@ test('the same home and game screens stay mounted across background transitions'
   expect(find('child-mode')).toBe(home);
   await press('child-mode');
   await press('game-sound_imitation');
-  const game = find('listening');
+  await press('sound-speech');
+  const game = find('prompt-picture');
+  expect(find('listening')).toBeTruthy();
   await change('background');
   absent('parent-privacy-cover');
   await change('active');
-  expect(find('listening')).toBe(game);
+  expect(find('prompt-picture')).toBe(game);
+  absent('listening');
+  await press('listen-button');
+  expect(find('listening')).toBeTruthy();
   absent('pin-key-1');
 });
 

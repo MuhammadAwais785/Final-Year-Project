@@ -1,3 +1,4 @@
+import { sessionsToHistory } from '../src/modules/m06_difficulty/nextDifficulty';
 import * as store from '../src/modules/m03_games/sessionStore';
 import { createRound, applyResult } from '../src/modules/m03_games/round';
 import { ACTIVITIES, SESSIONS } from '../src/utils/constants';
@@ -34,6 +35,18 @@ describe('sessionStore', () => {
       stars: 2, practiced: 1, correct: 1, partial: false, synced: false,
     });
     expect(await getSessions('a')).toEqual([s]);
+  });
+
+  test('focus keeps stars and linked attempts without promoting a level after a sync restore', async () => {
+    const round = applyResult(createRound(['ma']), { status: 'recognized', score: 100 }, 10).state;
+    const saved = await saveSession('a', input({ activity: 'sound_imitation', level: 1, focused: true, round }));
+    const pending = await getUnsynced('a');
+    expect(saved.stars).toBe(2);
+    expect(pending.attempts[0].sessionClientId).toBe(saved.clientId);
+    await AsyncStorage.clear();
+    await store.mergeSyncedSessions('a', pending.sessions, pending.attempts);
+    expect(sessionsToHistory(await getSessions('a'))).toEqual([]);
+    expect(await store.getAttempts('a')).toHaveLength(1);
   });
 
   test('stores attempts with only the agreed fields and no heard text', async () => {

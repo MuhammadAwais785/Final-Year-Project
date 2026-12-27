@@ -49,7 +49,7 @@ test.each(['en', 'ur'])('every %s object and sound has a local picture with the 
     expect(image.props.source).toBeTruthy();
     expect(pic.findByProps({ accessibilityRole: 'image' }).props.accessibilityLabel).toBe(items[i][language].word);
     const { width, height, left, top } = StyleSheet.flatten(image.props.style);
-    return [width, height, left, top].join('/');
+    return [image.props.source.testUri, width, height, left, top].join('/');
   });
   expect(new Set(regions.slice(0, OBJECT_NAMING.items.length)).size).toBe(OBJECT_NAMING.items.length);
   expect(new Set(regions.slice(OBJECT_NAMING.items.length, OBJECT_NAMING.items.length + 3)).size).toBe(3);

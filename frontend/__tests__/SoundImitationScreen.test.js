@@ -29,7 +29,7 @@ function WithChild({ child, children }) {
 }
 
 let tree;
-async function render(script, { language = 'en', childId, age, ...props } = {}) {
+async function render(script, { language = 'en', childId, age, mode = 'speech', ...props } = {}) {
   const recognizer = createMockRecognizer({ script });
   await act(async () => {
     tree = ReactTestRenderer.create(
@@ -40,6 +40,7 @@ async function render(script, { language = 'en', childId, age, ...props } = {}) 
       </ChildProfileProvider>,
     );
   });
+  if (mode && has('sound-speech')) await press(`sound-${mode}`);
 }
 
 const root = () => tree.root;
@@ -144,7 +145,7 @@ describe('sound imitation game (UC-13)', () => {
     expect(sessions.saveSession.mock.calls[0][1].activity).toBe('sound_imitation');
   });
 
-  test('Urdu: own Text, right-to-left, no English on screen', async () => {
+  test('Urdu uses a right-to-left primary label, with a separate translation', async () => {
     await render(['incorrect'], { language: 'ur' });
     const item = shown('ur');
     const word = root().findAllByType(Text).find((t) => t.props.children === item.ur.word);
@@ -153,13 +154,50 @@ describe('sound imitation game (UC-13)', () => {
     texts().forEach((s) => {
       if (typeof s === 'string') expect(/[؀-ۿ]/.test(s) && /[A-Za-z]/.test(s)).toBe(false);
     });
-    expect(texts()).not.toContain(item.en.word);
+    expect(texts()).toContain(item.en.word);
     expect(texts()).not.toContain('Say it like me!');
   });
 
-  test('English shows no Urdu script', async () => {
+  test('English shows the Urdu equivalent on the same card', async () => {
     await render([]);
-    texts().forEach((s) => expect(typeof s === 'string' && /[؀-ۿ]/.test(s)).toBe(false));
+    expect(root().findByProps({ testID: 'prompt-translation' }).props.children).toBe(shown('en').ur.word);
+  });
+
+  test('nature waits for a choice, then plays the reference and uses free transcription', async () => {
+    const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+    const recognizer = createMockRecognizer();
+    const recognize = jest.spyOn(recognizer, 'recognize');
+    await render([], { itemIds: undefined, mode: null, language: 'ur', level: 2, voice, recognizer });
+    expect(recognize).not.toHaveBeenCalled();
+    await press('sound-nature');
+    const item = soundItemIds(2, 'nature').map(soundItem).find((it) => texts().includes(it.ur.word));
+    const [line, language, options] = voice.speakLine.mock.calls.at(-1);
+    expect(line).toContain(item.ur.word);
+    expect(language).toBe('ur');
+    expect(options.reference.testUri).toContain(`nature/${item.icon}.wav`);
+    expect(recognize.mock.calls[0][0].level).toBeUndefined();
+    await press('slow-replay');
+    expect(voice.speakLine.mock.calls.at(-1)[2]).toMatchObject({ reference: options.reference, slow: true });
+    expect(recognize).toHaveBeenCalledTimes(2);
+    await wait();
+    expect(root().findByType(StarCounter).props.count).toBe(2);
+    expect(has('slow-replay')).toBe(false);
+  });
+
+  test('a parent-selected round uses only that target, then returns to the modes', async () => {
+    const target = soundItem('nature_cat_1');
+    const soundFocus = { target, eligible: () => true, select: jest.fn() };
+    const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+    await render([], { itemIds: undefined, mode: 'focus', voice, soundFocus });
+    expect(soundFocus.select).toHaveBeenCalledWith(null);
+    expect(voice.speakLine.mock.calls.at(-1)[2].slow).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      expect(texts()).toContain(target.en.word);
+      await wait();
+      await press('next');
+    }
+    await press('play-again');
+    expect(has('sound-nature')).toBe(true);
   });
 
   test('uses the level prop to pick the set', async () => {
@@ -181,15 +219,18 @@ describe('sound imitation game (UC-13)', () => {
   });
 
   test('a 3-year-old is never asked for pa, a 4-year-old can be', async () => {
-    const ids = () => root().findByType(SpeechGameScreen).props.itemIds;
+    const ids = (age) => {
+      const { itemIds, content, level } = root().findByType(SpeechGameScreen).props;
+      return itemIds ?? content.itemIds(level, age);
+    };
     await render([], { itemIds: undefined, level: 1, age: 3 });
-    expect(ids()).not.toContain('pa');
+    expect(ids(3)).not.toContain('pa');
     await act(async () => tree.unmount());
     await render([], { ...easyRoundFor('sound_imitation'), age: 3 }); // the round after a calming break
     expect(ids()).toEqual(['aa', 'ee', 'oo', 'ma', 'ba']);
     await act(async () => tree.unmount());
     await render([], { itemIds: undefined, level: 1, age: 4 });
-    expect(ids()).toContain('pa');
+    expect(ids(4)).toContain('pa');
   });
 
   test('given itemIds win over the level', async () => {

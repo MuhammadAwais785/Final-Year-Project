@@ -1,6 +1,6 @@
 const GameProgress = require('../models/GameProgress');
 const { createProgressTracker } = require('../shared/goalProgress');
-const { evaluate: evaluateGoalsProgress } = createProgressTracker(require('../models/skillPrompts.json'));
+const { evaluate: evaluateGoalsProgress } = createProgressTracker(require('../models/skillPrompts'));
 const { badRequest } = require('../utils/httpError');
 
 const DAY_MS = 24 * 60 * 60 * 1000;

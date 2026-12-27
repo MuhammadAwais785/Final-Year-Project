@@ -17,6 +17,32 @@ const sheets = [
     ],
   },
   {
+    source: require('../assets/child/naming-2.png'), columns: 4,
+    names: [
+      'rabbit', 'monkey', 'turtle', 'horse',
+      'parrot', 'carrot', 'grapes', 'tomato',
+      'bread', 'corn', 'bottle', 'pencil',
+      'clock', 'chair', 'kite', 'shoe',
+    ],
+  },
+  {
+    source: require('../assets/child/naming-3.png'), columns: 4,
+    names: [
+      'butterfly', 'elephant', 'giraffe', 'crocodile',
+      'penguin', 'watermelon', 'pineapple', 'strawberry',
+      'cucumber', 'sandwich', 'umbrella', 'bicycle',
+      'scissors', 'toothbrush', 'backpack', 'helicopter',
+    ],
+  },
+  {
+    source: require('../assets/child/naming-extra.png'), columns: 3,
+    names: [
+      'goat', 'peach', 'key',
+      'zebra', 'pumpkin', 'ladder',
+      'rhinoceros', 'cauliflower', 'microscope',
+    ],
+  },
+  {
     source: require('../assets/images/baseline.png'), columns: 5,
     names: ['apple', 'ball', 'cat', 'dog', 'fish', 'car', 'book', 'milk', 'sun', 'house'],
   },

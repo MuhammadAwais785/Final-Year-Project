@@ -97,6 +97,9 @@ function normalise(word) {
   return words.join(' ');
 }
 
+// Games that require a complete phrase must use the same text folding as the scorer.
+export { normalise as normaliseTranscript };
+
 const URDU_PHONEMES = {
   '\u0622': 'a', '\u0627': 'a', '\u0639': 'a', '\u06CC': 'i', '\u06D2': 'i', '\u0648': 'u',
   '\u0628': 'b', '\u067E': 'p', '\u0645': 'm', '\u062A': 't', '\u0679': 't', '\u0637': 't',

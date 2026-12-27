@@ -1,4 +1,5 @@
 const Session = require('./Session');
+const { isSoundFocus } = require('../shared/soundSessions');
 const Baseline = require('./Baseline');
 const { isSpeech } = require('./speechBaseline');
 
@@ -36,7 +37,7 @@ function deriveDifficultyFromSessions(newestFirstSessions, activity, options) {
   const history = [];
   for (let i = newestFirstSessions.length - 1; i >= 0; i--) {
     const s = newestFirstSessions[i];
-    if (!s || s.partial || s.activity !== activity || !s.practiced || s.practiced <= 0) continue;
+    if (!s || s.partial || isSoundFocus(s) || s.activity !== activity || !s.practiced || s.practiced <= 0) continue;
     const level = LEVELS.includes(s.level) ? s.level : LEVELS[0];
     history.push({ correct: (s.correct || 0) / s.practiced >= ROUND_PASS_RATIO, level });
   }

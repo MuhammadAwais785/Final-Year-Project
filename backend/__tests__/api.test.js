@@ -1063,23 +1063,51 @@ describe('Silent Screen Syndrome Backend API', () => {
   });
 
   describe('Games Backend (/api/games)', () => {
+    test('focused sound practice keeps its rewards and cannot advance or reset the level', () => {
+      const { computeChildProgress } = require('../src/models/GameProgress');
+      const { focusSessionId } = require('../src/shared/soundSessions');
+      const sound = { activity: 'sound_imitation', practiced: 3, correct: 3, stars: 6, level: 1 };
+      const focused = { ...sound, clientId: focusSessionId('round') };
+      const before = computeChildProgress([focused, sound, sound]);
+      expect(before.levels.sound_imitation.level).toBe(1);
+      expect(before.totalStars).toBe(18);
+      const after = computeChildProgress([focused, { ...sound, level: 2 }]);
+      expect(after.levels.sound_imitation.level).toBe(2);
+    });
+
     test('serves game activities and bilingual content filtered by activity and level', async () => {
       const acts = await request(app)
         .get('/api/games/activities')
         .set('Authorization', `Bearer ${token}`);
       expect(acts.status).toBe(200);
       expect(acts.body.activities).toHaveLength(3);
-      expect(acts.body.activities.find((a) => a.id === 'object_naming').itemCount).toBe(16);
+      expect(acts.body.activities.find((a) => a.id === 'object_naming').itemCount).toBe(57);
       expect(acts.body.activities.find((a) => a.id === 'sound_imitation')).toMatchObject({
         available: true,
-        itemCount: 18
+        itemCount: 36
+      });
+
+      const pictures = await request(app)
+        .get('/api/games/content?activity=object_naming&level=3')
+        .set('Authorization', `Bearer ${token}`);
+      expect(pictures.status).toBe(200);
+      expect(pictures.body.version).toBe('v4');
+      const items = pictures.body.activities.object_naming.items;
+      expect(items).toHaveLength(19);
+      expect(items.every((item) => item.level === 3)).toBe(true);
+      expect(items.filter((item) => item.minAge === 3)).toHaveLength(16);
+      expect(items.find((item) => item.id === 'butterfly')).toMatchObject({
+        skill: 'naming_animals', en: { accepted: ['butterfly'] }, ur: { accepted: ['تتلی'] }
       });
 
       const soundL2 = await request(app)
         .get('/api/games/content?activity=sound_imitation&level=2')
         .set('Authorization', `Bearer ${token}`);
       expect(soundL2.status).toBe(200);
-      expect(soundL2.body.activities.sound_imitation.items).toHaveLength(6);
+      const sounds = soundL2.body.activities.sound_imitation.items;
+      expect(sounds).toHaveLength(12);
+      expect(sounds.filter((item) => item.mode === 'nature')).toHaveLength(6);
+      expect(sounds.find((item) => item.id === 'nature_cat_2').en.accepted).toContain('meow meow');
 
       const content = await request(app)
         .get('/api/games/content?activity=colour_matching&level=1')
@@ -1087,6 +1115,19 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(content.status).toBe(200);
       expect(content.body.activities.colour_matching.items).toHaveLength(10);
       expect(content.body.activities.colour_matching.items[0].ur.accepted.length).toBeGreaterThan(0);
+
+      const shades = await request(app)
+        .get('/api/games/content?activity=colour_matching&level=3')
+        .set('Authorization', `Bearer ${token}`);
+      expect(shades.status).toBe(200);
+      const palette = shades.body.activities.colour_matching.items;
+      expect(palette).toHaveLength(20);
+      expect(palette.filter((item) => item.minAge === 3)).toHaveLength(16);
+      expect(palette.find((item) => item.id === 'light_blue')).toMatchObject({
+        level: 3, en: { accepted: expect.arrayContaining(['light blue']) },
+        ur: { accepted: expect.arrayContaining(['ہلکا نیلا']) }
+      });
+      expect(palette.find((item) => item.id === 'red').level).toBe(1);
 
       const badActivity = await request(app)
         .get('/api/games/content?activity=unknown')

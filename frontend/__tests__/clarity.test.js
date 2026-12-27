@@ -29,7 +29,7 @@ describe('wordClarity', () => {
     s = applyResult(s, { status: 'incorrect', score: 30 }, 1).state;
     s = applyResult(s, { status: 'recognized', score: 90 }, 2).state;
     s = applyResult(s, { status: 'recognized', score: 70 }, 3).state;
-    expect(wordClarity(s)).toEqual([{ promptId: 'cat', level: 3 }, { promptId: 'dog', level: 2 }]);
+    expect(wordClarity(s)).toEqual([{ promptId: 'cat', level: 3, improved: true }, { promptId: 'dog', level: 2 }]);
   });
   test('skips prompts never tried', () => {
     expect(wordClarity(createRound(['cat']))).toEqual([]);

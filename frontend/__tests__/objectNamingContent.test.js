@@ -8,10 +8,14 @@ import {
 const { items } = OBJECT_NAMING;
 
 describe('Object naming content (UC-11, BR-10)', () => {
-  test('ids are unique and there are enough level-1 items', () => {
+  test('all three levels have unique IDs and the original first round pool is preserved', () => {
+    expect(items).toHaveLength(57);
+    expect(objectItemIds()).toEqual([
+      'apple', 'banana', 'mango', 'ball', 'cat', 'dog', 'fish', 'duck',
+      'bird', 'car', 'book', 'milk', 'egg', 'sun', 'tree', 'house',
+    ]);
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
-    expect(objectItemIds(1).length).toBeGreaterThanOrEqual(6);
-    expect(objectItemIds(2)).toEqual([]);
+    expect(objectItemIds(4)).toEqual([]);
   });
 
   test.each(items.map((i) => [i.id, i]))('%s has both languages, accepted words and a clue', (_id, item) => {
@@ -43,14 +47,28 @@ describe('Object naming content (UC-11, BR-10)', () => {
     expect(hintText(objectItem('apple'), 'ur', 4)).toBe('میرے ساتھ بولیں: سیب');
   });
 
-  test('makeItem keeps accepted as a plain list of words', () => {
+  test('accepted variants remain a plain list of words', () => {
     expect(objectItem('cat').en.accepted).toEqual(['cat', 'kitty', 'kitten']);
     expect(Object.keys(objectItem('cat').en.accepted)).toEqual(['0', '1', '2']);
   });
 
-  test('has 10 to 16 items (task scope)', () => {
-    expect(items.length).toBeGreaterThanOrEqual(10);
-    expect(items.length).toBeLessThanOrEqual(16);
+  test.each([
+    [1, ['goat', 'peach', 'key']],
+    [2, ['zebra', 'pumpkin', 'ladder']],
+    [3, ['rhinoceros', 'cauliflower', 'microscope']],
+  ])('level %i keeps all three topics available before the age-five additions', (level, additions) => {
+    const core = objectItemIds(level, 3);
+    expect(core).toHaveLength(16);
+    expect(objectItemIds(level, 4)).toEqual(core);
+    expect(objectItemIds(level)).toEqual(core);
+    expect(objectItemIds(level, 99)).toEqual(core);
+    expect(new Set(objectItemIds(level, 5))).toEqual(new Set([...core, ...additions]));
+    expect(objectItemIds(level, 7)).toEqual(objectItemIds(level, 5));
+    for (const id of objectItemIds(level, 7)) expect(objectItem(id).level).toBe(level);
+    const topics = core.map((id) => objectItem(id).skill);
+    expect(topics.filter((value) => value === 'naming_objects')).toHaveLength(6);
+    expect(topics.filter((value) => value === 'naming_food')).toHaveLength(5);
+    expect(topics.filter((value) => value === 'naming_animals')).toHaveLength(5);
   });
 
   test('accepted words are unique, trimmed and in the right script', () => {

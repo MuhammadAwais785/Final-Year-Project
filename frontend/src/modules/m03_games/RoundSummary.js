@@ -40,7 +40,10 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
     {words.length > 0 && <View testID="word-list" style={styles.words}>
       <Text style={[textStyle('labelSm', language), styles.wordsTitle]}>{text.wordsTitle}</Text>
       {words.map((w, i) => <View key={`${w.word}-${i}`} testID="word-row" style={[styles.wordRow, language === 'ur' && styles.rowRtl]}>
-        <Text style={[textStyle('label', language), styles.wordText]}>{w.word}</Text>
+        <View style={styles.wordText}>
+          <Text style={[textStyle('label', language), styles.title]}>{w.word}</Text>
+          {w.improved && text.improved && <Text style={[textStyle('labelSm', language), styles.title]}>{text.improved}</Text>}
+        </View>
         <ClarityMeter level={w.level} label={text.clarityLabel(w.level)} />
       </View>)}
     </View>}
@@ -58,5 +61,5 @@ const styles = StyleSheet.create({
   wordsTitle: { color: colors.textMuted, textAlign: 'center' },
   wordRow: { flexDirection: 'row', gap: 12, paddingVertical: spacing.xs, borderTopWidth: 1, borderTopColor: colors.playLine, alignItems: 'center', justifyContent: 'space-between' },
   rowRtl: { flexDirection: 'row-reverse' },
-  wordText: { color: colors.childText, flexShrink: 1 },
+  wordText: { flexShrink: 1 },
 });

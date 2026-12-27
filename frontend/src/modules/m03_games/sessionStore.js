@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
 import { retainGoalHistory } from '../m01_onboarding/goalHistory';
+import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
 import { summarize } from './round';
 
 /**
@@ -13,10 +14,11 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // The child's local total keeps earned stars even when play stops mid-round (BR-28).
-const toSession = (childId, { activity, level, startedAt, endedAt, partial, round }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, partial, round, focused }) => {
   const { stars, practiced, correct } = summarize(round);
+  const id = createClientId();
   return {
-    clientId: createClientId(),
+    clientId: focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id,
     childId,
     activity,
     ...(LEVELS.includes(level) ? { level } : {}),

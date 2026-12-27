@@ -1,3 +1,5 @@
+import { pictureArea } from '../../../../backend/src/shared/namingCatalog';
+
 /**
  * Baseline screening checklist (FR-2): everyday objects the parent asks the child to name.
  * The version is saved with every baseline so results stay comparable when the list changes.
@@ -20,9 +22,7 @@ export const BASELINE_CHECKLIST = {
 };
 
 // Shared by the result breakdown and the suggested focus skill.
-export const AREA_OF_TASK = {
-  cat: 'naming_animals', dog: 'naming_animals', fish: 'naming_animals',
-  apple: 'naming_food', milk: 'naming_food',
-  ball: 'naming_objects', car: 'naming_objects', book: 'naming_objects', sun: 'naming_objects', house: 'naming_objects',
-};
-export const NAMING_AREAS = ['naming_objects', 'naming_animals', 'naming_food'];
+export const AREA_OF_TASK = Object.fromEntries(
+  BASELINE_CHECKLIST.tasks.map(({ id }) => [id, pictureArea[id]]),
+);
+export { NAMING_AREAS } from '../../../../backend/src/shared/namingCatalog';

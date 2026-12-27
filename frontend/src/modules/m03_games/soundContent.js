@@ -1,3 +1,4 @@
+import { natureItems } from '../../../../backend/src/shared/natureSounds';
 import { makeWordItem } from './itemShape';
 import { objectItem } from './objectNamingContent';
 
@@ -39,7 +40,7 @@ function makeWord(id) {
 }
 
 export const SOUND_IMITATION = {
-  version: 'v1',
+  version: 'v2',
   items: [
     makeSound('aa', 'aa',
       { accepted: ['aa', 'ah'], clue: 'Open your mouth wide.', startCue: 'Hold the sound “aa”.' },
@@ -68,13 +69,20 @@ export const SOUND_IMITATION = {
     makePair('na', 'نا'),
 
     ...['ball', 'cat', 'dog', 'fish', 'milk', 'sun'].map(makeWord),
+    ...natureItems.map(({ id, icon, level, en, ur, mode }) => ({
+      ...makeWordItem(id, en, ur, level), icon, mode,
+    })),
   ],
 };
 
-export const soundItem = (id) => SOUND_IMITATION.items.find((i) => i.id === id);
+const byId = new Map(SOUND_IMITATION.items.map((item) => [item.id, item]));
+export const soundItem = (id) => byId.get(id);
 
-export const soundItemIds = (level = 1) =>
-  SOUND_IMITATION.items.filter((i) => i.level === level).map((i) => i.id);
+export const soundItemIds = (level = 1, mode = 'speech') => SOUND_IMITATION.items
+  .filter((item) => item.level === level && (item.mode ?? 'speech') === mode)
+  .map((item) => item.id);
 
-/** Leaves out sounds most children of this age cannot say yet. An unknown age keeps them all. */
-export const soundIdsForAge = (ids, age) => ids.filter((id) => !(age < soundItem(id)?.minAge));
+export const soundIdsForAge = (ids, age) => ids.filter((id) => {
+  const item = soundItem(id);
+  return item && !(age < item.minAge);
+});

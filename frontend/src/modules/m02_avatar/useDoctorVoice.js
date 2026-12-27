@@ -64,5 +64,5 @@ export function useDoctorLine(text, language, { voice, soft = false, personalize
     pending.current = null;
     return stop();
   }, [stop]);
-  return { speaking, replay, stop: stopLine };
+  return { speaking, replay, stop: stopLine, say, inFront };
 }

@@ -26,6 +26,7 @@
  * @returns {{ level: number, unlocked: number[] }}
  */
 
+import { isSoundFocus } from '../../../../backend/src/shared/soundSessions';
 import { ACTIVITIES, DIFFICULTY, LEVELS } from '../../utils/constants';
 
 /** How many correct-in-a-row before we promote, and failed-in-a-row before we step down (from constants). */
@@ -56,7 +57,7 @@ function derivedUnlocked(history, startLevel) {
   return LEVELS.filter((l) => seen.has(l));
 }
 
-// Only imitation has a second content tier. Start with syllables only if the
+// Only imitation uses the baseline to skip level one. Start with syllables if the
 // child copied every sound and most of the full screening was scoreable.
 export function startingLevel(activity, map) {
   if (activity !== ACTIVITIES.SOUND_IMITATION || !map) return LEVELS[0];
@@ -139,7 +140,7 @@ export function sessionsToHistory(sessions = [], activity = null) {
   // Walk backwards so oldest sessions end up first and the most recent round ends up last.
   for (let i = sessions.length - 1; i >= 0; i--) {
     const s = sessions[i];
-    if (!s || s.partial) continue;
+    if (!s || s.partial || isSoundFocus(s)) continue;
     if (activity && s.activity !== activity) continue;
     if (!s.practiced || s.practiced <= 0) continue;
 

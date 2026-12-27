@@ -27,9 +27,17 @@ export function heardView(result) {
 /** One entry per prompt of the round, in order, with the best score across its attempts (UI-4 summary). */
 export function wordClarity(round) {
   const best = new Map();
+  const missed = new Set();
+  const improved = new Set();
   for (const a of round.attemptLog) {
+    if (a.status === 'incorrect') missed.add(a.promptId);
+    if (a.status === 'recognized' && missed.has(a.promptId) && Number.isFinite(a.score) && a.judgedBy !== 'parent') {
+      improved.add(a.promptId);
+    }
     const s = Number.isFinite(a.score) ? a.score : 0;
     best.set(a.promptId, Math.max(best.get(a.promptId) ?? 0, s));
   }
-  return [...new Set(round.promptIds)].filter((id) => best.has(id)).map((id) => ({ promptId: id, level: clarityLevel(best.get(id)) }));
+  return [...new Set(round.promptIds)].filter((id) => best.has(id)).map((id) => ({
+    promptId: id, level: clarityLevel(best.get(id)), ...(improved.has(id) ? { improved: true } : {}),
+  }));
 }

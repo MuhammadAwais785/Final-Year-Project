@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import serverCatalog from '../../backend/src/models/skillPrompts.json';
+import serverCatalog from '../../backend/src/models/skillPrompts';
 import { changeLifecycle, createDraft, finalizeGoals, needsGoalReview } from '../src/modules/m01_onboarding/goalPlan';
-import { DAY_MS, deadline, evaluateGoalsProgress, goalCatalog, validateGoals } from '../src/modules/m01_onboarding/goalRules';
+import { DAY_MS, deadline, evaluateGoalsProgress, goalCatalog, targetLimit, validateGoals } from '../src/modules/m01_onboarding/goalRules';
 import { getGoals, saveGoals } from '../src/modules/m01_onboarding/goalsStore';
 import { goalReachedBy } from '../src/modules/m01_onboarding/goalMilestone';
 import { getPracticeHistory, mergeSyncedSessions } from '../src/modules/m03_games/sessionStore';
@@ -38,6 +38,10 @@ beforeEach(async () => { await AsyncStorage.clear(); });
 test('the app and server agree on every playable prompt for every skill', () => {
   const sorted = (catalog) => Object.fromEntries(Object.entries(catalog).map(([k, ids]) => [k, [...ids].sort()]));
   expect(sorted(goalCatalog)).toEqual(sorted(serverCatalog));
+  expect(targetLimit('naming_objects')).toBe(6);
+  expect(targetLimit('naming_animals')).toBe(5);
+  expect(targetLimit('naming_food')).toBe(5);
+  expect(targetLimit('colours')).toBe(10);
   expect(validateGoals(goals).valid).toBe(true);
 });
 

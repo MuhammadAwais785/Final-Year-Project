@@ -62,11 +62,11 @@ function speakWithEvents(speech, text, options, request) {
 
 // Recheck installed voices for every prompt. A family can change the device's
 // offline voices between plays, even while this screen stays mounted.
-export async function speakOffline(speech, text, language, { soft, volume }, request) {
+export async function speakOffline(speech, text, language, { soft, volume, playbackRate = 1 }, request) {
   const selected = chooseVoice(await speech?.getAvailableVoices(language), language);
   if (!selected || !request.live()) return false;
   const { RATE, PITCH } = VOICE.BY_LANGUAGE[language];
-  const rate = (Platform.OS === 'ios' ? 0.5 : 1) * (soft ? RATE * 0.9 : RATE);
+  const rate = (Platform.OS === 'ios' ? 0.5 : 1) * (soft ? RATE * 0.9 : RATE) * playbackRate;
   if (speech.speakOffline) {
     return speech.speakOffline(text, language, selected.identifier, rate, PITCH, volume);
   }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import ChildPage from '../../components/ChildPage';
@@ -18,7 +18,8 @@ import DoctorPrompt from '../m02_avatar/DoctorPrompt';
 import HeardCard from './HeardCard';
 import ListenControl from './ListenControl';
 import { resolveSpeechTurn } from './speechTurn';
-import { cancelListening, listenForPrompt } from './playPrompt';
+import { cancelListening } from './playPrompt';
+import { startPromptCapture } from './promptCapture';
 import PromptCard from './PromptCard';
 import { wordsToReview } from '../m06_difficulty/nextDifficulty';
 import * as defaultHelper from './helperStore';
@@ -31,9 +32,10 @@ import RoundSummary from './RoundSummary';
 import { recognizer as defaultRecognizer } from './speech';
 
 // Saves a round as a session. Failures are swallowed: a storage problem must not break the game (UC-5 POST-1).
-const persist = (sessions, childId, activity, level, startedAt, endedAt, state, partial, onSessionSaved) => {
+const persist = (sessions, childId, content, level, startedAt, endedAt, state, partial, onSessionSaved) => {
   const payload = {
-    activity,
+    activity: content.activity,
+    ...(content.focused ? { focused: true } : {}),
     ...(level !== undefined ? { level } : {}),
     startedAt,
     endedAt,
@@ -47,7 +49,8 @@ const persist = (sessions, childId, activity, level, startedAt, endedAt, state, 
 
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
- * `content` is { itemById(id), itemIds(level), text: { en, ur }, activity, scoreByLevel? }; PromptCard shows an icon or a swatch.
+ * `content` supplies itemById(id), itemIds(level, age), text, activity and optional showTranslation.
+ * evaluateAnswer?(result, item, language) can check the complete spoken phrase before awarding stars.
  * scoreByLevel: the recogniser gets the item's level so it uses level thresholds (sound imitation, BR-16).
  * Owns the round state and the listen loop: listen -> applyResult -> feedback.
  * 'ready' offers the same prompt without a miss. 'paused' holds the round until resume.
@@ -70,6 +73,7 @@ export default function SpeechGameScreen({
   rewards,
   sessions = defaultSessions,
   onSessionSaved,
+  onPlayAgain,
   onDone,
   onExit,
   helper = defaultHelper,
@@ -77,7 +81,8 @@ export default function SpeechGameScreen({
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = content.text[language];
-  const ids = itemIds ?? content.itemIds();
+  const ids = useMemo(() => itemIds ?? content.itemIds(level, child?.age),
+    [itemIds, content, level, child?.age]);
 
   const newRound = (avoid) => {
     // Preserve level and age filters. The first round brings missed words to
@@ -106,8 +111,12 @@ export default function SpeechGameScreen({
   const exitedRef = useRef(false); // once the child leaves, the mic never opens again
   const item = shownId ? content.itemById(shownId) : null;
   const doctor = useDoctorVoice(language, voice);
-  const { speaking, say, stop } = doctor;
-  const askLine = (it) => (content.promptLine ? content.promptLine(it, language, text) : text.ask);
+  const { speaking, say, stop, inFront } = doctor;
+  const askLine = (it, slow = false) => ({
+    text: content.promptLine ? content.promptLine(it, language, text, roundRef.current.index) : text.ask,
+    reference: content.reference?.(it),
+    slow: slow || (content.focused === true && roundRef.current.index === 0),
+  });
   const pendingLineRef = useRef(item ? askLine(item) : null); // prompt line still to speak before listening
   const feedbackRequest = useRef(null);
   const [listenKey, setListenKey] = useState(0); // bumped to restart the listen after a replay
@@ -156,32 +165,25 @@ export default function SpeechGameScreen({
 
   useEffect(() => {
     if (phase !== 'listening' || !item) return undefined;
-    let active = true;
+    const line = pendingLineRef.current;
     invitedDuringTurn.current = false;
-    (async () => {
-      const line = pendingLineRef.current;
-      pendingLineRef.current = null;
-      if (line) await say(line); // the Doctor finishes first...
-      if (!active || exitedRef.current) return;
-      await stop(); // ...and is silent before the mic opens (otherwise it hears him)
-      if (!active || exitedRef.current) return;
-      const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, {
-        childId: child?._id,
-        level: content.scoreByLevel ? item.level : undefined,
-        onPhase: (stage) => {
-          if (active && !exitedRef.current) setCapturePhase(stage);
-        },
-      });
-      if (!active || exitedRef.current || !result) return; // cancelled or replaced: not a miss
-      if (result.status === 'no_response' && invitedDuringTurn.current) {
-        setPhase('ready');
-        return;
-      }
-      dismissInvitation();
-      finishTurn(result);
-    })();
-    return () => { active = false; };
-  }, [phase, item, language, recognizer, say, stop, listenKey, content.scoreByLevel, child?._id, dismissInvitation, finishTurn, setPhase]);
+    return startPromptCapture({
+      recognizer, item, language, line, say, stop, inFront, childId: child?._id,
+      level: content.scoreByLevel ? item.level : undefined,
+      // A replay replaces the line immediately, even before effect cleanup.
+      isCurrent: () => !exitedRef.current && phaseRef.current === 'listening' && pendingLineRef.current === line,
+      onStage: setCapturePhase,
+      onInterrupt: () => setPhase('ready'),
+      onAnswer: (result) => {
+        if (result.status === 'no_response' && invitedDuringTurn.current) {
+          setPhase('ready');
+          return;
+        }
+        dismissInvitation();
+        finishTurn(content.evaluateAnswer ? content.evaluateAnswer(result, item, language) : result);
+      },
+    });
+  }, [phase, item, language, inFront, recognizer, say, stop, listenKey, content, child?._id, dismissInvitation, finishTurn, setPhase]);
 
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -215,7 +217,7 @@ export default function SpeechGameScreen({
     // If the family leaves during a rest, time spent on the pause screen
     // must not extend the saved session.
     const end = pausedAt.current ?? now();
-    persist(sessions, childId, content.activity, level, startedAtRef.current, end, state, !state.finished, (saved) => {
+    persist(sessions, childId, content, level, startedAtRef.current, end, state, !state.finished, (saved) => {
       if (state.finished) {
         goalReachedBy(saved).then((reached) => {
           if (reached && mountedRef.current && roundRef.current === state) setGoalReached(true);
@@ -238,6 +240,7 @@ export default function SpeechGameScreen({
   const listenAgain = () => {
     if (!betweenAttempts()) return;
     attention.dismiss();
+    pendingLineRef.current = null; // the mic button goes straight to the child's turn
     setPhase('listening');
   };
 
@@ -250,6 +253,7 @@ export default function SpeechGameScreen({
   };
 
   const next = () => {
+    if (exitedRef.current || !['correct', 'moving_on'].includes(phaseRef.current)) return;
     const state = roundRef.current;
     if (state.finished) {
       setPhase('done');
@@ -296,7 +300,9 @@ export default function SpeechGameScreen({
   const summary = summarize(round);
   const stars = startStars + visitStars;
   const total = round.promptIds.length;
-  const words = phase === 'done' ? wordClarity(round).map((w) => ({ word: content.itemById(w.promptId)[language].word, level: w.level })) : [];
+  const words = phase === 'done' ? wordClarity(round).map((w) => ({
+    word: content.itemById(w.promptId)[language].word, level: w.level, improved: w.improved,
+  })) : [];
   const rtl = language === 'ur';
 
   const message = view?.message ?? text.ask;
@@ -317,17 +323,19 @@ export default function SpeechGameScreen({
     return () => { feedbackRequest.current = null; };
   }, [view, speakFeedback]);
 
-  // Replay: while listening, stop the mic, say the prompt again, then listen again.
-  const replay = () => {
+  // A replay costs no attempt. The bubble replays feedback after a miss,
+  // while the slow button always models the current target from the start.
+  const replay = (slow = false) => {
+    const current = phaseRef.current;
+    if (!item || exitedRef.current || current === 'paused' || current === 'done') return;
     attention.dismiss();
-    if (phaseRef.current === 'listening') {
-      cancelListening(recognizer);
-      setCapturePhase('preparing');
-      pendingLineRef.current = item ? askLine(item) : null;
+    if (current === 'listening' || current === 'ready' || (slow && current === 'retry')) {
+      pendingLineRef.current = askLine(item, slow);
+      if (current === 'listening') cancelListening(recognizer);
       stop();
+      setPhase('listening');
       setListenKey((k) => k + 1);
-    } else if (phaseRef.current === 'ready') speakFeedback(askLine(item));
-    else speakFeedback(message, view?.personalized);
+    } else speakFeedback(message, view?.personalized);
   };
 
   // The round's "listening" phase spans the whole turn. Only the recorder
@@ -338,6 +346,10 @@ export default function SpeechGameScreen({
     <ActionButton testID="next" title={text.next} variant="play" language={language} onPress={next}
       leading={<ParentIcon name="chevron" rtl={rtl} color={colors.card} />} />;
 
+  const slowAction = content.slowReplay && ['ready', 'listening', 'retry'].includes(phase) &&
+    <ActionButton testID="slow-replay" title={text.slow} variant="soft" language={language}
+      leading={<ParentIcon name="speaker" />} onPress={() => replay(true)} />;
+
   return <ChildPage language={language} exitLabel={text.exit} onExit={exit}
     header={phase !== 'done' && <CameraControl attention={attention} language={language} />}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
@@ -347,12 +359,15 @@ export default function SpeechGameScreen({
     {saveFailed && <RewardSaveNotice language={language} />}
 
     {phase === 'paused' ? <AttentionPause language={language} onResume={resume} /> : phase === 'done'
-      ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone} goalReached={goalReached} voice={voice} onPlayAgain={playAgain} onDone={onDone} />
+      ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone}
+          goalReached={goalReached} voice={voice} onPlayAgain={onPlayAgain ? () => onPlayAgain(stars) : playAgain}
+          onDone={onDone} />
       : <>
-        <PromptCard item={item} language={language} stars={view?.earned} animate={animate} />
+        <PromptCard item={item} language={language} showTranslation={content.showTranslation}
+          stars={view?.earned} animate={animate} />
         {view?.heard && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
-        <DoctorPrompt variant="game" message={attention.message || message} language={language} speaking={speaking} onReplay={replay}
-          gesture={attention.gesture || gesture} hint={view?.hint && !attention.message} action={nextAction} />
+        <DoctorPrompt variant="game" message={attention.message || message} language={language} speaking={speaking} onReplay={() => replay()}
+          gesture={attention.gesture || gesture} hint={view?.hint && !attention.message} action={nextAction || slowAction} />
         {!nextAction && <ListenControl stage={stage} label={stage ? text[stage] : text.speak} language={language} onPress={listenAgain} />}
         {showHelper && <View testID="helper-right"><HoldToExitButton label={text.helperRight} hint={text.helperHint} language={language} onExit={helperSaidIt} /></View>}
       </>}

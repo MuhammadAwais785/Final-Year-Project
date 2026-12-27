@@ -1,6 +1,6 @@
 // The server is deployed independently of the mobile bundle. Only known
 // activity + prompt pairs can count toward a skill. No spoken text is needed.
-const prompts = require('../models/skillPrompts.json');
+const prompts = require('../models/skillPrompts');
 
 const areas = new Map();
 for (const [skill, ids] of Object.entries(prompts)) {

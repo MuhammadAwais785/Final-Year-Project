@@ -51,7 +51,7 @@ describe('Urdu Roman spellings', () => {
   test.each(games.map((g) => [g.version, g]))('every Urdu item has a roman list (%s)', (_v, game) => {
     for (const item of game.items) {
       expect(item.ur.roman.length).toBeGreaterThan(0);
-      for (const r of item.ur.roman) expect(r).toMatch(/^[a-z]+$/);
+      for (const r of item.ur.roman) expect(r).toMatch(item.mode === 'nature' && item.level > 1 ? /^[a-z]+ [a-z]+$/ : /^[a-z]+$/);
     }
   });
 

@@ -45,6 +45,36 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     await p;
   });
 
+  test('the slow reference finishes before speech and preserves the voice pitch', async () => {
+    const player = { play: jest.fn(async () => ({ stop: jest.fn() })) };
+    const speech = fakeSpeech();
+    const voice = createDoctorVoice(speech, { player });
+    const result = voice.speakPrompt('meow', 'en', { reference: 42, slow: true });
+    await flush();
+    expect(player.play).toHaveBeenCalledWith(42, expect.objectContaining({ playbackRate: VOICE.SLOW_RATE }));
+    expect(speech.speak).not.toHaveBeenCalled();
+    player.play.mock.calls[0][1].onEnd();
+    await flush();
+    const { RATE, PITCH } = VOICE.BY_LANGUAGE.en;
+    expect(speech.speak).toHaveBeenCalledWith('meow', expect.objectContaining({ rate: RATE * VOICE.SLOW_RATE, pitch: PITCH }));
+    speech.emit('finish', 'u1');
+    await expect(result).resolves.toBe(true);
+  });
+
+  test('cancellation during the reference never starts the spoken model', async () => {
+    const stop = jest.fn();
+    const player = { play: jest.fn(async () => ({ stop })) };
+    const speech = fakeSpeech();
+    const voice = createDoctorVoice(speech, { player });
+    const result = voice.speakPrompt('meow', 'en', { reference: 42 });
+    await flush();
+    await voice.stopSpeaking();
+    player.play.mock.calls[0][1].onEnd();
+    await expect(result).resolves.toBe(false);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+
   test('uses the locale the device offers, and a soft line is quieter', async () => {
     const speech = fakeSpeech({ voices: { en: [{ language: 'en_GB', identifier: 'gb-local' }] } });
     const voice = createDoctorVoice(speech);
