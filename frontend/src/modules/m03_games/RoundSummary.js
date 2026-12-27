@@ -17,7 +17,7 @@ import { pickPraise } from './rewardText';
  * `words` ([{ word, level }], optional) is a small per-word clarity list for the grown-up (task 19); the word is in the child's language.
  */
 export default function RoundSummary({ summary, words = [], language, text = NAMING_TEXT[language], milestone = false, goalReached = false, onPlayAgain, onDone, voice }) {
-  const [praise] = useState(() => pickPraise(language)); // picked once so it does not change on re-render
+  const [praise] = useState(() => summary.stars > 0 ? pickPraise(language) : text.effort);
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
     <Meadow style={[styles.scene, language === 'ur' && styles.rowRtl]}>

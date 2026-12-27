@@ -3,8 +3,9 @@ import { AccessibilityInfo } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import HoldToExitButton from '../src/components/HoldToExitButton';
 import StarCounter from '../src/components/StarCounter';
-import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
+import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import { getHelperMode, setHelperMode } from '../src/modules/m03_games/helperStore';
+import PromptCard from '../src/modules/m03_games/PromptCard';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
 
@@ -90,7 +91,7 @@ test('missed words of the last round come back into the new round (FR-17)', asyn
       <ObjectNamingScreen recognizer={createMockRecognizer({ script: Array(6).fill('recognized') })} roundSize={6} helper={helperOn(false)} sessions={sessions} rewards={{ addStars: jest.fn(async () => ({})) }} />
     </WithChild></ChildProfileProvider>);
   });
-  const card = () => tree.root.findAll((n) => n.props.item && n.props.correct !== undefined)[0]?.props.item.id;
+  const card = () => tree.root.findByType(PromptCard).props.item.id;
   for (let i = 0; i < 6; i++) {
     shown.push(card());
     await wait();

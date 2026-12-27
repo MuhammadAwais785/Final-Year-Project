@@ -1,29 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing } from 'react-native';
-import { useScreenInFront } from '../../navigation/useScreenInFront';
-
-function useMotionAllowed() {
-  const inFront = useScreenInFront();
-  const [active, setActive] = useState(() => !AppState.currentState || AppState.currentState === 'active');
-  const [reduced, setReduced] = useState(true);
-  useEffect(() => {
-    let pending = true;
-    const preference = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => {
-      pending = false;
-      setReduced(value);
-    });
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((value) => { if (pending) setReduced(value); })
-      .catch(() => {}); // Stay still if the device cannot report its setting.
-    const app = AppState.addEventListener('change', (state) => setActive(state === 'active'));
-    return () => {
-      pending = false;
-      preference?.remove();
-      app?.remove();
-    };
-  }, []);
-  return inFront && active && !reduced;
-}
+import { Animated, Easing } from 'react-native';
+import useMotionAllowed from '../../hooks/useMotionAllowed';
 
 // Each track owns its native animation. Changing the line must not restart
 // the wave, and changing the gesture must not interrupt the speaking rhythm.
@@ -60,7 +37,7 @@ export default function useDoctorMotion(pose, speaking, animateIdle, unit) {
 
   const { blink, breath, speechMotion } = useMemo(() => {
     // Two slow breaths and two short, unevenly spaced blinks per cycle.
-    const blink = idle.interpolate({
+    const idleBlink = idle.interpolate({
       inputRange: [0, 0.31, 0.316, 0.326, 0.332, 0.85, 0.856, 0.866, 0.872, 1],
       outputRange: [0, 0, 1, 1, 0, 0, 1, 1, 0, 0],
     });
@@ -68,7 +45,7 @@ export default function useDoctorMotion(pose, speaking, animateIdle, unit) {
     const talking = opening.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] });
     return {
       breath: track(idle, [0, -1, -3, -4, -3, -1, 0, -1, -3, -4, -3, -1, 0].map((n) => n * unit)),
-      blink,
+      blink: idleBlink,
       speechMotion: {
         talking, smiling: Animated.subtract(1, talking),
         jaw: opening.interpolate({ inputRange: [0, 1], outputRange: [0.25, 1] }),

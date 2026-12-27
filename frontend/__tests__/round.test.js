@@ -355,6 +355,11 @@ describe('pickPrompts avoid: a shuffle that would open with the avoided id (BR-1
 
 describe('withReview (FR-17)', () => {
   const { withReview } = require('../src/modules/m03_games/round');
+  test('keeps a missed word already at the end when filling other review slots', () => {
+    const round = createRound(['book', 'car', 'egg']);
+    expect(withReview(round, ['sun', 'egg', 'sun']).promptIds).toEqual(['book', 'sun', 'egg']);
+    expect(round.promptIds).toEqual(['book', 'car', 'egg']);
+  });
   test('fills from the end, never the prompt on screen, without repeats', () => {
     const r = { ...createRound(['a', 'b', 'c', 'd']), index: 1 };
     expect(withReview(r, ['x', 'y', 'z']).promptIds).toEqual(['a', 'b', 'y', 'x']);

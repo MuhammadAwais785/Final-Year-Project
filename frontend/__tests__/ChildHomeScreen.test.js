@@ -69,7 +69,40 @@ describe('ChildHomeScreen (UI-06)', () => {
     GAMES.forEach((game) => {
       ReactTestRenderer.act(() => root.findByProps({ testID: `game-${game.id}` }).props.onPress());
     });
-    expect(onSelectGame.mock.calls).toEqual([['object_naming'], ['colour_matching'], ['sound_imitation']]);
+    expect(onSelectGame.mock.calls).toEqual([['object_naming', 0], ['colour_matching', 0], ['sound_imitation', 0]]);
+  });
+
+  test('the map shows actual stars, keeps earlier stars separate and launches the current level', async () => {
+    const onSelectGame = jest.fn();
+    const levels = { colour_matching: { level: 2, unlocked: [1, 2] } };
+    const root = await render({ name: 'Ali', language: 'en' }, {
+      stars: 12, byActivity: { colour_matching: 3, sound_imitation: 1 }, levels, onSelectGame,
+    });
+    await ReactTestRenderer.act(async () => { root.findByProps({ testID: 'open-star-map' }).props.onPress(); });
+    expect(tileLabel(root, 'map-game-colour_matching')).toBe('Colours, 3 stars, Level 2, Level 3, locked');
+    expect(tileLabel(root, 'map-game-sound_imitation')).toContain('1 star');
+    expect(tileLabel(root, 'map-game-blow_balloon')).toContain('0 stars');
+    expect(root.findAllByType(Text).some((t) => t.props.children === 'Earlier stars included · 8')).toBe(true);
+    await ReactTestRenderer.act(async () => { root.findByProps({ testID: 'map-game-colour_matching' }).props.onPress(); });
+    expect(onSelectGame).toHaveBeenCalledWith('colour_matching', 12);
+    await ReactTestRenderer.act(async () => { root.findByProps({ testID: 'close-star-map' }).props.onPress(); });
+    expect(root.findAllByType(GameTile)).toHaveLength(4);
+  });
+
+  test('the map follows the profile language', async () => {
+    const root = await render({ name: 'علی', language: 'ur' }, { stars: 1, byActivity: { object_naming: 1 } });
+    await ReactTestRenderer.act(async () => { root.findByProps({ testID: 'open-star-map' }).props.onPress(); });
+    expect(tileLabel(root, 'map-game-object_naming')).toBe('یہ کیا ہے؟، 1 ستارہ');
+    expect(tileLabel(root, 'map-game-blow_balloon')).toBe('غبارہ پھلائیں، 0 ستارے');
+  });
+
+  test('an unreadable balance offers a retry instead of invented game totals', async () => {
+    const onRefreshStars = jest.fn(async () => {});
+    const root = await render({ name: 'Ali', language: 'en' }, { starsUnavailable: true, onRefreshStars });
+    await ReactTestRenderer.act(async () => { root.findByProps({ testID: 'open-star-map' }).props.onPress(); });
+    expect(root.findAllByProps({ testID: 'activity-map' })).toHaveLength(0);
+    await ReactTestRenderer.act(async () => { await root.findByProps({ testID: 'retry-star-map' }).props.onPress(); });
+    expect(onRefreshStars).toHaveBeenCalledTimes(1);
   });
 
   test('shows level pills only for games that have a level (FR-9)', async () => {
@@ -107,7 +140,7 @@ describe('ChildHomeScreen (UI-06)', () => {
     const root = await render({ name: 'Ali', language: 'en' });
     const buttons = root.findAll((n) => n.props.accessibilityRole === 'button' && typeof n.type === 'string');
     const labels = buttons.map((b) => b.props.accessibilityLabel);
-    expect(labels.sort()).toEqual(['Blow the balloon', 'Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'What is this?']);
+    expect(labels.sort()).toEqual(['Blow the balloon', 'Colours', 'Copy the sound', 'Grown-ups: hold to exit', 'Hear it again', 'Star map, 0 stars', 'What is this?']);
   });
 });
 

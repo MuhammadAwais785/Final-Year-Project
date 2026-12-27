@@ -4,7 +4,8 @@ import React from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import SpeechBubble from '../src/components/SpeechBubble';
-import DoctorAvatar, { DOCTOR_ASPECT } from '../src/modules/m02_avatar/DoctorAvatar';
+import { DOCTOR_ASPECT } from '../src/modules/m02_avatar/DoctorCharacter';
+import DoctorAvatar from '../src/modules/m02_avatar/DoctorAvatar';
 
 const flat = (node) => StyleSheet.flatten(node.props.style);
 

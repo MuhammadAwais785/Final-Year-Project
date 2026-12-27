@@ -30,11 +30,16 @@ export function pickPrompts(ids, count, random = Math.random, avoid, order) {
  * Words already in the round are not added twice; the round keeps its length.
  */
 export function withReview(state, reviewIds = []) {
-  const add = reviewIds.filter((id) => !state.promptIds.includes(id));
+  const review = new Set(reviewIds);
+  const add = [...review].filter((id) => !state.promptIds.includes(id));
   if (state.finished || add.length === 0) return state;
   const promptIds = [...state.promptIds];
   let changed = false;
-  for (let i = promptIds.length - 1; i > state.index && add.length > 0; i--) { promptIds[i] = add.shift(); changed = true; }
+  for (let i = promptIds.length - 1; i > state.index && add.length > 0; i--) {
+    if (review.has(promptIds[i])) continue;
+    promptIds[i] = add.shift();
+    changed = true;
+  }
   return changed ? { ...state, promptIds } : state;
 }
 

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import ParentIcon from '../../components/ParentIcon';
 import { TONES } from '../../components/GameTile';
 import { colors, fonts, radius, spacing, typography } from '../../theme';
-import { LEVELS } from '../../utils/constants';
+import { levelStates } from './levelBadgesText';
 
 /**
  * One small pill per difficulty level (FR-9): the current level is filled with the tile's tone,
@@ -11,16 +11,14 @@ import { LEVELS } from '../../utils/constants';
  * the current level (BR-14, BR-18). The pills are hidden from accessibility; the game tile speaks the level.
  */
 export default function LevelBadges({ level, unlocked = [], language = 'en', tone = 'sky' }) {
-  if (!LEVELS.includes(level)) return null;
-  const open = Array.isArray(unlocked) ? unlocked : [];
+  const states = levelStates(level, unlocked);
+  if (!states.length) return null;
   const filled = (TONES[tone] ?? TONES.sky).text;
   return <View
     importantForAccessibility="no-hide-descendants"
     accessibilityElementsHidden
     style={[styles.row, language === 'ur' && styles.rowRtl]}>
-    {LEVELS.map((n) => {
-      const current = n === level;
-      const locked = !current && !open.includes(n);
+    {states.map(({ n, current, locked }) => {
       const pillStyle = current ? { backgroundColor: filled } : locked ? styles.locked : styles.open;
       const textColor = current ? styles.onCurrent : locked ? styles.onLocked : styles.onOpen;
       return <View key={n} testID={`level-${n}`} style={[styles.pill, pillStyle]}>

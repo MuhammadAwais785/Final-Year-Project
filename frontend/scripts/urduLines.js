@@ -17,13 +17,15 @@ function collectUrduLines() {
   const { PRAISE } = load('m03_games/rewardText');
   const { BREAK_TEXT } = load('m07_intervention/calmingBreakText');
   const { doctorGreeting, GREETING_PERIODS } = load('m02_avatar/doctorGreeting');
+  const { doctorFeedback } = load('m02_avatar/doctorFeedback');
   const { REST } = load('m03_games/homeText');
 
   const lines = new Set();
   const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
 
   // Feedback spoken after each try (SpeechGameScreen).
-  ['unclear', 'tryAgain', 'correct', 'movingOn'].forEach((key) => add(GAME_TEXT.ur[key]));
+  ['unclear', 'movingOn', 'effort'].forEach((key) => add(GAME_TEXT.ur[key]));
+  ['correct', 'retry'].forEach((kind) => add(doctorFeedback(kind, 'ur').message));
   [NAMING_TEXT, COLOUR_TEXT, SOUND_TEXT].forEach((t) => add(t.ur.ask));
 
   // Include each hint and the final supported answer (BR-13, UC-15).

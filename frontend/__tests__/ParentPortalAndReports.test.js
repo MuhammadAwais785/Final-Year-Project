@@ -9,7 +9,7 @@ import * as reportsApi from '../src/api/reports';
 import * as syncApi from '../src/api/sync';
 import { AuthProvider } from '../src/context/AuthContext';
 import { ChildProfileProvider, useChildProfile } from '../src/context/ChildProfileContext';
-import { ChildProfileProvider as ReportProfile } from '../test-utils/childProfile';
+import { ChildProfileProvider as ScreenProfile } from '../test-utils/childProfile';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import AccountSettingsScreen from '../src/modules/m01_onboarding/AccountSettingsScreen';
 import ParentPortalScreen from '../src/modules/m01_onboarding/ParentPortalScreen';
@@ -65,10 +65,10 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     jest.spyOn(syncApi, 'getSyncStatus').mockResolvedValue({ data: {} });
     const mount = (child) => act(async () => {
       tree = ReactTestRenderer.create(
-        <AuthProvider><LanguageProvider><ChildProfileProvider>
+        <AuthProvider><LanguageProvider><ScreenProfile>
           <SetChild child={child} />
           <ParentPortalScreen language="en" onBack={jest.fn()} onNavigate={jest.fn()} />
-        </ChildProfileProvider></LanguageProvider></AuthProvider>,
+        </ScreenProfile></LanguageProvider></AuthProvider>,
       );
     });
     let tree;
@@ -189,9 +189,9 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => {
       tree = ReactTestRenderer.create(
         <LanguageProvider>
-          <ReportProfile>
+          <ScreenProfile>
             <ReportsScreen childId="c1" language="ur" offline />
-          </ReportProfile>
+          </ScreenProfile>
         </LanguageProvider>,
       );
     });
@@ -228,10 +228,10 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => {
       tree = ReactTestRenderer.create(
         <LanguageProvider>
-          <ReportProfile>
+          <ScreenProfile>
             <SetChild child={{ _id: 'c1', name: 'Ali', age: 5, language: 'en' }} />
             <ReportsScreen language="en" onBack={jest.fn()} />
-          </ReportProfile>
+          </ScreenProfile>
         </LanguageProvider>,
       );
     });

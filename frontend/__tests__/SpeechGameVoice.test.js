@@ -29,7 +29,6 @@ function setup() {
   const voice = {
     speakLine: jest.fn(async (text) => { log.push(`speak:${text}`); }),
     stopSpeaking: jest.fn(async () => { log.push('stop'); }),
-    hasVoice: jest.fn(async () => true),
   };
   const recognizer = createMockRecognizer({ script: [] });
   const recognize = recognizer.recognize;
@@ -83,7 +82,7 @@ describe('speech game voice (FR-5, SI-3)', () => {
   test('object naming speaks the question, and Urdu speaks in Urdu', async () => {
     const { log, voice, recognizer } = setup();
     await render({ Screen: ObjectNamingScreen, voice, recognizer, language: 'ur' });
-    expect(voice.speakLine).toHaveBeenCalledWith('یہ کیا ہے؟', 'ur', undefined);
+    expect(voice.speakLine).toHaveBeenCalledWith('یہ کیا ہے؟', 'ur', expect.objectContaining({ owner: expect.any(Object) }));
     expect(log.indexOf('listen')).toBeGreaterThan(0);
   });
 
@@ -105,9 +104,10 @@ describe('speech game voice (FR-5, SI-3)', () => {
     const { voice, recognizer } = setup();
     await render({ voice, recognizer });
     await wait();
-    expect(bubble().props.text).toBe('Great job!');
+    expect(bubble().props.text).toBe('Great job, Ali!');
     const lines = voice.speakLine.mock.calls.map((c) => c[0]);
-    expect(lines).toContain('Great job!');
+    expect(lines).toContain('Great job, Ali!');
+    expect(voice.speakLine).toHaveBeenLastCalledWith(bubble().props.text, 'en', expect.objectContaining({ personalized: true }));
     expect(root().findByType(DoctorAvatar).props.speaking).toBe(false); // fake voice has finished
   });
 

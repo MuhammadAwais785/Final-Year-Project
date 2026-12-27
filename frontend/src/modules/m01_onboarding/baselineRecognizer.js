@@ -21,7 +21,7 @@ export class BaselineRecognizer {
     clearTimeout(run.timer);
     run.interrupt(null);
     if (run.listening) this.recognizer.cancel();
-    if (run.speaking) this.voice.stopSpeaking();
+    if (run.speaking) this.voice.stopSpeaking(run);
   }
 
   async ask({ childId, task, language, manual, onPhase }) {
@@ -42,9 +42,9 @@ export class BaselineRecognizer {
       if (!manual) {
         phase('speaking');
         run.speaking = true;
-        const played = await this.voice.speakPrompt(promptLine(task, language), language, { isActive: live });
+        const played = await this.voice.speakPrompt(promptLine(task, language), language, { isActive: live, owner: run });
         if (!live()) return null;
-        await this.voice.stopSpeaking();
+        await this.voice.stopSpeaking(run);
         run.speaking = false;
         if (!live()) return null;
         if (!played) return { manual: true };

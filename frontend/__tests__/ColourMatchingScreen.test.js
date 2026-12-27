@@ -69,7 +69,7 @@ describe('colour matching game (UC-12)', () => {
     await render(['recognized']);
     const first = shownColour().id;
     await wait();
-    expect(bubble()).toBe('Great job!');
+    expect(bubble()).toBe('Great job, Ali!');
     expect(has('correct-tick')).toBe(true);
     expect(root().findByType(StarCounter).props.count).toBe(2);
     expect(root().findByProps({ testID: 'next' }).props.title).toBe('Next colour');
@@ -81,7 +81,7 @@ describe('colour matching game (UC-12)', () => {
     await render(['incorrect', 'incorrect']);
     const colour = shownColour();
     await wait();
-    expect(bubble()).toBe("Nice try! Let's try again.");
+    expect(bubble()).toBe("Ali, let's try again!");
     await press('listen-button');
     await wait();
     expect(bubble()).toBe(`It's something else. ${colour.en.clue}`);
@@ -97,7 +97,7 @@ describe('colour matching game (UC-12)', () => {
     expect(has('play-again')).toBe(true);
   });
 
-  test('saves the round stars once', async () => {
+  test('credits two correct turns to the colour game', async () => {
     const rewards = { addStars: jest.fn(async () => ({ milestoneJustReached: false })) };
     await render(['recognized', 'recognized'], { childId: 'kid-1', rewards, now: () => 5 });
     for (let i = 0; i < 2; i++) {
@@ -105,8 +105,9 @@ describe('colour matching game (UC-12)', () => {
       await press('next');
     }
     await wait(5000);
-    expect(rewards.addStars).toHaveBeenCalledTimes(1);
-    expect(rewards.addStars).toHaveBeenCalledWith('kid-1', 4, 5);
+    expect(rewards.addStars.mock.calls).toEqual([
+      ['kid-1', 2, 5, 'colour_matching'], ['kid-1', 2, 5, 'colour_matching'],
+    ]);
   });
 
   test('Urdu: own Text per script, Urdu label on the swatch', async () => {

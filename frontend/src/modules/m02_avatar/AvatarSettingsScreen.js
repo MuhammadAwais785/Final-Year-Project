@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import { Text } from 'react-native';
-import { appearanceError } from '../../../../backend/src/shared/avatarPolicy';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
 import OptionPicker from '../../components/OptionPicker';
@@ -15,7 +14,7 @@ import * as avatarStore from './avatarStore';
 import { AVATAR_TEXT, doctorName } from './avatarText';
 import DoctorPreview from './DoctorPreview';
 import DoctorWardrobe from './DoctorWardrobe';
-import { validateAvatar } from './validateAvatar';
+import useAvatarEditor from './useAvatarEditor';
 
 /**
  * Doctor settings (UC-6, BR-9). A draft belongs to one child and stays local
@@ -26,85 +25,34 @@ export default function AvatarSettingsScreen({ language: languageProp, onSaved, 
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile() || {};
   return <ParentPage title={AVATAR_TEXT[language].title} language={language} onBack={onBack}>
-    <AvatarEditor key={child?._id} child={child} store={store} language={language} onSaved={onSaved} />
+    {child?._id
+      ? <AvatarEditor key={child._id} child={child} store={store} language={language} onSaved={onSaved} />
+      : <ParentCard><FieldError language={language}>{AVATAR_TEXT[language].selectChild}</FieldError></ParentCard>}
   </ParentPage>;
 }
 
 function AvatarEditor({ child, language, store, onSaved }) {
-  const childId = child?._id;
   const t = AVATAR_TEXT[language];
-  const [phase, setPhase] = useState('loading');
-  const [reload, setReload] = useState(0);
-  const [draft, setDraft] = useState(null);
-  const [resetShown, setResetShown] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
-  const busy = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    let active = true;
-    mounted.current = true;
-    setPhase('loading');
-    const read = store.loadSavedAvatar || store.getAvatar;
-    read(childId).then((saved) => {
-      if (!active) return;
-      setDraft({ ...avatarStore.DEFAULT_AVATAR, ...saved, name: saved?.name || '' });
-      setPhase('ready');
-    }).catch(() => { if (active) setPhase('error'); });
-    return () => { active = false; mounted.current = false; };
-  }, [childId, store, reload]);
+  const { draft, phase, resetShown, errors, conflict, edit, reset, retry, save } =
+    useAvatarEditor({ childId: child._id, language, store, onSaved });
 
-  const edit = (field) => (value) => {
-    if (busy.current) return;
-    setDraft((last) => ({ ...last, [field]: value }));
-    setErrors((last) => ({ ...last, [field]: undefined }));
-    setSaveError(false);
-    setResetShown(false);
-  };
+  if (phase === 'loading' || phase === 'loadFailed') {
+    return <ParentLoading language={language} error={phase === 'loadFailed' && t.loadFailed} onRetry={retry} />;
+  }
 
-  const reset = () => {
-    if (busy.current) return;
-    setDraft({ name: '', background: avatarStore.DEFAULT_AVATAR.background, appearance: DEFAULT_APPEARANCE });
-    setErrors({});
-    setSaveError(false);
-    setResetShown(true);
-  };
-
-  const save = async () => {
-    if (busy.current) return; // a second tap before React re-renders
-    const result = validateAvatar(draft, language);
-    if (!result.ok) { setErrors(result.errors); return; }
-    busy.current = true;
-    setSaving(true);
-    setSaveError(false);
-    try {
-      const saved = await store.saveAvatar(childId, result.value);
-      if (mounted.current) onSaved?.(saved);
-    } catch {
-      if (mounted.current) setSaveError(true);
-    } finally {
-      busy.current = false;
-      if (mounted.current) setSaving(false);
-    }
-  };
-
-  if (phase !== 'ready') return <ParentLoading language={language} error={phase === 'error' && t.loadFailed}
-    onRetry={() => setReload((n) => n + 1)} />;
-
+  const saving = phase === 'saving';
   const { name, background, appearance = DEFAULT_APPEARANCE } = draft;
-  const conflict = appearanceError(appearance);
   const options = AVATAR.BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value], swatch: colors[value] }));
   const previewName = doctorName({ name: name.trim() }, language);
   return <>
     <DoctorPreview child={child} language={language} name={previewName} background={background} appearance={appearance} />
     <ParentCard>
       <DoctorWardrobe appearance={appearance} language={language} onChange={edit('appearance')}
-        disabled={saving} error={conflict && t.errors[conflict]} />
+        disabled={saving} error={conflict} />
     </ParentCard>
     <ParentCard>
       <TextField outlined editable={!saving} leading={<ParentIcon name="doctor" />} testID="avatar-name-input"
-        label={t.name} language={language} value={name} onChangeText={edit('name')} placeholder={t.namePlaceholder}
+        label={t.name} language={language} value={name} onChangeText={edit('name')} placeholder={t.defaultName}
         maxLength={AVATAR.NAME_MAX + 10} autoCorrect={false} error={errors.name} />
       <OptionPicker label={t.background} language={language} options={options} value={background} disabled={saving}
         onChange={edit('background')} error={errors.background} wrap />
@@ -113,7 +61,7 @@ function AvatarEditor({ child, language, store, onSaved }) {
       {resetShown && <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), { color: colors.brandInk }]}>
         {t.resetHint}
       </Text>}
-      <FieldError language={language}>{conflict ? t.fixLook : saveError && t.saveFailed}</FieldError>
+      <FieldError language={language}>{conflict ? t.fixLook : phase === 'saveFailed' && t.saveFailed}</FieldError>
       <ActionButton testID="save-avatar" language={language} variant="brand"
         title={saving ? t.saving : t.save} disabled={saving || !!conflict} onPress={save} />
     </ParentCard>

@@ -1,4 +1,4 @@
-import { containsBlockedWord } from '../src/modules/m02_avatar/blockedWords';
+import { containsBlockedWord } from '../../backend/src/shared/avatarNames';
 import { validateAvatar } from '../src/modules/m02_avatar/validateAvatar';
 import { AVATAR } from '../src/utils/constants';
 

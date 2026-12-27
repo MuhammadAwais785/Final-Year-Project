@@ -31,7 +31,6 @@ function slowVoice(log) {
       pending.push({ text, resolve });
     })),
     stopSpeaking: jest.fn(async () => { log.push('stop'); settleAll(); }),
-    hasVoice: jest.fn(async () => true),
   };
 }
 

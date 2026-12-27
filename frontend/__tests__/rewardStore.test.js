@@ -21,19 +21,19 @@ beforeEach(() => AsyncStorage.clear());
 
 describe('rewardStore', () => {
   test('starts at zero', async () => {
-    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 0, todayStars: 0, milestoneReachedToday: false });
+    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 0, todayStars: 0, milestoneReachedToday: false, byActivity: {} });
   });
 
   test('adds to the total and today', async () => {
     await addStars('a', 2, DAY1);
     const r = await addStars('a', 3, DAY1);
     expect(r).toMatchObject({ totalStars: 5, todayStars: 5, milestoneJustReached: false });
-    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 5, todayStars: 5, milestoneReachedToday: false });
+    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 5, todayStars: 5, milestoneReachedToday: false, byActivity: {} });
   });
 
   test('today resets on a new day but the total stays', async () => {
     await addStars('a', M, DAY1);
-    expect(await getRewards('a', DAY2)).toEqual({ totalStars: M, todayStars: 0, milestoneReachedToday: false });
+    expect(await getRewards('a', DAY2)).toEqual({ totalStars: M, todayStars: 0, milestoneReachedToday: false, byActivity: {} });
     const r = await addStars('a', 2, DAY2);
     expect(r).toMatchObject({ totalStars: M + 2, todayStars: 2 });
   });
@@ -78,12 +78,51 @@ describe('rewardStore', () => {
 
   test('a corrupt saved record reads as zero and is replaced on the next add', async () => {
     AsyncStorage.getItem.mockResolvedValueOnce('{not json');
-    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 0, todayStars: 0, milestoneReachedToday: false });
+    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 0, todayStars: 0, milestoneReachedToday: false, byActivity: {} });
     AsyncStorage.getItem.mockResolvedValueOnce('{not json');
     expect((await addStars('a', 2, DAY1)).totalStars).toBe(2);
   });
 
-  test('stars can never be removed (BR-28)', () => {
-    expect(Object.keys(store).sort()).toEqual(['addStars', 'getRewards']);
+  test('map reads wait for queued writes, including stars earned on the last turn', async () => {
+    const first = addStars('a', 1, DAY1, 'colour_matching');
+    const second = addStars('a', 2, DAY1, 'blow_balloon');
+    const last = addStars('a', 2, DAY1, 'colour_matching');
+    const snapshot = await getRewards('a', DAY2);
+    await Promise.all([first, second, last]);
+    expect(snapshot).toMatchObject({ totalStars: 5, todayStars: 0, byActivity: { colour_matching: 3, blow_balloon: 2 } });
+    expect((await getRewards('b', DAY2)).byActivity).toEqual({});
+  });
+
+  test('keeps old totals without inventing activity history', async () => {
+    await AsyncStorage.setItem('@silent_screen/rewards/a', JSON.stringify({ totalStars: 24 }));
+    await addStars('a', 2, DAY1, 'object_naming');
+    const saved = await getRewards('a', DAY1);
+    expect(saved.totalStars).toBe(26);
+    expect(saved.byActivity).toEqual({ object_naming: 2 });
+  });
+
+  test('restoring the same profile twice keeps the original daily balance and activity totals', async () => {
+    const progress = { totalStars: 14, todayStars: 1, activities: [{ activity: 'sound_imitation', starsEarned: 14 }] };
+    await store.restoreRewards('a', progress, DAY1);
+    await addStars('a', 2, DAY1, 'object_naming');
+    await store.restoreRewards('a', progress, DAY1);
+    expect(await getRewards('a', DAY1)).toEqual({
+      totalStars: 16, todayStars: 3, milestoneReachedToday: false, byActivity: { sound_imitation: 14, object_naming: 2 },
+    });
+  });
+
+  test('a late restore cannot replace earned stars or write after a profile change', async () => {
+    await expect(store.restoreRewards('a', { childId: 'b', totalStars: 14 }, DAY1)).rejects.toThrow('profile mismatch');
+    await Promise.all([addStars('a', 2, DAY1, 'blow_balloon'), store.restoreRewards('a', { totalStars: 14 }, DAY1)]);
+    await store.restoreRewards('b', { totalStars: 14 }, DAY1, () => false);
+    expect((await getRewards('a', DAY1)).totalStars).toBe(2);
+    expect((await getRewards('b', DAY1)).totalStars).toBe(0);
+  });
+
+  test('an invalid breakdown cannot claim more stars than the saved total', async () => {
+    await store.restoreRewards('a', { totalStars: 1, activities: [{ activity: 'colour_matching', starsEarned: 5 }] }, DAY1);
+    expect((await getRewards('a', DAY1)).byActivity).toEqual({});
+    await expect(addStars('a', 2, DAY1, 'unknown')).rejects.toThrow('Unknown game');
+    expect((await getRewards('a', DAY1)).totalStars).toBe(1);
   });
 });
