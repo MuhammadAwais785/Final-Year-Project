@@ -118,10 +118,17 @@ function computeVocabularyGrowth(sessions = [], now = Date.now(), weeks = 8) {
       endAt,
       wordsCorrect: inBucket.reduce((sum, s) => sum + (s.correct || 0), 0),
       sessionsCount: inBucket.length,
-      starsEarned: inBucket.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0)
+      starsEarned: inBucket.reduce((sum, s) => sum + (s.stars || 0), 0)
     });
   }
   return buckets;
+}
+
+// Only the speech rounds have already been filtered to the report period.
+function periodStars(rounds, playRewards, start, end) {
+  const speech = rounds.reduce((sum, row) => sum + (row.stars || 0), 0);
+  return playRewards.reduce((sum, row) =>
+    row.endedAt >= start && row.endedAt <= end ? sum + row.stars : sum, speech);
 }
 
 /**
@@ -129,7 +136,8 @@ function computeVocabularyGrowth(sessions = [], now = Date.now(), weeks = 8) {
  */
 function computeDashboardStats({
   child,
-  sessions = [],
+  sessions: history = [],
+  playRewards: receipts = [],
   attempts = [],
   goals = [],
   stressSummaries = [],
@@ -138,7 +146,9 @@ function computeDashboardStats({
   now = Date.now(),
   tzOffsetMinutes = 0
 }) {
-  const progress = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes, attempts, age: child?.age, childId: child?.id });
+  const { sessions, playRewards, progress } = GameProgress.summarizeHistory(history, now, {
+    tzOffsetMinutes, attempts, playRewards: receipts, age: child?.age, childId: child?.id
+  });
   const weekCutoff = now - WEEK_MS;
   const dayStart = GameProgress.startOfDayWithOffset(now, tzOffsetMinutes);
 
@@ -151,7 +161,7 @@ function computeDashboardStats({
   const todayMinutes = Math.floor(today.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
   const weeklyPracticed = weekly.reduce((sum, s) => sum + (s.practiced || 0), 0);
   const weeklyCorrect = weekly.reduce((sum, s) => sum + (s.correct || 0), 0);
-  const weeklyStars = weekly.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0);
+  const weeklyStars = periodStars(weekly, playRewards, weekCutoff, now);
   const weeklyAccuracyPercent = weeklyPracticed > 0
     ? Math.round((weeklyCorrect / weeklyPracticed) * 100)
     : 0;
@@ -166,6 +176,7 @@ function computeDashboardStats({
       ? { id: child.id, name: child.name, age: child.age, language: child.language, avatar: child.avatar }
       : null,
     totalStars: progress.totalStars,
+    trophies: progress.trophies,
     todayStars: progress.todayStars,
     dailyMilestoneStars: progress.dailyMilestoneStars,
     milestoneReachedToday: progress.milestoneReachedToday,
@@ -227,7 +238,8 @@ function formatReportText(report, lang = 'en') {
  */
 function buildPeriodReport({
   child,
-  sessions = [],
+  sessions: history = [],
+  playRewards: receipts = [],
   attempts = [],
   goals = [],
   stressSummaries = [],
@@ -242,6 +254,10 @@ function buildPeriodReport({
   const language = lang === 'ur' ? 'ur' : 'en';
   const range = resolvePeriod({ period, from, to, now });
 
+  const { sessions, playRewards, progress } = GameProgress.summarizeHistory(history, now, {
+    tzOffsetMinutes, attempts, playRewards: receipts, age: child?.age, childId: child?.id
+  });
+  const { totalStars, levels } = progress;
   const inRange = sessions.filter((s) => {
     const ts = s.endedAt || s.startedAt || 0;
     return ts >= range.startAt && ts <= range.endAt;
@@ -250,14 +266,11 @@ function buildPeriodReport({
     const ts = s.endedAt || s.startedAt || 0;
     return ts >= range.prevStartAt && ts < range.prevEndAt;
   });
-  const { totalStars, levels } = GameProgress.computeChildProgress(sessions, now, {
-    tzOffsetMinutes, attempts, age: child?.age, childId: child?.id
-  });
   const practiced = inRange.reduce((sum, s) => sum + (s.practiced || 0), 0);
   const correct = inRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const prevCorrect = inPrevRange.reduce((sum, s) => sum + (s.correct || 0), 0);
   const minutes = Math.round(inRange.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
-  const starsEarned = inRange.reduce((sum, s) => sum + (!s.partial ? (s.stars || 0) : 0), 0);
+  const starsEarned = periodStars(inRange, playRewards, range.startAt, range.endAt);
   const accuracyPercent = practiced > 0 ? Math.round((correct / practiced) * 100) : 0;
 
   const sessionIdSet = new Set(inRange.map((s) => s.clientId));
@@ -266,7 +279,7 @@ function buildPeriodReport({
   const rangeBreaks = breakEvents.filter((b) => (b.startedAt || 0) >= range.startAt && (b.startedAt || 0) <= range.endAt);
 
   // Counts belong to the report period. Current levels reflect the full play history.
-  const activityProgress = GameProgress.computeChildProgress(inRange, now, { tzOffsetMinutes, levels }).activities;
+  const activityProgress = GameProgress.activityProgress(inRange, levels);
   const topActivity = [...activityProgress].sort((a, b) => b.sessionsCount - a.sessionsCount)[0];
 
   const report = {

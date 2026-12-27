@@ -87,6 +87,10 @@ export function restoreRewards(childId, progress, now = Date.now(), isActive = (
     for (const row of rows) {
       if (SPEECH.includes(row?.activity)) source[row.activity] = row.starsEarned;
     }
+    for (const id of GAMES) {
+      const extra = count(progress.playStars?.[id]);
+      if (extra) source[id] = count(source[id]) + extra;
+    }
     const stored = {
       totalStars, todayStars: Math.min(totalStars, count(progress.todayStars)), day: dayOf(now),
       byActivity: breakdown(source, totalStars),

@@ -16,6 +16,7 @@ export const GAME_TEXT = {
     movingOn: "That's okay! Let's try another one.",
     fullSupport: (word) => `Here it is. ${word}. Let's try another one!`,
     earned: (n) => `+${n} ${n === 1 ? 'Star' : 'Stars'}!`,
+    streakBonus: ' Three in a row!',
     playAgain: 'Play again',
     done: 'Done',
     exit: 'Grown-ups: hold to exit',
@@ -24,6 +25,7 @@ export const GAME_TEXT = {
     wordsTitle: 'Your words',
   },
   ur: {
+    streakBonus: ' لگاتار تین درست!',
     speaking: 'پہلے سنیں',
     preparing: 'تیاری ہو رہی ہے…',
     listening: 'سن رہے ہیں…',

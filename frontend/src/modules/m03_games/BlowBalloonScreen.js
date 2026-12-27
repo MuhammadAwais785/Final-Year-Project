@@ -22,6 +22,8 @@ import PlayActions from './PlayActions';
 import { createMicLevel } from './micLevel';
 import MilestoneBadge from './MilestoneBadge';
 import { RewardSaveNotice, RewardStars } from './RewardStars';
+import usePlayReceipt from './usePlayReceipt';
+import { CompletionAward } from './TrophyArt';
 import { useGameRewards } from './useGameRewards';
 
 const BALLOON_SIZE = 204;
@@ -41,6 +43,7 @@ export default function BlowBalloonScreen({
   now = Date.now,
   startStars = 0,
   onDone,
+  onSessionSaved,
   onExit,
 }) {
   const { child } = useChildProfile();
@@ -56,6 +59,7 @@ export default function BlowBalloonScreen({
   const [fill, setFill] = useState(0);
   const [index, setIndex] = useState(0); // balloons popped so far in this round
   const { visitStars, milestone, award, saveFailed, animate, newRound } = useGameRewards(childId, BLOW.ACTIVITY, rewards);
+  const receipt = usePlayReceipt(childId, BLOW.ACTIVITY, onSessionSaved);
   const phaseRef = useRef(phase);
   const fillRef = useRef(0);
   const indexRef = useRef(0);
@@ -80,7 +84,9 @@ export default function BlowBalloonScreen({
 
   const pop = () => {
     setPhase('popping');
-    award(BLOW.STARS, now());
+    const at = now();
+    award(BLOW.STARS, at);
+    receipt.recordTurn(BLOW.STARS, at);
     const popped = indexRef.current + 1;
     indexRef.current = popped;
     setIndex(popped);
@@ -154,7 +160,8 @@ export default function BlowBalloonScreen({
   }, [phase, say, closingLine, childName]);
 
   const playAgain = () => {
-    if (phaseRef.current !== 'done') return;
+    if (phaseRef.current !== 'done' || receipt.saving) return;
+    receipt.reset();
     newRound();
     indexRef.current = 0;
     fillRef.current = 0;
@@ -165,6 +172,7 @@ export default function BlowBalloonScreen({
 
   const exit = () => {
     aliveRef.current = false;
+    receipt.finish();
     attention.turnOff();
     clearTimeout(timerRef.current);
     mic.stop();
@@ -191,7 +199,7 @@ export default function BlowBalloonScreen({
       <Text style={[textStyle('labelLg', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
       <StarCounter count={startStars + earned} language={language} />
     </View>
-    {saveFailed && <RewardSaveNotice language={language} />}
+    {(saveFailed || receipt.failed) && <RewardSaveNotice language={language} />}
     {phase === 'paused' ? <AttentionPause language={language} onResume={() => {
       if (phaseRef.current === 'paused') begin(true);
     }} /> : phase === 'done' ? <>
@@ -200,8 +208,9 @@ export default function BlowBalloonScreen({
         <StoryPicture testID="stars-burst" name="trophy" size={144} />
       </Meadow>
       <Text style={[textStyle('headlineMd', language), styles.title]}>{closingLine}</Text>
+      <CompletionAward sticker={receipt.sticker} language={language} />
       {milestone && <MilestoneBadge language={language} />}
-      <PlayActions text={text} language={language} onPlayAgain={playAgain} onDone={() => onDone?.(earned)} />
+      <PlayActions text={text} language={language} saving={receipt.saving} onPlayAgain={playAgain} onDone={() => onDone?.(earned)} />
     </> : <>
       <Meadow style={styles.scene}>
         {popping ? <View testID="pop"><RewardStars count={BLOW.STARS} language={language} animate={animate} large /></View>

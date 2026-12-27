@@ -146,4 +146,4 @@ function summarizeActivityLevels({ childId, age, sessions = [], attempts = [], l
   return Object.values(ACTIVITIES).map((activity) => evaluateActivity(activity, rounds, age));
 }
 
-module.exports = { RULES, compactLevelRounds, summarizeActivityLevels };
+module.exports = { RULES, evidence, compactLevelRounds, summarizeActivityLevels };

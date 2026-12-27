@@ -21,15 +21,15 @@ import { resolveSpeechTurn } from './speechTurn';
 import { cancelListening } from './playPrompt';
 import { startPromptCapture } from './promptCapture';
 import PromptCard from './PromptCard';
-import { includePending } from '../m06_difficulty/nextDifficulty';
+import { createPracticeRound } from './practiceRound';
 import * as defaultHelper from './helperStore';
-import { createRound, currentPromptId, pickPrompts, summarize, withReview } from './round';
+import { currentPromptId, summarize } from './round';
 import RoundProgress from './RoundProgress';
 import { useGameRewards } from './useGameRewards';
 import { RewardSaveNotice } from './RewardStars';
 import * as defaultSessions from './sessionStore';
 import RoundSummary from './RoundSummary';
-import { recognizer as defaultRecognizer } from './speech';
+import { speechRecognizer as defaultRecognizer } from '../m04_speech_ai';
 
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
@@ -69,19 +69,9 @@ export default function SpeechGameScreen({
   // The active plan stays fixed until the child explicitly starts another round.
   const adaptive = !itemIds && Boolean(levelPlan);
   const [activePlan, setActivePlan] = useState(adaptive ? levelPlan : null);
-  const newRound = (plan, avoid) => {
-    const currentLevel = plan?.level ?? level;
-    const ids = itemIds ?? content.itemIds(currentLevel, child?.age);
-    const order = (shuffled, size) => {
-      if (!avoid && reviewIds?.length) {
-        shuffled.sort((a, b) => Number(reviewIds.includes(b)) - Number(reviewIds.includes(a)));
-      }
-      const ordered = orderPrompts ? orderPrompts(shuffled, size, currentLevel) : shuffled;
-      return includePending(ordered, size, plan?.priority);
-    };
-    const fresh = createRound(pickPrompts(ids, roundSize, Math.random, avoid, order));
-    return withReview(fresh, plan?.review?.filter((id) => ids.includes(id)));
-  };
+  const newRound = (plan, avoid) => createPracticeRound({
+    content, level, age: child?.age, itemIds, roundSize, plan, orderPrompts, reviewIds, avoid,
+  });
   const [round, setRound] = useState(() => newRound(activePlan));
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
@@ -240,7 +230,7 @@ export default function SpeechGameScreen({
     attention.turnOff();
     cancelListening(recognizer);
     stop();
-    session.save(roundRef.current);
+    session.save();
     onExit?.();
   };
 

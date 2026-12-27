@@ -1,6 +1,6 @@
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import { listenForPrompt, cancelListening } from '../src/modules/m03_games/playPrompt';
-import { recognizer } from '../src/modules/m03_games/speech';
+import { speechRecognizer as recognizer } from '../src/modules/m04_speech_ai';
 import { createRound, applyResult } from '../src/modules/m03_games/round';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';
 

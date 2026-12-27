@@ -72,6 +72,21 @@ describe('ChildHomeScreen (UI-06)', () => {
     expect(onSelectGame.mock.calls).toEqual([['object_naming', 0], ['colour_matching', 0], ['sound_imitation', 0]]);
   });
 
+  test('the collection opens from home and the map, returning to the same screen', async () => {
+    const trophies = { goldStars: 1, dailyBadges: 0, today: 2, stickers: { rabbit: 1 },
+      byActivity: { object_naming: { count: 1, stickers: { rabbit: 1 } } } };
+    const root = await render({ name: 'Ali', language: 'en' }, { trophies });
+    const press = (testID) => ReactTestRenderer.act(async () => { root.findByProps({ testID }).props.onPress(); });
+    await press('open-trophy-room');
+    expect(root.findByProps({ testID: 'sticker-rabbit' }).props.accessibilityLabel).toContain('Bunny × 1');
+    await press('close-trophy-room');
+    await press('open-star-map');
+    expect(tileLabel(root, 'map-game-object_naming')).toContain('1 gold star');
+    await press('map-trophy-room');
+    await press('close-trophy-room');
+    expect(root.findByProps({ testID: 'activity-map' })).toBeTruthy();
+  });
+
   test('the map shows actual stars, keeps earlier stars separate and launches the current level', async () => {
     const onSelectGame = jest.fn();
     const levels = { colour_matching: { level: 2, unlocked: [1, 2] } };

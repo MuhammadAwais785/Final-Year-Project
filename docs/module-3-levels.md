@@ -1,6 +1,6 @@
 # Module 3 · Phase 4 · Game ke levels
 
-28 December 2026 ko local code mein tabdeeli hui. Phone, tests aur live sync ki tasdeeq baqi hai.
+28 December 2026 ko local code mein tabdeeli hui. [Local regression](module-3-regression.md) pass hui. Phone aur live sync ki tasdeeq baqi hai.
 
 ## Bachay ko kya karna hai
 
@@ -37,4 +37,4 @@ Pehle achhi baseline se Sounds ka Level 2 khul sakta tha. Ab FR-9 ke mutabiq us 
 - Teeno games mein offline unlock, Play again, dobara app kholna, do kamzor rounds aur dobara upar jana.
 - Android aur iOS par Urdu aur English, khamoshi, microphone ka masla, Helper Mode, storage failure aur profile switch.
 - Migration ke baad cloud restore par phone, games API aur dashboard ki aik hi history se levels milana. Purane account aur 200 se zyada rounds wala case bhi dekhein.
-- Response time ka asar, settings se parent ka manual override aur har evaluation ka alag durable log M-06 mein baqi hain. FR-8 ke stickers aur trophy room alag Phase 5 ka kaam hain.
+- Response time ka asar, settings se parent ka manual override aur har evaluation ka alag durable log M-06 mein baqi hain. FR-8 ke stickers aur Trophy Room ka [Phase 5](module-3-rewards.md) local code mein shamil hai.

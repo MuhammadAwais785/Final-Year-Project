@@ -2,7 +2,7 @@
 
 **28 December 2026 · Local code**
 
-[Project audit](srs-audit.md) mein FR-7, UC-5, UC-13 aur BR-10 se BR-16 ka status hai. Naye flow ke tests, mobile build aur live sync abhi baqi hain.
+[Project audit](srs-audit.md) mein FR-7, UC-5, UC-13 aur BR-10 se BR-16 ka status hai. [Local regression](module-3-regression.md) pass hui. Mobile build aur live sync baqi hain.
 
 ## Bacha kya karega
 
@@ -39,4 +39,4 @@ Agar aakhri 3 score walay rounds mein kisi awaaz ka match na ho to uska naam upa
 - [Doctor playback](../frontend/src/modules/m02_avatar/doctorVoice.js) aur [mic control](../frontend/src/modules/m03_games/promptCapture.js) pehle chalti awaaz khatam karte hain. [Nature scoring](../frontend/src/modules/m03_games/natureAnswer.js) mein Whisper ko pehle se jawab nahi bataya jata. App profile ki zaban ka local model aur manzoor spellings istemal karti hai. Do hissay sahi tarteeb mein chahiye. Sirf awaaz ki bulandi par nature ka match nahi milta. Asal animal clip aur bachay ki recording ki acoustic similarity nahi naapte. Classic chhoti sounds ke purane model aur energy fallback ke rules apni jagah hain.
 - [Dashboard](../frontend/src/modules/m09_dashboard/soundPractice.js) pehle se save kiye gaye results se hisaab banata hai. Audio ya transcript save nahi hota. Purane session mein zaban alag se record nahi hai. Zaban badalne par usi target ki dono zabanon ki koshishain ikatthi dikh sakti hain.
 - [Session IDs](../backend/src/shared/soundSessions.js) mein aik awaaz ki practice ke liye `sound-focus-` prefix hai. Is se phone aur API sync ke baad bhi aise round ko level ke faislay se alag rakhte hain. Dono modes ke levels ke liye [Phase 4 ki SQL](module-3-levels.md) pehle chalayein. [API v4](../backend/src/data/gameCatalog.js) aur [goals](../backend/src/models/skillPrompts.js) ke liye updated backend pehle deploy karein. Baseline v1 hai.
-- Chhay clips export ke baad suni gayi hain. Code aur changes padhe gaye hain. Automated cases likhe hain. Tests aur build nahi chalaye. Real phone par English aur Urdu ki pehchan, offline playback, audio khatam hone se pehle mic band rehna, slow replay, interruptions, profile badalna aur cloud restore check karna baqi hai. Reference audio ka speech specialist review, phoneme accuracy ki research aur admin ke zariye nayi clips dena bhi baqi hain.
+- Chhay clips export ke baad suni gayi hain. Local tests pass huay. Build nahi chalaya. Real phone par English aur Urdu ki pehchan, offline playback, audio khatam hone se pehle mic band rehna, slow replay, interruptions, profile badalna aur cloud restore check karna baqi hai. Reference audio ka speech specialist review, phoneme accuracy ki research aur admin ke zariye nayi clips dena bhi baqi hain.

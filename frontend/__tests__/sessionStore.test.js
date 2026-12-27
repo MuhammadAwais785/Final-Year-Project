@@ -1,3 +1,4 @@
+import { trophySummary } from '../../backend/src/shared/trophyPolicy';
 import { soundHistory } from '../test-utils/levelHistory';
 import { summarizeActivityLevels } from '../src/modules/m06_difficulty/nextDifficulty';
 import * as store from '../src/modules/m03_games/sessionStore';
@@ -38,6 +39,21 @@ describe('sessionStore', () => {
     expect(await getSessions('a')).toEqual([s]);
   });
 
+  test('a read issued during a save sees that round and a failed write does not block the next one', async () => {
+    AsyncStorage.setItem.mockRejectedValueOnce(new Error('storage full'));
+    const failed = saveSession('a', input());
+    const next = saveSession('a', input({ endedAt: 42 }));
+    const history = store.getPracticeHistory('a');
+    const pending = getUnsynced('a');
+    const other = getSessions('b');
+
+    await expect(failed).rejects.toThrow('storage full');
+    const saved = await next;
+    expect((await history).sessions).toEqual([saved]);
+    expect((await pending).sessions).toEqual([saved]);
+    expect(await other).toEqual([]);
+  });
+
   test('focus keeps stars and linked attempts without promoting a level after a sync restore', async () => {
     const round = applyResult(createRound(['ma']), { status: 'recognized', score: 100 }, 10).state;
     const saved = await saveSession('a', input({ activity: 'sound_imitation', level: 1, focused: true, round }));
@@ -48,7 +64,7 @@ describe('sessionStore', () => {
     await store.mergeSyncedSessions('a', pending.sessions, pending.attempts);
     const levels = summarizeActivityLevels({ ...await store.getPracticeHistory('a'), childId: 'a' });
     expect(levels.find((l) => l.activity === 'sound_imitation')).toMatchObject({ mastered: 0, lastEvaluation: null });
-    expect(await store.getAttempts('a')).toHaveLength(1);
+    expect((await store.getPracticeHistory('a')).attempts).toHaveLength(1);
   });
 
   test('the sync cache keeps earned progress after trimming and repeated restores', async () => {
@@ -61,6 +77,7 @@ describe('sessionStore', () => {
     const history = await store.getPracticeHistory(childId);
     expect(history.sessions).toHaveLength(SESSIONS.MAX_PER_CHILD);
     expect(history.levelArchive).toHaveLength(4);
+    expect(trophySummary({ ...history, childId })).toMatchObject({ goldStars: 4, stickers: { duck: 4 } });
     const levels = summarizeActivityLevels({ ...history, childId, age: 5 });
     expect(levels.find((l) => l.activity === 'sound_imitation').level).toBe(2);
   });
@@ -80,7 +97,7 @@ describe('sessionStore', () => {
     const first = applyResult(createRound(['cat']), { status: 'incorrect' }, 10);
     const { state } = applyResult(first.state, { status: 'no_response' }, 20);
     await saveSession('a', input({ round: state, partial: true }));
-    const attempts = await store.getAttempts('a');
+    const attempts = (await store.getPracticeHistory('a')).attempts;
     expect(attempts[0].shownHintLevel).toBeUndefined();
     expect(attempts[1]).toMatchObject({ hintLevel: 0, shownHintLevel: 1 });
   });
@@ -90,7 +107,7 @@ describe('sessionStore', () => {
     for (let i = 1; i <= 5; i++) round = applyResult(round, { status: 'incorrect' }, i).state;
     const saved = await saveSession('a', input({ round }));
     expect(saved).toMatchObject({ correct: 0, stars: 0, practiced: 1 });
-    expect((await store.getAttempts('a'))[4]).toMatchObject({
+    expect((await store.getPracticeHistory('a')).attempts[4]).toMatchObject({
       outcome: 'completed_with_support', status: 'incorrect', hintLevel: 3,
     });
   });

@@ -33,7 +33,7 @@ Touch ki ginti har bachay ke liye alag hai. Sirf rangon ki IDs aur ginti phone p
 
 ## SRS ka farq aur maujooda had
 
-FR-7 aur BR-10 speech maangte hain. UC-12 ke alternative flow mein bachay ko bina bolay rang milane ki ijazat hai. Dono ko alag rakhne ke liye round se pehle mode chunta hai. Touch ka result local stars mein shamil hai. Speech accuracy, practice minutes, learning goals aur level unlock sirf speech rounds par chalte hain. Sirf tap karne se level nahi badhta. Is faislay par supervisor ki tasdeeq baqi hai.
+FR-7 aur BR-10 speech maangte hain. UC-12 ke alternative flow mein bachay ko bina bolay rang milane ki ijazat hai. Dono ko alag rakhne ke liye round se pehle mode chunta hai. Touch ke stars aur completion ka record [Phase 5](module-3-rewards.md) mein sync hota hai. Har rang ki tap ki tafseel local rehti hai. Speech accuracy, practice minutes, learning goals aur level unlock sirf speech rounds par chalte hain. Sirf tap karne se level nahi badhta. Is faislay par supervisor ki tasdeeq baqi hai.
 
 Touch game mic nahi kholti. Child Mode ke liye pehle se maujood parent consent aur microphone permission ki shart barqarar hai. Camera ka optional control alag hai. App display ki brightness khud nahi badalti. Safed aur halkay rang ke gird boundary hai. Mukhtalif screens par rangon ka farq check karna baqi hai.
 
@@ -43,4 +43,4 @@ Touch game mic nahi kholti. Child Mode ke liye pehle se maujood parent consent a
 - [Mode selection](../frontend/src/modules/m03_games/ColourMatchingScreen.js), [level selection](../frontend/src/modules/m03_games/colourContent.js) aur [jawab ki jaanch](../frontend/src/modules/m03_games/colourAnswer.js) alag hain. Aik jumlay mein do mukhtalif rang milne par jawab unclear rehta hai. Sirf “blue” se “light blue” ka credit nahi milta.
 - [Touch game](../frontend/src/modules/m03_games/ColourTouchRound.js), [round ke rules](../frontend/src/modules/m03_games/colourMatchRound.js), [local record](../frontend/src/modules/m03_games/colourMatchStore.js) aur [dashboard](../frontend/src/modules/m09_dashboard/ColourPracticeCard.js) ki zimmedariyan alag hain.
 
-**Tasdeeq** — Local code aur test cases parh kar review kiye. Tests aur build nahi chalaye. Phone par Urdu aur English, dark aur light shades, kam roshni, double tap, pause, airplane mode aur dashboard ki tasdeeq baqi hai. GitHub push aur live deployment is kaam mein shamil nahi thay.
+**Tasdeeq** — [Local regression](module-3-regression.md) pass hui. Build nahi chalaya. Phone par Urdu aur English, dark aur light shades, kam roshni, double tap, pause, airplane mode aur dashboard ki tasdeeq baqi hai. GitHub push aur live deployment is kaam mein shamil nahi thay.

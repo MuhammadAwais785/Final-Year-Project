@@ -8,15 +8,12 @@ import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
-import { loadLastCompleted } from '../modules/m01_onboarding/baselineStore';
-import { speechMap } from '../modules/m01_onboarding/speechMap';
 import ChildConsentGate from '../modules/m01_onboarding/ChildConsentGate';
 import GuidedSetupScreen from '../modules/m01_onboarding/GuidedSetupScreen';
 import ManageChildScreen from '../modules/m01_onboarding/ManageChildScreen';
 import useSetupEntry from '../modules/m01_onboarding/useSetupEntry';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
 import GoalsScreen from '../modules/m01_onboarding/GoalsScreen';
-import { getGoals } from '../modules/m01_onboarding/goalsStore';
 import HomeScreen from '../modules/m01_onboarding/HomeScreen';
 import LoginScreen from '../modules/m01_onboarding/LoginScreen';
 import WelcomeScreen from '../modules/m01_onboarding/WelcomeScreen';
@@ -30,9 +27,9 @@ import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
 import { easyRoundFor } from '../modules/m03_games/easyRound';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
-import { practiceFocus, screeningReview } from '../modules/m03_games/practiceFocus';
 import { getRewards } from '../modules/m03_games/rewardStore';
 import { getPracticeHistory } from '../modules/m03_games/sessionStore';
+import useChildGames from '../modules/m03_games/useChildGames';
 import useSoundFocus from '../modules/m03_games/useSoundFocus';
 import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
 import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
@@ -70,47 +67,20 @@ function useLockHardwareBack() {
   );
 }
 
-function ChildHomeRoute({ navigation }) {
+function ChildHomeRoute({ navigation, onSessionSaved }) {
   useLockHardwareBack();
   return <ChildConsentGate navigation={navigation}>
-    <ChildHomeContent navigation={navigation} />
+    <ChildHomeContent navigation={navigation} onSessionSaved={onSessionSaved} />
   </ChildConsentGate>;
 }
 
-function ChildHomeContent({ navigation }) {
+function ChildHomeContent({ navigation, onSessionSaved }) {
   const { child } = useChildProfile();
-  const childId = child?._id;
-  const [snapshot, setSnapshot] = useState(null);
-
-  useFocusEffect(useCallback(() => {
-    if (!childId) return undefined;
-    let active = true;
-    Promise.all([getRewards(childId).catch(() => null), getPracticeHistory(childId).catch(() => ({ sessions: [], attempts: [] })),
-      getGoals(childId).catch(() => null), loadLastCompleted(childId).catch(() => null)])
-      .then(([rewards, { sessions, attempts, earlier, levelArchive }, goals, baseline]) => {
-        if (!active) return;
-        const result = speechMap(baseline);
-        const map = result?.language === child?.language ? result : null;
-        const review = screeningReview(map, sessions, attempts);
-        const levels = {};
-        for (const entry of summarizeActivityLevels({ childId, age: child.age, sessions, attempts, levelArchive })) {
-          levels[entry.activity] = entry;
-        }
-        setSnapshot({ childId, rewards, levels, focus: practiceFocus(goals, { sessions, attempts, earlier }), sessions, review });
-      });
-    return () => { active = false; };
-  }, [childId, child?.language, child?.age]));
-
-  if (!snapshot || snapshot.childId !== childId) {
+  const { snapshot, refresh } = useChildGames(child);
+  if (!snapshot) {
     return <View style={styles.bootScreen}><ActivityIndicator color={colors.brand} /></View>;
   }
-  const { rewards, levels, focus, sessions, review } = snapshot;
-  // The balloon shares this route, so there is no navigation focus event
-  // when it closes. Refresh only the balance, without reloading goals.
-  const refreshStars = async () => {
-    const saved = await getRewards(childId).catch(() => null);
-    setSnapshot((current) => current === snapshot ? { ...current, rewards: saved } : current);
-  };
+  const { childId, rewards, levels, focus, sessions, review } = snapshot;
   const selectGame = (activityId, startStars) => {
     const routeName = screenForActivity(activityId);
     if (!routeName) return;
@@ -127,8 +97,10 @@ function ChildHomeContent({ navigation }) {
       key={childId}
       stars={rewards?.totalStars ?? 0}
       byActivity={rewards?.byActivity}
+      trophies={snapshot.trophies}
+      onSessionSaved={onSessionSaved}
       starsUnavailable={!rewards}
-      onRefreshStars={refreshStars}
+      onRefreshStars={refresh}
       levels={levels}
       focus={focus}
       sessions={sessions}
@@ -536,9 +508,10 @@ export default function AppNavigator() {
 
             <Stack.Screen
               name="ChildHome"
-              component={ChildHomeRoute}
               options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}
-            />
+            >
+              {(props) => <ChildHomeRoute {...props} onSessionSaved={runSync} />}
+            </Stack.Screen>
 
             <Stack.Screen
               name="ObjectNaming"

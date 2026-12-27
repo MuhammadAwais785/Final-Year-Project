@@ -1,3 +1,4 @@
+import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
 import { ACTIVITIES } from '../../utils/constants';
 import { colourIds } from '../../../../backend/src/shared/colourCatalog';
 import { soundPractice } from './soundPractice';
@@ -69,6 +70,8 @@ export function computeDashboardStats({
   childId = null,
   age,
   levelArchive = [],
+  trophyArchive = [],
+  playRewards = [],
   sessions = [],
   attempts = [],
   colourMatches = null,
@@ -82,7 +85,7 @@ export function computeDashboardStats({
   const weekCutoff = now - WEEK_MS;
   const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-  const { practice } = practicePeriod(sorted, 7, now);
+  const { practice } = practicePeriod(sorted, 7, now, playRewards);
   // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
   const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
@@ -102,6 +105,8 @@ export function computeDashboardStats({
     topHintedPrompts: summarizeHintHotspots(attempts),
     sounds: soundPractice(sorted, attempts, weekCutoff),
     colours: colourPractice(sorted, attempts, weekCutoff, colourMatches),
+    trophies: playRewards && trophySummary({ childId, sessions: sorted, trophyArchive, playRewards,
+      tzOffsetMinutes: -new Date(now).getTimezoneOffset(), now }),
     activityLevels: summarizeActivityLevels({ childId, age, sessions: sorted, attempts, levelArchive }),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,

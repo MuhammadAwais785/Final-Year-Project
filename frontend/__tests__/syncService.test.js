@@ -17,6 +17,23 @@ describe('M-08 syncService', () => {
     AsyncStorage.removeItem.mockImplementation(async (k) => { delete storage[k]; });
   });
 
+  test('play rewards strip local fields and stay pending until a valid acknowledgement', async () => {
+    const row = { childId: 'a', clientId: 'touch-1', mode: 'colour_touch', turns: 6, stars: 11, endedAt: 20000 };
+    const playRewardStore = {
+      pendingPlayRewards: async () => [{ ...row, synced: false, ignored: 'local' }],
+      markPlaySynced: jest.fn(),
+    };
+    const sessionStore = { getUnsynced: async () => ({ sessions: [], attempts: [] }) };
+    const postSync = jest.fn(async () => ({ data: { synced: 0 } }));
+    const deps = { sessionStore, playRewardStore, postSync, stressStore: null, breakStore: null };
+    await expect(syncChildSessions('a', deps)).rejects.toThrow('acknowledgement');
+    expect(playRewardStore.markPlaySynced).not.toHaveBeenCalled();
+    expect(postSync.mock.calls[0][0].playRewards).toEqual([row]);
+    postSync.mockResolvedValueOnce({ data: { synced: 0, syncedPlayRewards: 0 } });
+    await syncChildSessions('a', deps);
+    expect(playRewardStore.markPlaySynced).toHaveBeenCalledWith('a', ['touch-1']);
+  });
+
   const sampleSession = {
     clientId: 's-1',
     childId: 'child-1',

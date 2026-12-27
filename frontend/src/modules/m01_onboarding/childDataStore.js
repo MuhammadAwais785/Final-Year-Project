@@ -5,7 +5,7 @@ import { removeReports } from '../m10_reports/reportCache';
 
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
 // parent preferences, and every other child's records must remain untouched.
-const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards',
+const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards', 'play_rewards',
   'stress', 'breaks', 'onboarding_sync_meta'];
 const pendingPrefix = '@silent_screen/removed_child/';
 

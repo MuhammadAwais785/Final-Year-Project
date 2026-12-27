@@ -79,7 +79,7 @@ describe('pickPrompts (BR-15)', () => {
 describe('createRound / currentPromptId', () => {
   it('starts at the first prompt with empty counters', () => {
     const s = createRound(['a', 'b']);
-    expect(s).toEqual({ promptIds: ['a', 'b'], index: 0, attempts: 0, consecutiveFails: 0, hintLevel: 0, results: [], attemptLog: [], finished: false });
+    expect(s).toEqual({ promptIds: ['a', 'b'], index: 0, firstTryRun: 0, attempts: 0, consecutiveFails: 0, hintLevel: 0, results: [], attemptLog: [], finished: false });
     expect(currentPromptId(s)).toBe('a');
   });
   it('an empty round is finished with no current prompt', () => {
@@ -281,6 +281,20 @@ describe('finishing a round', () => {
   });
 });
 
+describe('UC-14 first-try bonus', () => {
+  const match = { status: 'recognized', score: 90 };
+  const stars = (answers) => play(createRound(['a', 'b', 'c', 'd', 'e', 'f']), answers).state.results.map((r) => r.stars);
+  it('awards one extra star per group of three within a single round', () => {
+    expect(stars(Array(6).fill(match))).toEqual([2, 2, 3, 2, 2, 3]);
+    expect(stars([match, match, bad, match, match, match])).toEqual([2, 2, 2, 2, 2]);
+  });
+  it('excludes help and energy alone while retaining the normal reward', () => {
+    for (const answer of [{ ...match, judgedBy: 'parent', score: null }, { ...match, score: 55 }]) {
+      expect(stars([match, match, answer, match, match, match])).toEqual([2, 2, 2, 2, 2, 3]);
+    }
+  });
+});
+
 describe('summarize', () => {
   it('totals stars and counts outcomes', () => {
     const { state } = play(createRound(['a', 'b', 'c', 'd']), [
@@ -312,7 +326,7 @@ describe('reviewer checks (BR-11, BR-12, BR-22)', () => {
       expect(s.finished).toBe(true);
       s.results.forEach((res) => {
         expect(['correct', 'correct_with_hint', 'inconclusive', 'completed_with_support']).toContain(res.outcome);
-        expect(res.stars).toBeLessThanOrEqual(GAME.STARS_CORRECT);
+        expect(res.stars).toBeLessThanOrEqual(GAME.STARS_CORRECT + 1);
       });
       expect(s.results).toHaveLength(6);
       expect(new Set(s.results.map((res) => res.promptId)).size).toBe(6);

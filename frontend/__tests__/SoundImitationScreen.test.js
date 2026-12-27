@@ -7,7 +7,7 @@ import { readLevel } from '../src/modules/m06_difficulty/nextDifficulty';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import SoundImitationScreen from '../src/modules/m03_games/SoundImitationScreen';
 import SpeechGameScreen from '../src/modules/m03_games/SpeechGameScreen';
 import { easyRoundFor } from '../src/modules/m03_games/easyRound';

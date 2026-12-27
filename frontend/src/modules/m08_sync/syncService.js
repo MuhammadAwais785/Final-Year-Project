@@ -16,6 +16,7 @@ import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
 import * as defaultConsentStore from '../m01_onboarding/consentStore';
 import * as defaultGoalsStore from '../m01_onboarding/goalsStore';
 import * as defaultAvatarStore from '../m02_avatar/avatarStore';
+import * as defaultPlayRewards from '../m03_games/playRewardStore';
 import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
 import * as defaultStressStore from '../m05_vision_ai/stressStore';
@@ -44,7 +45,7 @@ function guardedApi(api, isActive) {
  * Strips local-only fields (such as `synced`) so the payload strictly matches
  * the backend BR-20 / BR-25 allowlist (no audio, no transcripts, no camera frames).
  */
-export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = [], breakEvents = [] }) {
+export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], stressSummaries = [], breakEvents = [] }) {
   const payload = {
     sessions: sessions.map((s) => ({
       clientId: s.clientId,
@@ -68,6 +69,11 @@ export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = 
       at: a.at,
     })),
   };
+
+  if (playRewards.length) {
+    payload.playRewards = playRewards.map(({ childId, clientId, mode, turns, stars, endedAt }) =>
+      ({ childId, clientId, mode, turns, stars, endedAt }));
+  }
 
   if (stressSummaries.length > 0) {
     payload.stressSummaries = stressSummaries.map((item) => ({
@@ -99,7 +105,7 @@ export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = 
 }
 
 // Keep attempts with their sessions. The API limits each collection independently.
-function nextBatch({ sessions, attempts, stressSummaries, breakEvents }) {
+function nextBatch({ sessions, attempts, stressSummaries, breakEvents, playRewards }) {
   const grouped = new Map();
   for (const attempt of attempts) {
     const id = attempt.sessionClientId;
@@ -110,6 +116,7 @@ function nextBatch({ sessions, attempts, stressSummaries, breakEvents }) {
     sessions: [], attempts: [],
     stressSummaries: stressSummaries.slice(0, 500),
     breakEvents: breakEvents.slice(0, 250),
+    playRewards: playRewards.slice(0, 250),
   };
   for (const session of sessions.slice(0, 250)) {
     const answers = grouped.get(session.clientId) || [];
@@ -127,6 +134,7 @@ function assertAcknowledgement(ack, batch) {
   if (!valid(ack?.synced, batch.sessions) ||
     (batch.attempts.length && !valid(ack.syncedAttempts, batch.attempts)) ||
     (batch.stressSummaries.length && !valid(ack.syncedStressSummaries, batch.stressSummaries)) ||
+    (batch.playRewards.length && !valid(ack.syncedPlayRewards, batch.playRewards)) ||
     (batch.breakEvents.length && !valid(ack.syncedBreakEvents, batch.breakEvents))) {
     throw new Error('Missing or invalid sync acknowledgement');
   }
@@ -134,6 +142,7 @@ function assertAcknowledgement(ack, batch) {
 
 export async function syncChildSessions(childId, {
   sessionStore = defaultSessionStore,
+  playRewardStore = defaultPlayRewards,
   stressStore = defaultStressStore,
   breakStore = defaultBreakStore,
   postSync = syncData,
@@ -145,15 +154,15 @@ export async function syncChildSessions(childId, {
   let previousBatch;
   do {
     checkActive(isActive);
-    const pending = await readPendingProgress(childId, { sessionStore, stressStore, breakStore });
+    const pending = await readPendingProgress(childId, { sessionStore, stressStore, breakStore, playRewardStore });
     const batch = nextBatch(pending);
-    const { sessions, stressSummaries, breakEvents } = batch;
-    if (!sessions.length && !stressSummaries.length && !breakEvents.length) break;
-    const firstIds = JSON.stringify([sessions[0]?.clientId, stressSummaries[0]?.clientId, breakEvents[0]?.clientId]);
+    const { sessions, stressSummaries, breakEvents, playRewards } = batch;
+    if (!sessions.length && !stressSummaries.length && !breakEvents.length && !playRewards.length) break;
+    const firstIds = JSON.stringify([sessions[0]?.clientId, stressSummaries[0]?.clientId, breakEvents[0]?.clientId, playRewards[0]?.clientId]);
     if (firstIds === previousBatch) throw new Error('Could not update the local sync queue');
     previousBatch = firstIds;
     more = sessions.length < pending.sessions.length || stressSummaries.length < pending.stressSummaries.length ||
-      breakEvents.length < pending.breakEvents.length;
+      breakEvents.length < pending.breakEvents.length || playRewards.length < pending.playRewards.length;
 
     checkActive(isActive);
     const response = await postSync(toSyncPayload(batch));
@@ -163,6 +172,10 @@ export async function syncChildSessions(childId, {
     if (sessions.length) await sessionStore.markSynced(childId, sessions.map((item) => item.clientId));
     if (stressSummaries.length) {
       await stressStore.markStressSynced(childId, stressSummaries.map((item) => item.clientId));
+    }
+    if (playRewards.length) {
+      await playRewardStore.markPlaySynced(childId, playRewards.map((item) => item.clientId));
+      totals.syncedPlayRewards = (totals.syncedPlayRewards || 0) + ack.syncedPlayRewards;
     }
     if (breakEvents.length) {
       await breakStore.markBreaksSynced(childId, breakEvents.map((item) => item.clientId));
@@ -339,6 +352,7 @@ async function syncChildDetails(
     baselineStore = defaultBaselineStore,
     avatarStore = defaultAvatarStore,
     rewardStore = defaultRewardStore,
+    playRewardStore = defaultPlayRewards,
     sessionStore = defaultSessionStore,
     isActive,
     api: source = {
@@ -391,27 +405,28 @@ async function syncChildDetails(
 
   await syncAvatar({ childId, avatarStore, api, meta: nextMeta, confirm, isActive });
 
-  if (!meta.rewardsRestored && rewardStore?.getRewards && api.getChildGameProgress) {
-    const localRewards = await rewardStore.getRewards(childId);
-    if ((localRewards?.totalStars || 0) === 0) {
-      const progressRes = await api.getChildGameProgress(childId, { tzOffsetMinutes: -new Date().getTimezoneOffset() });
-      const serverStars = progressRes?.data?.totalStars || 0;
-      if (serverStars > 0) {
+  if ((!meta.rewardsRestored || !meta.playRewardsRestored) && api.getChildGameProgress) {
+    const { data } = await api.getChildGameProgress(childId, { tzOffsetMinutes: -new Date().getTimezoneOffset() });
+    if (data?.childId && data.childId !== childId) throw new Error('Reward profile mismatch');
+    if (!meta.playRewardsRestored && Array.isArray(data?.playRewards)) {
+      checkActive(isActive);
+      await playRewardStore.restorePlayRewards(childId, data.playRewards, isActive);
+      nextMeta.playRewardsRestored = true;
+    }
+    if (!meta.rewardsRestored && rewardStore?.getRewards && Number.isInteger(data?.totalStars)) {
+      const localRewards = await rewardStore.getRewards(childId);
+      if (data.totalStars > 0 && !localRewards?.totalStars) {
         checkActive(isActive);
-        await rewardStore.restoreRewards(childId, progressRes.data, Date.now(), isActive);
+        await rewardStore.restoreRewards(childId, data, Date.now(), isActive);
       }
-      if (progressRes?.data && typeof progressRes.data.totalStars === 'number') {
-        nextMeta.rewardsRestored = true;
-      }
-    } else {
       nextMeta.rewardsRestored = true;
     }
   }
 
   // Upgrade phones that previously restored only round totals. Attempts are needed
   // even when every session already exists locally, e.g. after reinstalling the app.
-  if (!meta.levelHistoryRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    nextMeta.levelHistoryRestored = await restorePractice(childId, api, sessionStore, isActive);
+  if (!meta.trophyHistoryRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    nextMeta.trophyHistoryRestored = await restorePractice(childId, api, sessionStore, isActive);
   }
 
   checkActive(isActive);

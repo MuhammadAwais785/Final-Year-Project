@@ -10,7 +10,7 @@ import GoalsScreen from '../src/modules/m01_onboarding/GoalsScreen';
 import HomeScreen from '../src/modules/m01_onboarding/HomeScreen';
 import PinScreen from '../src/modules/m01_onboarding/PinScreen';
 import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import CalmingBreakScreen from '../src/modules/m07_intervention/CalmingBreakScreen';
 

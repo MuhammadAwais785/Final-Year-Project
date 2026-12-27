@@ -8,7 +8,7 @@ export default function LevelResult({ progress, current, language }) {
   const { saving, failed, nextPlan } = progress;
   let message;
   if (failed) message = t.failed;
-  else if (saving) message = t.saving;
+  else if (saving && current) message = t.saving;
   else if (nextPlan && current) {
     if (!current.unlocked.includes(nextPlan.level)) message = t.unlocked(nextPlan.level);
     else if (nextPlan.level !== current.level) message = t.next(nextPlan.level);

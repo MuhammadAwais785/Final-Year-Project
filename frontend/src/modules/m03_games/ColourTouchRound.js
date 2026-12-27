@@ -18,13 +18,16 @@ import PromptCard from './PromptCard';
 import { RewardSaveNotice } from './RewardStars';
 import RoundProgress from './RoundProgress';
 import RoundSummary from './RoundSummary';
+import { TOUCH } from '../../../../backend/src/shared/trophyPolicy';
+import usePlayReceipt from './usePlayReceipt';
 import { useGameRewards } from './useGameRewards';
 
 // UC-12 alternative flow. This screen never opens the recorder or saves
 // speech attempts. Only encouragement stars use the shared reward store.
 export default function ColourTouchRound({ child, language, level, roundSize, voice, rewards,
-  startStars = 0, now = Date.now, onDone, onExit }) {
+  startStars = 0, now = Date.now, onSessionSaved, onDone, onExit }) {
   const childId = child?._id;
+  const receipt = usePlayReceipt(childId, TOUCH, onSessionSaved);
   const text = MATCH_TEXT[language];
   const start = (previous) => createMatchRound({ level, age: child?.age, size: roundSize, previous });
   const [round, setRound] = useState(() => start());
@@ -61,7 +64,11 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     const next = chooseColour(round, id);
     if (!commit(next)) return;
     attention.dismiss();
-    if (next.earned) award(next.earned, now());
+    if (next.earned) {
+      const at = now();
+      award(next.earned, at);
+      receipt.recordTurn(next.earned, at);
+    }
     if (childId && !round.misses.length) {
       recordColourChoice(childId, turn.target, id).catch(() => {
         if (active.current) setStatsFailed(true);
@@ -70,13 +77,14 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   }
 
   function replayRound() {
-    if (turn || current.current !== round) return;
+    if (turn || receipt.saving || current.current !== round) return;
     const previous = round.turns[round.index - 1]?.target;
-    if (commit(start(previous))) newRound();
+    if (commit(start(previous))) { receipt.reset(); newRound(); }
   }
 
   function exit() {
     active.current = false;
+    receipt.finish();
     attention.turnOff();
     doctor.stop();
     onExit?.();
@@ -94,12 +102,12 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
       <RoundProgress total={total} done={done} language={language} />
       <StarCounter count={startStars + visitStars} language={language} />
     </View>
-    {saveFailed && <RewardSaveNotice language={language} />}
+    {(saveFailed || receipt.failed) && <RewardSaveNotice language={language} />}
     {statsFailed && <Text accessibilityLiveRegion="polite" style={[textStyle('labelSm', language), styles.note]}>
       {text.saveFailed}
     </Text>}
     {paused ? <AttentionPause language={language} onResume={() => setPaused(false)} /> : !turn
-      ? <RoundSummary summary={{ practiced: total, correct: round.firstTry, stars: round.stars }}
+      ? <RoundSummary sticker={receipt.sticker} savingReward={receipt.saving} summary={{ practiced: total, correct: round.firstTry, stars: round.stars }}
           language={language} text={text} milestone={milestone} voice={voice} onPlayAgain={replayRound} onDone={onDone} />
       : <>
         <PromptCard matching showTranslation item={colourItem(turn.target)} language={language}

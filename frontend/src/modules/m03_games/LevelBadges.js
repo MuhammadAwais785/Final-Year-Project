@@ -25,10 +25,11 @@ export default function LevelBadges({ level, unlocked = [], language = 'en', ton
         const number = <Text style={[styles.number, textColor]}>{n}</Text>;
         return locked
           ? <Pressable key={n} testID={`level-${n}`} style={[styles.pill, pillStyle]} hitSlop={3}
-              accessibilityRole="button" accessibilityLabel={text.locked(n)} onPress={(event) => explain(event, n)}>
+              accessibilityRole="button" accessibilityLabel={text.locked(n)} accessibilityHint={text.keepPlaying(level)} onPress={(event) => explain(event, n)}>
               {number}<ParentIcon name="lock" size={12} color={colors.welcomeBody} />
             </Pressable>
-          : <View key={n} testID={`level-${n}`} style={[styles.pill, pillStyle]}>{number}</View>;
+          : <View key={n} testID={`level-${n}`} style={[styles.pill, pillStyle]}
+              importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{number}</View>;
       })}
     </View>
     {states.some((item) => item.n === notice && item.locked) &&

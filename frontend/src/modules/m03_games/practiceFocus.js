@@ -3,10 +3,7 @@ import { soundItem } from './soundContent';
 import { ACTIVITIES } from '../../utils/constants';
 import { NAMING_AREAS } from '../m01_onboarding/baselineChecklist';
 import { GOAL_TYPES, SKILLS } from '../m01_onboarding/goals';
-import { activityOf, evaluateGoalsProgress, goalCatalog, pictureArea } from '../m01_onboarding/goalRules';
-
-const colourIds = new Set(goalCatalog.colours);
-const soundIds = new Set(goalCatalog.sounds);
+import { activityOf, evaluateGoalsProgress, pictureArea } from '../m01_onboarding/goalRules';
 
 export function practiceFocus(goals, history = {}) {
   const focus = {};
@@ -52,17 +49,4 @@ export function prioritisePictures(shuffled, skills, size) {
   const remaining = shuffled.filter((id) => !focus.includes(id));
   const extra = remaining.filter((id) => !skills.includes(pictureArea[id]));
   return [...focus, ...extra, ...remaining.filter((id) => skills.includes(pictureArea[id]))];
-}
-
-export function namedBySkill(sessions, attempts) {
-  const games = new Map(sessions.filter((s) => s.clientId).map((s) => [s.clientId, s.activity]));
-  const named = new Map(SKILLS.map((skill) => [skill, new Set()]));
-  for (const attempt of attempts) {
-    if (attempt?.status !== 'recognized' || !attempt.promptId) continue;
-    const game = games.get(attempt.sessionClientId);
-    if (game === ACTIVITIES.SOUND_IMITATION && soundIds.has(attempt.promptId)) named.get('sounds').add(attempt.promptId);
-    if (game === ACTIVITIES.COLOUR_MATCHING && colourIds.has(attempt.promptId)) named.get('colours').add(attempt.promptId);
-    if (game === ACTIVITIES.OBJECT_NAMING) named.get(pictureArea[attempt.promptId])?.add(attempt.promptId);
-  }
-  return named;
 }

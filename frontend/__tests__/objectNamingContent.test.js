@@ -1,6 +1,6 @@
+import { hintText } from '../src/modules/m03_games/itemShape';
 import {
   OBJECT_NAMING,
-  hintText,
   objectItem,
   objectItemIds,
 } from '../src/modules/m03_games/objectNamingContent';

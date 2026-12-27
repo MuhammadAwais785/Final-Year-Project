@@ -1,10 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
+import createKeyedQueue from '../../utils/createKeyedQueue';
 import { createClientId } from '../../utils/helpers';
 import { retainGoalHistory } from '../m01_onboarding/goalHistory';
 import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
 import { compactLevelRounds } from '../../../../backend/src/shared/levelProgress';
 import { BANDS } from '../../../../backend/src/shared/practiceCatalog';
+import { speechReceipt } from '../../../../backend/src/shared/trophyPolicy';
 import { summarize } from './round';
 
 /**
@@ -42,7 +44,7 @@ const toAttempt = (sessionClientId, a) => ({
   ...(a.judgedBy ? { judgedBy: a.judgedBy } : {}), // 'parent' in helper mode; kept on the phone (sync sends its own fields)
 });
 
-const EMPTY = { sessions: [], attempts: [], earlier: [], levelArchive: [] };
+const EMPTY = { sessions: [], attempts: [], earlier: [], levelArchive: [], trophyArchive: [] };
 
 // A damaged record reads as empty, so it can never block saving.
 async function read(childId) {
@@ -55,6 +57,7 @@ async function read(childId) {
       sessions: Array.isArray(s?.sessions) ? s.sessions.filter((x) => ok(x) && x.clientId) : [],
       attempts: Array.isArray(s?.attempts) ? s.attempts.filter(ok) : [],
       levelArchive: Array.isArray(s?.levelArchive) ? s.levelArchive : [],
+      trophyArchive: Array.isArray(s?.trophyArchive) ? s.trophyArchive.filter(Array.isArray) : [],
       earlier: Array.isArray(s?.earlier) ? s.earlier : [],
     };
   } catch {
@@ -63,12 +66,7 @@ async function read(childId) {
 }
 
 // Writes for one child run one after another, so two quick saves cannot overwrite each other.
-const queues = new Map();
-function enqueue(childId, task) {
-  const run = (queues.get(childId) ?? Promise.resolve()).then(task);
-  queues.set(childId, run.catch(() => {}));
-  return run;
-}
+const enqueue = createKeyedQueue();
 
 const write = (childId, data) => AsyncStorage.setItem(sessionsKey(childId), JSON.stringify(data));
 
@@ -82,22 +80,25 @@ function trim(sessions) {
   });
 }
 
-async function writeHistory(childId, allSessions, attempts, { earlier, levelArchive }) {
+async function writeHistory(childId, allSessions, attempts, { earlier, levelArchive, trophyArchive }) {
   const sessions = trim(allSessions);
   const kept = new Set(sessions.map((s) => s.clientId));
   const dropped = allSessions.filter((s) => !kept.has(s.clientId));
   // If optional goal storage is unreadable, keep the full data for the next write.
   const retained = await retainGoalHistory(childId, earlier, dropped, attempts, kept).catch(() => null);
-  if (!retained) return write(childId, { sessions: allSessions, attempts, earlier, levelArchive });
+  if (!retained) return write(childId, { sessions: allSessions, attempts, earlier, levelArchive, trophyArchive });
   // Replayed restore pages may contain rounds that are already archived.
   // De-duplicate by session ID, exactly as the cloud does.
   if (dropped.length) {
     const archive = new Map(levelArchive.filter((r) => r?.clientId && !kept.has(r.clientId)).map((r) => [r.clientId, r]));
     for (const row of compactLevelRounds(dropped, attempts, childId)) archive.set(row.clientId, row);
     levelArchive = [...archive.values()];
+    const receipts = new Map(trophyArchive.filter(([id]) => !kept.has(id)).map((row) => [row[0], row]));
+    for (const session of dropped) receipts.set(session.clientId, speechReceipt(session));
+    trophyArchive = [...receipts.values()];
   }
   return write(childId, {
-    sessions, attempts: attempts.filter((a) => kept.has(a.sessionClientId)), earlier: retained, levelArchive,
+    sessions, attempts: attempts.filter((a) => kept.has(a.sessionClientId)), earlier: retained, levelArchive, trophyArchive,
   });
 }
 
@@ -117,27 +118,19 @@ export function saveSession(childId, input) {
 /** Read both collections from the same storage revision. */
 export async function getPracticeHistory(childId) {
   if (!childId) return EMPTY;
-  await queues.get(childId);
-  const { sessions, attempts, earlier, levelArchive } = await read(childId);
-  return { sessions: [...sessions].reverse(), attempts, earlier, levelArchive };
+  const { sessions, ...history } = await enqueue(childId, () => read(childId));
+  return { ...history, sessions: [...sessions].reverse() };
 }
 
 /** Sessions for one child, newest first. */
 export async function getSessions(childId) {
-  if (!childId) return [];
-  return [...(await read(childId)).sessions].reverse();
-}
-
-/** All saved attempts for one child (BR-20: metadata only, no audio or transcripts). */
-export async function getAttempts(childId) {
-  if (!childId) return [];
-  return (await read(childId)).attempts;
+  return (await getPracticeHistory(childId)).sessions;
 }
 
 /** Sessions not yet synced, oldest first, with their attempts, for the sync. */
 export async function getUnsynced(childId) {
   if (!childId) return { sessions: [], attempts: [] };
-  const { sessions, attempts } = await read(childId);
+  const { sessions, attempts } = await enqueue(childId, () => read(childId));
   const pending = sessions.filter((s) => !s.synced);
   const ids = new Set(pending.map((s) => s.clientId));
   return { sessions: pending, attempts: attempts.filter((a) => ids.has(a.sessionClientId)) };

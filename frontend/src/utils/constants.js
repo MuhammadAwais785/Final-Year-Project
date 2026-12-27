@@ -1,3 +1,4 @@
+import { BALLOON, BALLOON_COUNT, DAILY_STARS } from '../../../backend/src/shared/trophyPolicy';
 import { ROUND_SIZE } from '../../../backend/src/shared/practiceCatalog';
 export { LANGUAGES, CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT } from '../../../backend/src/shared/childProfilePolicy';
 // Parent PIN (UC-23, BR-34): 4 digits; 5 wrong tries in a row lock it for 5 minutes (lock time: to confirm with supervisor).
@@ -10,7 +11,7 @@ export { ACTIVITIES, LEVELS } from '../../../backend/src/shared/practiceCatalog'
 // Speech game round (UC-5): ROUND_SIZE prompts per round (UC-5 assumption 1: 2-5 minutes; size to confirm with supervisor), hints after 2 fails in a row and up to 3 levels (BR-13),
 // move on after 5 tries (UC-5 E2), stars 2 / 1 with a hint (BR-11, BR-13), listen 6s (FR-11), short easy round of 3 after a calming break (BR-28).
 // DAILY_MILESTONE_STARS: still to be confirmed with the supervisor (FR-8).
-export const GAME = { ROUND_SIZE, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: 5, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: 6000, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: 10 };
+export const GAME = { ROUND_SIZE, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: 5, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: 6000, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: DAILY_STARS };
 // Daily play limit (screen time): after DAILY_MINUTES of speech games the Doctor asks for a rest; a grown-up can hold a button to add EXTRA_MINUTES.
 // DAILY_MINUTES equals GOALS.MINUTES_MAX, so a parent's daily goal can always be reached. All values are our own: to confirm with supervisor.
 export const PLAY_LIMIT = { DAILY_MINUTES: 30, EXTRA_MINUTES: 10, MAX_ROUND_MINUTES: 10 };
@@ -29,7 +30,7 @@ export const SPEECH_AUDIO = { VOICED_RMS: 0.015, MIN_PEAK_RMS: 0.03, MIN_VOICED_
 // Blow-the-balloon game (breath control, microphone loudness only). DEVICE TUNING: THRESHOLD_RMS is the chunk RMS (0-1)
 // that counts as a blow; check on the demo phone. FILL_MS of steady blowing fills a balloon; it shrinks SHRINK_RATE times as
 // fast when the child pauses. POP_MS is how long the pop shows. STARS per balloon, ROUND_BALLOONS per round.
-export const BLOW = { ACTIVITY: 'blow_balloon', THRESHOLD_RMS: 0.06, FILL_MS: 2500, SHRINK_RATE: 0.3, POP_MS: 1200, STARS: 2, ROUND_BALLOONS: 3 };
+export const BLOW = { ACTIVITY: BALLOON, THRESHOLD_RMS: 0.06, FILL_MS: 2500, SHRINK_RATE: 0.3, POP_MS: 1200, STARS: 2, ROUND_BALLOONS: BALLOON_COUNT };
 // Keep some room for reviewing missed words within a new round.
 export const DIFFICULTY = { REVIEW_WORDS: 2 };
 // Break trigger (M07, BR-27, TBD-04). WINDOW_MS: sustained-stress window. STRESS_THRESHOLD: 0–1.

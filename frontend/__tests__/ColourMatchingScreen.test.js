@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
 import SpeechBubble from '../src/components/SpeechBubble';
@@ -6,7 +7,7 @@ import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ColourMatchingScreen from '../src/modules/m03_games/ColourMatchingScreen';
 import { COLOUR_MATCHING, colourItem } from '../src/modules/m03_games/colourContent';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
@@ -76,6 +77,36 @@ describe('colour matching game (UC-12)', () => {
     expect(swatch().props.accessibilityLabel).not.toBe(target.en.word);
     expect(recognizer.recognize).not.toHaveBeenCalled();
     expect(sessions.saveSession).not.toHaveBeenCalled();
+  });
+
+  test('full touch round and partial replay save distinct receipts with one sticker', async () => {
+    const onSessionSaved = jest.fn();
+    const rewards = { addStars: jest.fn(async () => ({})) };
+    const childId = 'colour-replay';
+    const choose = async () => {
+      const target = COLOUR_MATCHING.items.find((item) => item.en.word === swatch().props.accessibilityLabel);
+      await press(`match-${target.id}`);
+    };
+    await render([], { childId, onSessionSaved, rewards, itemIds: undefined, roundSize: 6, now: () => 1234 });
+    await press('colour-touch');
+    for (let i = 0; i < 6; i++) {
+      await choose();
+      await press('next');
+    }
+    expect(has('completion-award')).toBe(true);
+    await press('play-again');
+    expect(has('completion-award')).toBe(false);
+    await choose();
+    await act(async () => tree.unmount());
+    tree = null;
+    const writes = AsyncStorage.setItem.mock.calls
+      .filter(([key]) => key === '@silent_screen/play_rewards/' + childId)
+      .map(([, value]) => JSON.parse(value).at(-1));
+    expect(writes).toHaveLength(2);
+    expect(writes[0]).toMatchObject({ childId, mode: 'colour_touch', turns: 6, stars: 12 });
+    expect(writes[1]).toMatchObject({ childId, mode: 'colour_touch', turns: 1, stars: 2 });
+    expect(writes[1].clientId).not.toBe(writes[0].clientId);
+    expect(onSessionSaved).toHaveBeenCalledTimes(2);
   });
 
   test('selecting voice at level three gives a shade and both labels in Urdu mode', async () => {

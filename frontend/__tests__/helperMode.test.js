@@ -8,7 +8,7 @@ import { getHelperMode, setHelperMode } from '../src/modules/m03_games/helperSto
 import { readLevel } from '../src/modules/m06_difficulty/nextDifficulty';
 import PromptCard from '../src/modules/m03_games/PromptCard';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const store = {};

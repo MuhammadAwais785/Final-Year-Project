@@ -4,6 +4,7 @@ const Baseline = require('../models/Baseline');
 const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
+const PlayReward = require('../models/PlayReward');
 const Session = require('../models/Session');
 const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
@@ -24,12 +25,13 @@ function parseTzOffset(raw) {
 }
 
 async function loadChildReportData(guardianId, childId) {
-  const [sessions, stressSummaries, breakEvents, goals, latestBaseline] = await Promise.all([
+  const [sessions, stressSummaries, breakEvents, goals, latestBaseline, playRewards] = await Promise.all([
     Session.findAllByGuardian(guardianId, { childId }),
     StressSummary.findAllByGuardian(guardianId, { childId }),
     BreakEvent.findAllByGuardian(guardianId, { childId }),
     ChildGoal.findByChild(guardianId, childId),
-    Baseline.findLatestCompleted(guardianId, childId)
+    Baseline.findLatestCompleted(guardianId, childId),
+    PlayReward.findForChild(guardianId, childId)
   ]);
 
   const attempts = await Attempt.findByGuardianSessions(
@@ -43,6 +45,7 @@ async function loadChildReportData(guardianId, childId) {
     stressSummaries,
     breakEvents,
     goals,
+    playRewards,
     latestBaseline
   };
 }
@@ -57,10 +60,11 @@ router.get('/', requireAuth, async (req, res) => {
     if (!child) return res.status(404).json({ message: 'Child profile not found' });
   }
 
-  const [sessions, stressSummaries, breakEvents] = await Promise.all([
+  const [sessions, stressSummaries, breakEvents, playRewards] = await Promise.all([
     Session.findRecentByGuardian(req.guardianId, { childId, limit: childId ? 200 : 100 }),
     StressSummary.findRecentByGuardian(req.guardianId, { childId }),
-    BreakEvent.findRecentByGuardian(req.guardianId, { childId })
+    BreakEvent.findRecentByGuardian(req.guardianId, { childId }),
+    PlayReward.findForChild(req.guardianId, childId)
   ]);
 
   const attempts = await Attempt.findByGuardianSessions(
@@ -68,7 +72,7 @@ router.get('/', requireAuth, async (req, res) => {
     sessions.map((s) => s.clientId)
   );
 
-  return res.json({ sessions, attempts, stressSummaries, breakEvents });
+  return res.json({ sessions, attempts, stressSummaries, breakEvents, playRewards });
 });
 
 /**

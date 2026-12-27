@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ParentCard } from '../../components/ParentPage';
-import { colors, radius, spacing, textStyle } from '../../theme';
+import { colors, radius, textStyle } from '../../theme';
 import { colourItem } from '../m03_games/colourContent';
 import { Detail } from './ProgressSections';
 

@@ -2,8 +2,6 @@ import { NAMING_VERSION, namingItems } from '../../../../backend/src/shared/nami
 import { makeWordItem } from './itemShape';
 import { ACTIVITIES, practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 
-export { hintText } from './itemShape';
-
 // The stable picture ID also identifies the local artwork and saved attempts.
 // Keep spoken aliases separate from the two words shown on the card.
 export const OBJECT_NAMING = {

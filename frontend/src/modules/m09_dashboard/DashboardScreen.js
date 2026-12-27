@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import ParentPage, { ParentCard } from '../../components/ParentPage';
 import { ACTIVITIES } from '../../utils/constants';
+import RewardHistory from './RewardHistory';
 import GameLevels from './GameLevels';
 import SoundPracticeCard from './SoundPracticeCard';
 import { useChildProfile } from '../../context/ChildProfileContext';
@@ -23,7 +24,7 @@ function promptName(id, language) {
   return item?.[language]?.word || id;
 }
 
-function ProgressDetails({ stats, language, onOpenGoals, soundFocus }) {
+function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
   const t = DASHBOARD_TEXT[language];
   const body = [textStyle('body', language), styles.body];
   const stress = stats.stressOverview;
@@ -44,6 +45,7 @@ function ProgressDetails({ stats, language, onOpenGoals, soundFocus }) {
           </View>
         ))}
       </ParentCard>
+      <RewardHistory trophies={stats.trophies} language={language} retry={retry} />
       <GameLevels entries={stats.activityLevels} language={language} promptName={promptName} />
       {stats.sounds?.length > 0 && <SoundPracticeCard data={stats.sounds} language={language} focus={soundFocus}
         level={stats.activityLevels.find((a) => a.activity === ACTIVITIES.SOUND_IMITATION)?.level} />}
@@ -89,7 +91,7 @@ export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, 
       <ProgressStatus phase={phase} language={language} retry={retry} />
       {stats && <ProgressSummary stats={stats} language={language} name={name} onOpenReports={onOpenReports} />}
       {baseline && <BaselineDashboardCard {...baseline} language={language} onOpen={onOpenBaseline} />}
-      {stats && <ProgressDetails stats={stats} soundFocus={soundFocus} onOpenGoals={onOpenGoals} language={language} />}
+      {stats && <ProgressDetails stats={stats} retry={retry} soundFocus={soundFocus} onOpenGoals={onOpenGoals} language={language} />}
     </ParentPage>
   );
 }

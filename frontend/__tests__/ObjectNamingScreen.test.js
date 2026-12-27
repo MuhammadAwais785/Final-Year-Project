@@ -6,7 +6,7 @@ import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import Waveform from '../src/components/Waveform';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 import MilestoneBadge from '../src/modules/m03_games/MilestoneBadge';
 import { objectItem } from '../src/modules/m03_games/objectNamingContent';

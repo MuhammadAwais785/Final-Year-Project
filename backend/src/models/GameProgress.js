@@ -1,9 +1,9 @@
 const Session = require('./Session');
 const Attempt = require('./Attempt');
-const { ACTIVITIES, LEVELS } = require('../shared/practiceCatalog');
+const { ACTIVITIES } = require('../shared/practiceCatalog');
 const { summarizeActivityLevels } = require('../shared/levelProgress');
-
-const DAILY_MILESTONE_STARS = 10;
+const PlayReward = require('./PlayReward');
+const { trophySummary, DAILY_STARS, validPlayReward, TOUCH, BALLOON } = require('../shared/trophyPolicy');
 const ACTIVITY_IDS = Object.values(ACTIVITIES);
 
 /**
@@ -25,16 +25,8 @@ function levelMap(sessions, { age, childId, attempts = [] }) {
   return levels;
 }
 
-/**
- * Computes single-child rewards, unlocked levels, and per-activity game progress (FR-6, FR-8, BR-14, BR-19, BR-28).
- */
-function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
-  const { tzOffsetMinutes = 0 } = options;
-  const dayStart = startOfDayWithOffset(now, tzOffsetMinutes);
-  let totalStars = 0;
-  let todayStars = 0;
-
-  const levels = options.levels ?? levelMap(sessions, options);
+// Activity counts always describe speech rounds. Touch and balloon add stars only.
+function activityProgress(sessions, levels) {
   const byActivity = {};
   for (const id of ACTIVITY_IDS) {
     const diff = levels[id];
@@ -53,12 +45,6 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
   }
 
   for (const s of sessions) {
-    const earned = !s.partial ? (s.stars || 0) : 0;
-    totalStars += earned;
-    if ((s.endedAt || 0) >= dayStart) {
-      todayStars += earned;
-    }
-
     const bucket = byActivity[s.activity];
     if (!bucket) continue;
 
@@ -66,7 +52,7 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
     if (!s.partial) bucket.completedCount += 1;
     bucket.totalPracticed += s.practiced || 0;
     bucket.totalCorrect += s.correct || 0;
-    bucket.starsEarned += earned;
+    bucket.starsEarned += s.stars || 0;
     if (s.endedAt && (!bucket.lastPlayedAt || s.endedAt > bucket.lastPlayedAt)) {
       bucket.lastPlayedAt = s.endedAt;
     }
@@ -78,16 +64,55 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
       : 0;
   }
 
-  return {
+  return Object.values(byActivity);
+}
+
+// Restored pages can overlap. Keep the first copy just like an insert with
+// ignoreDuplicates. Speech sessions and play receipts have separate ID spaces.
+function childRounds(rows, childId) {
+  const seen = new Set();
+  return rows.filter((row) => {
+    if (!row || (childId && row.childId !== childId)) return false;
+    if (!row.clientId) return true;
+    if (seen.has(row.clientId)) return false;
+    seen.add(row.clientId);
+    return true;
+  });
+}
+
+function summarizeHistory(history = [], now = Date.now(), options = {}) {
+  const { tzOffsetMinutes = 0, childId } = options;
+  const sessions = childRounds(history, childId);
+  const playRewards = childRounds((options.playRewards ?? []).filter(validPlayReward), childId);
+  const levels = levelMap(sessions, options);
+  const activities = activityProgress(sessions, levels);
+  const trophies = trophySummary({ sessions, playRewards, childId, now, tzOffsetMinutes });
+  const playStars = {};
+  let totalStars = activities.reduce((sum, row) => sum + row.starsEarned, 0);
+  for (const play of playRewards) {
+    const activity = play.mode === TOUCH ? ACTIVITIES.COLOUR_MATCHING : BALLOON;
+    playStars[activity] = (playStars[activity] || 0) + play.stars;
+    totalStars += play.stars;
+  }
+  const progress = {
     totalStars,
-    todayStars,
-    dailyMilestoneStars: DAILY_MILESTONE_STARS,
-    milestoneReachedToday: todayStars >= DAILY_MILESTONE_STARS,
+    todayStars: trophies.today,
+    playStars,
+    trophies,
+    dailyMilestoneStars: DAILY_STARS,
+    milestoneReachedToday: trophies.today >= DAILY_STARS,
     totalSessions: sessions.length,
     levels,
-    activities: Object.values(byActivity),
+    activities,
     recentSessions: sessions.slice(0, 10)
   };
+  return { sessions, playRewards, progress };
+}
+
+// The games API exposes totals and a short recent list. Full speech history
+// is only needed inside analytics and has its own paginated sync endpoint.
+function computeChildProgress(sessions, now, options) {
+  return summarizeHistory(sessions, now, options).progress;
 }
 
 async function loadProgress(guardianId, childId) {
@@ -103,14 +128,16 @@ async function getLevelsForChild(guardianId, childId, age) {
 }
 
 async function getProgressForChild(guardianId, childId, now = Date.now(), options = {}) {
-  const { sessions, attempts } = await loadProgress(guardianId, childId);
-  return { childId, ...computeChildProgress(sessions, now, { ...options, childId, attempts }) };
+  const [{ sessions, attempts }, playRewards] = await Promise.all([
+    loadProgress(guardianId, childId), PlayReward.findForChild(guardianId, childId)
+  ]);
+  const progress = computeChildProgress(sessions, now, { ...options, childId, attempts, playRewards });
+  return { childId, playRewards, ...progress };
 }
 
 module.exports = {
-  ACTIVITY_IDS,
-  DAILY_MILESTONE_STARS,
-  LEVELS,
+  activityProgress,
+  summarizeHistory,
   startOfDayWithOffset,
   computeChildProgress,
   getLevelsForChild,

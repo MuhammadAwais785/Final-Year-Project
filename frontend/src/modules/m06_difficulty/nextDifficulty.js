@@ -8,7 +8,7 @@ export { summarizeActivityLevels };
  * Words to practise again (FR-17): prompts of this activity that the child did not get right in a recent round,
  * and has not got right since. Most recent first, at most `max`. Uses only saved metadata (BR-20).
  * @param {object[]} sessions - newest-first sessions from sessionStore.getSessions(childId)
- * @param {object[]} attempts - sessionStore.getAttempts(childId)
+ * @param {object[]} attempts - attempts from the same getPracticeHistory snapshot
  * @param {string}   activity - ACTIVITIES id
  * @param {string[]} candidates - prompt ids that may be used in the new round (the current level's items)
  */

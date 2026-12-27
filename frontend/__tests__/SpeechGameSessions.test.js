@@ -4,7 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import HoldToExitButton from '../src/components/HoldToExitButton';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
 import ColourMatchingScreen from '../src/modules/m03_games/ColourMatchingScreen';
-import { createMockRecognizer } from '../src/modules/m03_games/mockRecognizer';
+import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({

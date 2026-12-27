@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { saveSession, getAttempts } from '../src/modules/m03_games/sessionStore';
+import { saveSession, getPracticeHistory } from '../src/modules/m03_games/sessionStore';
 
 // In-memory AsyncStorage (see baseline.test.js).
 jest.mock('@react-native-async-storage/async-storage', () => {
@@ -20,5 +20,5 @@ test('saved attempts never contain heard text, even if it is passed in (BR-20)',
   const raw = JSON.stringify(AsyncStorage.setItem.mock.calls);
   expect(raw).not.toContain('secret-word');
   expect(raw).not.toContain('heard');
-  if (getAttempts) expect(JSON.stringify(await getAttempts('kid'))).not.toContain('secret-word');
+  expect(JSON.stringify(await getPracticeHistory('kid'))).not.toContain('secret-word');
 });

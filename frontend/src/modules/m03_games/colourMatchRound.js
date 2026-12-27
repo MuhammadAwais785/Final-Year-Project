@@ -1,6 +1,6 @@
 import { GAME } from '../../utils/constants';
 import { colourItem, colourItemIds, orderColours } from './colourContent';
-import { practiceAge } from './practiceAge';
+import { practiceAge } from '../../../../backend/src/shared/practiceCatalog';
 import { pickPrompts } from './round';
 
 const contrasts = {

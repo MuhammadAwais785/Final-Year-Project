@@ -51,7 +51,13 @@ describe('Urdu Roman spellings', () => {
   test.each(games.map((g) => [g.version, g]))('every Urdu item has a roman list (%s)', (_v, game) => {
     for (const item of game.items) {
       expect(item.ur.roman.length).toBeGreaterThan(0);
-      for (const r of item.ur.roman) expect(r).toMatch(item.mode === 'nature' && item.level > 1 ? /^[a-z]+ [a-z]+$/ : /^[a-z]+$/);
+      // Picture aliases and shades include phrases such as "pani ki botal" and "gehra laal".
+      const pattern = game !== SOUND_IMITATION ? /^[a-z]+(?: [a-z]+){0,2}$/
+        : item.mode === 'nature' && item.level > 1 ? /^[a-z]+ [a-z]+$/ : /^[a-z]+$/;
+      for (const spelling of item.ur.roman) {
+        expect(spelling).toMatch(pattern);
+        expect(scoreClarity(spelling, spelling).score).toBe(100);
+      }
     }
   });
 

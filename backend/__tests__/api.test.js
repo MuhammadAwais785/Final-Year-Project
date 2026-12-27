@@ -15,6 +15,7 @@ jest.mock('../src/config/db', () => {
     attempts: [],
     stress_summaries: [],
     break_events: [],
+    play_rewards: [],
     nextId: 1,
     disableRpc: false,
     failInsertTableOnce: null
@@ -164,7 +165,7 @@ jest.mock('../src/config/db', () => {
             const sessions = state.sessions.filter((s) => ids.has(s.child_id));
             state.attempts = state.attempts.filter((a) => !sessions.some((s) =>
               s.guardian_id === a.guardian_id && s.client_id === a.session_client_id));
-            for (const table of ['sessions', 'child_goals', 'baselines', 'consent_records', 'stress_summaries', 'break_events']) {
+            for (const table of ['sessions', 'child_goals', 'baselines', 'consent_records', 'stress_summaries', 'break_events', 'play_rewards']) {
               state[table] = state[table].filter((r) => !ids.has(r.child_id));
             }
           }
@@ -205,6 +206,7 @@ jest.mock('../src/config/db', () => {
       state.attempts = [];
       state.stress_summaries = [];
       state.break_events = [];
+      state.play_rewards = [];
       state.nextId = 1;
       state.disableRpc = false;
       state.failInsertTableOnce = null;
@@ -1165,7 +1167,27 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(badActivity.status).toBe(400);
     });
 
-    test('submits single game round, ignores partial round stars in totals, and computes child progress', async () => {
+    test('sync restores play awards once without adding speech sessions', async () => {
+      const auth = 'Bearer ' + token;
+      const reward = { childId, clientId: 'pop-1', mode: 'blow_balloon', stars: 6, turns: 3, endedAt: Date.now() };
+      const post = (row) => request(app).post('/api/sync').set('Authorization', auth)
+        .send({ sessions: [], attempts: [], playRewards: [row] });
+      await post({ ...reward, childId: 'unowned' }).expect(400);
+      await post({ ...reward, transcript: 'private' }).expect(400);
+      await post({ ...reward, stars: 40 }).expect(400);
+      expect((await post(reward)).body.syncedPlayRewards).toBe(1);
+      expect((await post(reward)).body.syncedPlayRewards).toBe(0);
+      await post({ ...reward, clientId: 'tap-1', mode: 'colour_touch', turns: 2, stars: 4 }).expect(200);
+      const progress = await request(app).get('/api/games/progress/' + childId).set('Authorization', auth);
+      expect(progress.body).toMatchObject({ totalSessions: 0, totalStars: 10, trophies: {
+        goldStars: 1, stickers: { balloon: 1 }, dailyBadges: 1
+      } });
+      expect(progress.body.playRewards).toHaveLength(2);
+      const dashboard = await request(app).get('/api/reports/dashboard/' + childId).set('Authorization', auth);
+      expect(dashboard.body.trophies).toEqual(progress.body.trophies);
+    });
+
+    test('submits single game round, keeps partial round answer stars in totals, and computes child progress', async () => {
       const now = Date.now();
       const finishedRound = await request(app)
         .post('/api/games/sessions')
@@ -1189,7 +1211,7 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(finishedRound.status).toBe(201);
       expect(finishedRound.body).toEqual({ synced: 1, syncedAttempts: 1 });
 
-      // Partial rounds still record attempts/practiced, but never credit stars to totalStars
+      // Partial rounds keep earned answer stars and never earn completion gold.
       const partialRound = await request(app)
         .post('/api/games/sessions')
         .set('Authorization', `Bearer ${token}`)
@@ -1233,8 +1255,9 @@ describe('Silent Screen Syndrome Backend API', () => {
         .get(`/api/games/progress/${childId}`)
         .set('Authorization', `Bearer ${token}`);
       expect(progress.status).toBe(200);
-      expect(progress.body.totalStars).toBe(12);
-      expect(progress.body.todayStars).toBe(12);
+      expect(progress.body.totalStars).toBe(16);
+      expect(progress.body.todayStars).toBe(16);
+      expect(progress.body.trophies.goldStars).toBe(1);
       expect(progress.body.milestoneReachedToday).toBe(true);
       expect(progress.body.totalSessions).toBe(2);
 

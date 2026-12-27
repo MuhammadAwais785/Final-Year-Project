@@ -34,7 +34,7 @@ BR-15 ke liye ye taqseem app ka design faisla hai. SRS mein har lafz ke liye uma
 
 ## Tasdeeq
 
-Code aur tasveeron ka review hua. Test cases mein dono labels, zaban ke hisaab se jawab, level, umar, goal, tasveer ka source aur API ki list shamil ki gayi. Tests ya build nahi chalaye. Naye code ko phone par ya live service ke saath verify nahi kiya.
+Code aur tasveeron ka review hua. Test cases mein dono labels, zaban ke hisaab se jawab, level, umar, goal, tasveer ka source aur API ki list shamil ki gayi. [Local regression](module-3-regression.md) pass hui. Build nahi chalaya. Naye code ko phone par ya live service ke saath verify nahi kiya.
 
 Phone par pehle Urdu aur English profiles mein tasveer, dono naam, lamba lafz aur Next ki jagah dekhein. Phir internet band kar ke nayi tasveer, Doctor ka hint aur jawab ka flow dekhein. Naye backend ke saath sync ke baad dashboard aur weekly report ka count milana baqi hai.
 

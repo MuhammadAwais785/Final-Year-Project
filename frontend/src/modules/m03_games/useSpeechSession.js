@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { completionSticker } from '../../../../backend/src/shared/trophyPolicy';
 import { contentBand } from '../../../../backend/src/shared/practiceCatalog';
 import { goalReachedBy } from '../m01_onboarding/goalMilestone';
 import { readLevel } from '../m06_difficulty/nextDifficulty';
@@ -14,7 +15,7 @@ export default function useSpeechSession({
   const [milestoneRound, setMilestoneRound] = useState(null);
   const childId = child?._id;
 
-  const save = (state) => {
+  const save = (state = roundRef.current) => {
     if (!childId || saved.current === state || !state.attemptLog.length) return;
     saved.current = state;
     const current = () => mounted.current && roundRef.current === state;
@@ -35,8 +36,9 @@ export default function useSpeechSession({
       goalReachedBy(session).then((reached) => {
         if (reached && current()) setMilestoneRound(state);
       }).catch(() => {});
-      const plan = adaptive ? await readLevel(sessions.getPracticeHistory, child, content.activity) : null;
-      if (current()) setResult({ state, plan });
+      const sticker = completionSticker(session);
+      const plan = adaptive ? await readLevel(sessions.getPracticeHistory, child, content.activity).catch(() => null) : null;
+      if (current()) setResult({ state, plan, sticker, failed: adaptive && !plan });
     }).catch(() => {
       if (current()) setResult({ state, failed: true });
     });
@@ -51,15 +53,16 @@ export default function useSpeechSession({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      saveLatest.current(roundRef.current);
+      saveLatest.current();
     };
-  }, [roundRef]);
+  }, []);
 
   const completed = result?.state === round;
   return {
     save, goalReached: milestoneRound === round,
-    saving: Boolean(done && adaptive && childId && round.attemptLog.length && !completed),
+    saving: Boolean(done && childId && round.attemptLog.length && !completed),
     failed: completed && result.failed,
+    sticker: completed ? result.sticker : null,
     nextPlan: completed ? result.plan : null,
     tip: completed && result.plan && result.plan.level === level
       ? content.nextTip?.(result.plan.pending, child?.language === 'ur' ? 'ur' : 'en') : null,
