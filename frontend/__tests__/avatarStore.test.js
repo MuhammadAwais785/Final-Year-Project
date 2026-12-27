@@ -15,6 +15,17 @@ beforeEach(async () => { await AsyncStorage.clear(); jest.clearAllMocks(); });
 afterEach(() => clearAvatarCache());
 
 describe('avatarStore (UC-6, BR-9)', () => {
+  test('a restore arriving during Save cannot replace an outfit chosen offline', async () => {
+    const local = { name: 'Sky', background: 'mint',
+      appearance: { outfit: 'blue', glasses: false, cap: true, stethoscope: false } };
+    const saving = saveAvatar('one', local);
+    const restoring = saveAvatar('one', { name: 'Sunny', background: 'sky' }, { expected: null });
+    await Promise.all([saving, restoring]);
+    clearAvatarCache();
+    expect(await getAvatar('one')).toEqual(local);
+    expect(await getAvatar('two')).toEqual(DEFAULT_AVATAR);
+  });
+
   test('default is no name and no backdrop', async () => {
     expect(DEFAULT_AVATAR).toEqual({ name: null, background: 'none' });
     expect(await getAvatar('one')).toEqual(DEFAULT_AVATAR);

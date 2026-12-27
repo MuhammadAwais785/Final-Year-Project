@@ -1405,6 +1405,20 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(savedAvatar.status).toBe(200);
       expect(savedAvatar.body.avatar).toEqual({ name: 'Doctor Hamza', background: 'peach' });
 
+      const appearance = { outfit: 'green', cap: true, glasses: true, stethoscope: false };
+      const update = (value) => request(app).put(`/api/profiles/${childId}/avatar`)
+        .set('Authorization', `Bearer ${token}`).send(value);
+      expect((await update({ appearance: { ...appearance, outfit: 'coat' } })).status).toBe(400);
+      expect((await update({ appearance: { ...appearance, glasses: 'yes' } })).status).toBe(400);
+      expect((await update({ appearance: { ...appearance, stars: 10 } })).status).toBe(400);
+      const dressed = await update({ ...savedAvatar.body.avatar, appearance });
+      expect(dressed.body.avatar.appearance).toEqual(appearance);
+      const legacy = await update({ name: 'Sunny', background: 'sky' });
+      expect(legacy.body.avatar.appearance).toEqual(appearance);
+      const reset = await update({ name: null, background: 'none',
+        appearance: { outfit: 'coat', cap: false, glasses: false, stethoscope: true } });
+      expect(reset.body.avatar).toEqual(initialAvatar.body.avatar);
+
       const now = Date.now();
       await request(app)
         .post('/api/sync')

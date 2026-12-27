@@ -1,10 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveConsent } from '../src/modules/m01_onboarding/consentStore';
-import { getPendingCount } from '../src/modules/m08_sync/pendingSync';
+import { fingerprint, getPendingCount } from '../src/modules/m08_sync/pendingSync';
 import { syncChildOnboarding, syncChildSessions, syncWithRetry } from '../src/modules/m08_sync/syncService';
 import { createSyncScheduler } from '../src/modules/m08_sync/useOfflineSync';
 
 const storage = {};
+test('a clothing-only change needs sync and reset matches the existing default', () => {
+  const base = { name: null, background: 'none' };
+  const defaults = { outfit: 'coat', glasses: false, cap: false, stethoscope: true };
+  expect(fingerprint.avatar({ ...base, appearance: defaults })).toBe(fingerprint.avatar(base));
+  for (const edit of [{ outfit: 'blue' }, { glasses: true }, { stethoscope: false }]) {
+    expect(fingerprint.avatar({ ...base, appearance: { ...defaults, ...edit } })).not.toBe(fingerprint.avatar(base));
+  }
+});
+
 const put = (key, value) => { storage[`@silent_screen/${key}`] = JSON.stringify(value); };
 
 function seedSessions(n) {

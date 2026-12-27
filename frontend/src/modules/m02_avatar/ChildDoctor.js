@@ -10,6 +10,6 @@ import { useAvatar } from './useAvatar';
 export default function ChildDoctor({ showName = false, store, language = 'en', gesture = 'idle', childId, ...props }) {
   const currentId = useChildProfile()?.child?._id;
   const avatar = useAvatar(childId ?? currentId, store);
-  return <DoctorAvatar {...props} gesture={gesture} language={language} background={avatar.background}
+  return <DoctorAvatar {...props} gesture={gesture} language={language} appearance={avatar.appearance} background={avatar.background}
     name={showName && avatar.name ? avatar.name : undefined} />;
 }

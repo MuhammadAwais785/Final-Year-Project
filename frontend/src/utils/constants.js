@@ -47,7 +47,7 @@ export { limits as GOALS } from '../../../backend/src/shared/goalPolicy';
 export const VOICE = { BY_LANGUAGE: { en: { RATE: 0.8, PITCH: 1.1 }, ur: { RATE: 0.9, PITCH: 1.0 } }, TIMEOUT_MS: 10000, SOFT_VOLUME: 0.6 };
 // Doctor customisation (UC-6, BR-9): cosmetic only. Name is 2-20 letters (English or Urdu) and spaces, no rude words; the background is one of the
 // theme tones behind the Doctor on child screens. The first background (none, no box behind him) is the default. Limits are our own choice: to confirm with supervisor.
-export const AVATAR = { NAME_MIN: 2, NAME_MAX: 20, BACKGROUNDS: ['none', 'sky', 'peach', 'mint'] };
+export { AVATAR, DEFAULT_APPEARANCE } from '../../../backend/src/shared/avatarPolicy';
 // Sound Imitation scoring thresholds (M04, BR-16 "stricter matching at phoneme level").
 // PHONEME_PASS: easiest level (child repeats a single sound, e.g. "aaa").
 // SYLLABLE_PASS: mid level (e.g. "ap" from "apple").

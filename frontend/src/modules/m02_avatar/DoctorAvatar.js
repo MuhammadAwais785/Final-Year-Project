@@ -6,10 +6,12 @@ import DoctorCharacter from './DoctorCharacter';
 
 export { DOCTOR_ASPECT } from './DoctorCharacter';
 
-// The optional child-specific name and backdrop stay independent of motion (UC-6, BR-9).
-export default function DoctorAvatar({ size = 180, gesture, speaking = false, language = 'en', name, background }) {
+// Each child's cosmetic settings stay independent of motion (UC-6, BR-9).
+export default function DoctorAvatar({
+  size = 180, gesture, speaking = false, language = 'en', name, background, appearance, onArtworkError,
+}) {
   const image = <DoctorCharacter size={size} gesture={gesture} speaking={speaking} language={language}
-    label={name || (language === 'ur' ? 'ڈاکٹر' : 'Doctor')} />;
+    appearance={appearance} onArtworkError={onArtworkError} label={name || (language === 'ur' ? 'ڈاکٹر' : 'Doctor')} />;
   const tone = background !== 'none' && AVATAR.BACKGROUNDS.includes(background) ? colors[background] : null;
   if (!name && !tone) return image;
 
