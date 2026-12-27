@@ -6,6 +6,10 @@
 
 **27 December 2026 · Module 1 refactor** — [Frontend aur backend ki files aur dead code ka record](module-1-files.md) dekhein. Profile aur voice screening ke rules ab phone aur server mein shared hain. Login ka logic screen se alag hua, goal editing ke rules aik jagah hain aur consent ki latest permission history ki pehli entry se milti hai. Is refactor mein sirf code aur references ka review hua. Neeche ke tamam test aur build results refactor se pehle ke hain.
 
+**27 December 2026 · M-02 Phase 1** — [Doctor ke poses](design/previews/doctor-poses.png) aur [animation ka code](../frontend/src/modules/m02_avatar) local workspace mein hain. Artwork aur code parh kar dekhe gaye hain. Is update ke tests, build aur phone par tasdeeq baqi hain.
+
+**27 December 2026 · M-02 greeting** — FR-4 ke mutabiq ab bachay ke naam aur waqt se greeting banti hai. UC-6 ke liye parent greeting sun sakta hai. Local code aur test cases parh kar dekhe hain. Tests aur build nahi chalaye. Phone par English aur Urdu awaaz ki tasdeeq baqi hai.
+
 **Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
 
 ## 1. Seedhi baat
@@ -146,9 +150,17 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-4 H | Doctor avatar | Adhoora | Naam se greeting, bolte waqt halki movement, reduced motion, filtered naam aur background save. | Subah/dopahar/shaam ki greeting, wave, nod, point, outfit/accessories aur nazar hatne par 5 seconds mein attention animation. |
-| FR-5 H | Doctor ki awaaz | Bunyadi | Profile ke mutabiq prompts, greeting mein naam, replay, Urdu clips, phone TTS aur text fallback. | Har phone par offline Urdu aur English speech verify karein. Offline voice ko preference milti hai, network voice ko hard block nahi kiya gaya. Naam wali line bhi check ho. |
-| FR-6 M | Positive reward | Bunyadi | Correct par tick, stars, Doctor ki tareef aur per-child total. Ghalat jawab par retry, stars nahi. | Doctor high-five, dedicated reward animation aur activity map ko poora karna. Feedback 1 second se kam mein aana measure karein. |
+| FR-4 H | Doctor avatar | Adhoora | Naam aur waqt ke mutabiq greeting, wave, saans, palkein, bolna, sunna, sochna, hint par ishara, hosla aur khushi se sar hilana. Naam aur background save hotay hain. | Outfit, accessories aur incompatible choices ka check baqi hai. Attention gesture preview mein hai. Nazar hatne ki detection aur 5 seconds ke andar reaction baqi hain. |
+| FR-5 H | Doctor ki awaaz | Bunyadi | Profile ki zaban mein greeting, replay, phone TTS aur text fallback. Naam wali greeting mein network label wali ya baghair identifier ki voice skip hoti hai. Urdu clips ka loader hai magar `urduClips.js` ki list khaali hai. | Har voice ka offline hona uske naam se confirm nahi ho sakta. Phone ka internet band karke Urdu, English aur naam ki adaigi check karna baqi hai. Doosray prompts mein offline voice ko preference milti hai. |
+| FR-6 M | Positive reward | Bunyadi | Speech game ke sahi jawab par high-five, tick, stars aur tareef. Retry par hosla, koi naye stars nahi. Balloon phatne par nod aur round ke end par high-five. | Star animation aur activity map baqi hain. Phone par sahi jawab ke 1 second ke andar reward shuru hone ki tasdeeq karein. |
+
+**Child Mode ki greeting** — SRS teen auqaat batata hai. Exact hours ka faisla app mein [doctorGreeting.js](../frontend/src/modules/m02_avatar/doctorGreeting.js) mein hai. Phone ke local time par subah 5 baje, dopahar 12 baje aur shaam 5 baje se greeting badalti hai. Raat ko subah 5 baje tak shaam wali greeting chalti hai. Session ke shuru ki greeting replay par bhi wohi rehti hai. Wapas game se aane par greeting dobara khud nahi chalti. Daily limit par aaram ka message pehle aata hai.
+
+**Parent Portal → Doctor customisation → Preview a wave → Hear greeting** se [DoctorPreview.js](../frontend/src/modules/m02_avatar/DoctorPreview.js) mein greeting sunein. Controls parent ki zaban mein hain. Doctor bachay ka saved naam aur uski zaban use karta hai. Awaaz sirf button dabane par chalti hai. Preview mein mic aur camera band rehte hain. Pose profile mein save nahi hota.
+
+[DoctorCharacter.js](../frontend/src/modules/m02_avatar/DoctorCharacter.js) artwork dikhata hai. [doctorMotion.js](../frontend/src/modules/m02_avatar/doctorMotion.js) mein poses aur [useDoctorMotion.js](../frontend/src/modules/m02_avatar/useDoctorMotion.js) mein timing, screen focus aur Reduce Motion ka control hai.
+
+**Bachay ki baari** — Baseline aur speech games mein Doctor sawal bolta hai. Mic khulne par haath kaan ke paas aata hai aur lehar nazar aati hai. Mic band hone par jawab check karte waqt Doctor sochta hai. Munh ki harkat bolne ke dauran aik rhythm se chalti hai. Har lafz ke saath honton ki exact matching baqi hai. Game mein pointing round ke hint par hoti hai. Pehle ghalat lafz par text clue ka purana farq BR-13 mein darj hai. Screening mein koi naya clue ya reward shamil nahi kiya gaya.
 
 ### M-03 · Games aur rewards
 
@@ -228,7 +240,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-3 | Screening karna | 10 naam, 5 alfaaz dohrana aur 5 sounds ki voice screening aur results local code mein hain. Asal device aur live sync baqi. |
 | UC-4 | Goals set karna | Screening ke saath ya baghair plan, custom topic, edit, remove, schedule aur dobara review ka local code hai. Dashboard se editor khulta hai. Save pe Parent Portal ki confirmation aur guided setup ka apna completion step hai. Difficulty ke higher content sets baqi hain. |
 | UC-5 | Speech game khelna | Prompt, listen, retry, next, summary aur save hain. Live expression monitoring aur adaptive sequence adhoore hain. |
-| UC-6 | Doctor ko customize karna | Naam aur background hain. Outfit aur accessories baqi. |
+| UC-6 | Doctor ko customize karna | Naam, background, gestures aur bachay ki greeting ka preview hai. Screening aur games mein bachay ka saved background lagta hai. Outfit aur accessories baqi hain. |
 | UC-7 | Awaaz phone par process karna | Mic se local model tak connection hai. Offline aur traffic checks baqi. |
 | UC-8 | Pronunciation score | Lafz ki likhai se match aur level rules hain. Reference audio se reliable phonetic match baqi. |
 | UC-9 | Chehra monitor karna | Permission aur helper hain. Camera stream se live classification baqi. |
@@ -336,7 +348,7 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
 2. **Speech scoring** — M-04 ka low confidence aur silence alag rakhein. Unclear ko score aur accuracy se alag karein. Urdu routing aur short sounds ko real devices par check karein. Ek hi rule games, levels, dashboard aur PDF mein lagayein.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
-4. **Practice aur rewards** — Object/colour tiers, nature sounds, reviewed audio, hints, level ke hisaab se sets, level mastery aur difficulty kam karna. Phir Doctor gestures, stickers aur trophy room.
+4. **Practice aur rewards** — Object/colour tiers, nature sounds, reviewed audio, hints, level ke hisaab se sets, level mastery aur difficulty kam karna. Phir activity map, stickers aur trophy room.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
 6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, vocabulary chart ke alag lafz, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
 7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.

@@ -72,10 +72,10 @@ describe('Doctor look on child screens (UC-6, BR-9)', () => {
 
   test('child home with a saved avatar shows its colour and name', async () => {
     await saveAvatar('kid', { name: 'Sunny', background: 'peach' });
-    const root = await render(<ChildHomeScreen voice={voice} />);
+    const root = await render(<ChildHomeScreen voice={voice} now={() => new Date(2026, 11, 27, 14).getTime()} />);
     expect(tone(backdrops(root)[0])).toBe(colors.peach);
     expect(texts(root)).toContain('Sunny');
-    expect(texts(root)).toContain("Hello Ali! Let's play!"); // greeting is unchanged
+    expect(texts(root)).toContain("Good afternoon, Ali! Let's play!"); // child's name, independent of the Doctor's
   });
 
   test('Urdu child home shows no name until one is saved', async () => {

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
 import OptionPicker from '../../components/OptionPicker';
@@ -8,11 +7,11 @@ import ParentIcon from '../../components/ParentIcon';
 import TextField from '../../components/TextField';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors, spacing, textStyle } from '../../theme';
+import { colors } from '../../theme';
 import { AVATAR } from '../../utils/constants';
 import * as avatarStore from './avatarStore';
 import { AVATAR_TEXT, doctorName } from './avatarText';
-import DoctorAvatar from './DoctorAvatar';
+import DoctorPreview from './DoctorPreview';
 import { validateAvatar } from './validateAvatar';
 
 /**
@@ -23,13 +22,13 @@ import { validateAvatar } from './validateAvatar';
 export default function AvatarSettingsScreen({ language: languageProp, onSaved, onBack, store = avatarStore }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile() || {};
-  const childId = child?._id;
   return <ParentPage title={AVATAR_TEXT[language].title} language={language} onBack={onBack}>
-    <AvatarEditor key={childId} childId={childId} store={store} language={language} onSaved={onSaved} />
+    <AvatarEditor key={child?._id} child={child} store={store} language={language} onSaved={onSaved} />
   </ParentPage>;
 }
 
-function AvatarEditor({ childId, language, store, onSaved }) {
+function AvatarEditor({ child, language, store, onSaved }) {
+  const childId = child?._id;
   const t = AVATAR_TEXT[language];
   const [phase, setPhase] = useState('loading');
   const [reload, setReload] = useState(0);
@@ -80,12 +79,7 @@ function AvatarEditor({ childId, language, store, onSaved }) {
   const options = AVATAR.BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value], swatch: colors[value] }));
   const previewName = doctorName({ name: name.trim() }, language);
   return <>
-    <ParentCard style={styles.preview}>
-      <View testID="avatar-preview" style={styles.stage}>
-        <DoctorAvatar size={140} language={language} name={previewName} background={background} />
-      </View>
-      <Text style={[textStyle('label', language), styles.muted]}>{t.intro}</Text>
-    </ParentCard>
+    <DoctorPreview child={child} language={language} name={previewName} background={background} />
     <ParentCard>
       <TextField outlined editable={!saving} leading={<ParentIcon name="doctor" />} testID="avatar-name-input"
         label={t.name} language={language} value={name} onChangeText={edit(setName)} placeholder={t.namePlaceholder}
@@ -98,9 +92,3 @@ function AvatarEditor({ childId, language, store, onSaved }) {
     </ParentCard>
   </>;
 }
-
-const styles = StyleSheet.create({
-  preview: { backgroundColor: colors.portalSky, gap: spacing.sm },
-  stage: { alignItems: 'center' },
-  muted: { color: colors.welcomeBody, textAlign: 'center' },
-});

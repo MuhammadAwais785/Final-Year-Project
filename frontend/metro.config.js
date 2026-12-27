@@ -10,6 +10,14 @@ const config = {
     assetExts: [...defaults.resolver.assetExts, 'bin'],
     // Babel helpers for the shared files resolve against the app's dependencies.
     nodeModulesPaths: [path.resolve(__dirname, 'node_modules')],
+    resolveRequest(context, moduleName, platform) {
+      // @noble/hashes 1.8 exports ./crypto. Its browser map adds .js too early
+      // for Metro, so resolve this export before applying the browser map.
+      const options = moduleName === '@noble/hashes/crypto'
+        ? { ...context, unstable_applyBrowserSpecAfterExports: true }
+        : context;
+      return context.resolveRequest(options, moduleName, platform);
+    },
   },
 };
 

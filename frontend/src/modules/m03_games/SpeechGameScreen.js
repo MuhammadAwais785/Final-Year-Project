@@ -10,6 +10,7 @@ import { GAME } from '../../utils/constants';
 import { colors, spacing } from '../../theme';
 import { goalReachedBy } from '../m01_onboarding/goalMilestone';
 import defaultVoice from '../m02_avatar/doctorVoice';
+import { captureGesture } from '../m02_avatar/doctorMotion';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { heardView, wordClarity } from './clarity';
 import DoctorPrompt from '../m02_avatar/DoctorPrompt';
@@ -89,6 +90,7 @@ export default function SpeechGameScreen({
   const [round, setRound] = useState(() => newRound());
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
+  const [capturePhase, setCapturePhase] = useState('preparing');
   const [view, setView] = useState({ feedback: null, earned: 0, heard: null });
   const [milestone, setMilestone] = useState(false);
   const [goalReached, setGoalReached] = useState(false);
@@ -107,6 +109,7 @@ export default function SpeechGameScreen({
   const [reviewKey, setReviewKey] = useState(0); // bumped by Play again: look for review words again
 
   const setPhase = (next) => {
+    if (next === 'listening') setCapturePhase('preparing');
     phaseRef.current = next;
     setPhaseState(next);
   };
@@ -124,6 +127,9 @@ export default function SpeechGameScreen({
       const result = await listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, {
         childId: child?._id,
         level: content.scoreByLevel ? item.level : undefined,
+        onPhase: (stage) => {
+          if (active && !exitedRef.current) setCapturePhase(stage);
+        },
       });
       if (!active || !result) return; // cancelled or replaced: not a miss
       const { state, feedback } = applyResult(roundRef.current, result, now());
@@ -271,11 +277,20 @@ export default function SpeechGameScreen({
   const replay = () => {
     if (phaseRef.current === 'listening') {
       cancelListening(recognizer);
+      setCapturePhase('preparing');
       pendingLineRef.current = item ? askLine(item) : null;
       stop();
       setListenKey((k) => k + 1);
     } else say(message);
   };
+
+  // The round's "listening" phase spans the whole turn. Only the recorder
+  // can signal when the child should speak, including after a replay.
+  const stage = phase === 'listening' ? (speaking ? 'speaking' : capturePhase) : null;
+  const hint = phase === 'retry' && (view.wrong || view.feedback === 'hint');
+  let gesture = captureGesture(stage);
+  if (phase === 'correct') gesture = 'highFive';
+  else if (phase === 'retry' || phase === 'moving_on') gesture = view.feedback === 'hint' ? 'point' : 'encourage';
 
   return <ChildPage language={language} exitLabel={text.exit} onExit={exit}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
@@ -290,11 +305,11 @@ export default function SpeechGameScreen({
           earned={phase === 'correct' ? text.earned(view.earned) : undefined} />
         {view.heard && (phase === 'correct' || phase === 'retry') && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
         <DoctorPrompt message={message} language={language} speaking={speaking} onReplay={replay}
-          hint={phase === 'retry' && (view.wrong || view.feedback === 'hint')} />
+          gesture={gesture} hint={hint} />
         {phase === 'correct' || phase === 'moving_on'
           ? <ActionButton testID="next" title={text.next} variant="play" language={language} onPress={next}
             leading={<ParentIcon name="chevron" rtl={rtl} color={colors.card} />} />
-          : <ListenControl listening={phase === 'listening'} label={phase === 'listening' ? text.listening : text.speak} language={language} onPress={listenAgain} />}
+          : <ListenControl stage={stage} label={stage ? text[stage] : text.speak} language={language} onPress={listenAgain} />}
         {showHelper && <View testID="helper-right"><HoldToExitButton label={text.helperRight} hint={text.helperHint} language={language} onExit={helperSaidIt} /></View>}
       </>}
   </ChildPage>;

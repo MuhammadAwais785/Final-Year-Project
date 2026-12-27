@@ -99,6 +99,13 @@ describe('doctorVoice (FR-5, SI-3, R-07)', () => {
     expect(await pick([v('a-local', 'ur-IN'), v('b-local', 'ur-AE')])).toEqual(expect.objectContaining({ voice: 'a-local' }));
   });
 
+  test.each(['en-us-network', undefined])('keeps names out of network or unspecified voices (%s)', async (identifier) => {
+    const speech = fakeSpeech({ voices: { en: [{ language: 'en-US', identifier }] } });
+    const voice = createDoctorVoice(speech);
+    await expect(voice.speakPrompt('Good morning, Ali!', 'en', { personalized: true })).resolves.toBe(false);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+
   test('sends no voice option when the chosen voice has no identifier (language only)', async () => {
     const speech = fakeSpeech();
     const p = createDoctorVoice(speech).speakLine('x', 'en');

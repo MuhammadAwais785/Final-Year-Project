@@ -194,11 +194,11 @@ describe('clip player', () => {
 describe('voice generator helpers', () => {
   test('lines: fixed Urdu lines are collected, the name greeting is left to TTS', () => {
     const { lines, leftToTts } = collectUrduLines();
-    expect(lines).toContain('ہیلو! آئیں کھیلیں!');
+    expect(lines).toEqual(expect.arrayContaining(['صبح بخیر! آئیں کھیلیں!', 'دوپہر بخیر! آئیں کھیلیں!', 'شام بخیر! آئیں کھیلیں!']));
     expect(lines).toContain('شاباش!');
     expect(lines.some((l) => l.includes('{name}'))).toBe(false);
     expect(new Set(lines).size).toBe(lines.length);
-    expect(leftToTts).toEqual(['ہیلو {name}! آئیں کھیلیں!']);
+    expect(leftToTts).toEqual(['صبح بخیر، {name}! آئیں کھیلیں!', 'دوپہر بخیر، {name}! آئیں کھیلیں!', 'شام بخیر، {name}! آئیں کھیلیں!']);
   });
 
   test('clip names are short, stable and differ per text', () => {

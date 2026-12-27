@@ -113,7 +113,7 @@ function createMock() {
    * Intentionally NOT async so cancel() can interrupt synchronously.
    * Mic permission is checked in the background after pending is set.
    */
-  function recognize({ acceptedAnswers = [], listenMs = GAME.LISTEN_MS, level } = {}) {
+  function recognize({ acceptedAnswers = [], listenMs = GAME.LISTEN_MS, level, onPhase } = {}) {
     // One listen at a time — an earlier pending call resolves as no_response
     cancel();
 
@@ -134,6 +134,7 @@ function createMock() {
         resolve(buildResult(outcome, acceptedAnswers, level));
       }, wait);
       pending = { timer, resolve, answers: acceptedAnswers };
+      onPhase?.('listening');
 
       // Mic permission check async (README rule, HI-1).
       // If denied, cancel the pending listen immediately.
