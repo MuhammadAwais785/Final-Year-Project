@@ -84,12 +84,16 @@ Export-Layer legs {
     Add-Shape '#976249' 'M125 364 H145 L135 415Z'
 }
 
-Export-Layer body {
-    # Left sleeve, hand, coat and pockets.
+function Add-LeftSleeve {
+    # The hand stays in the same place for all outfits.
     Add-Shape $skin 'M28 328 Q22 361 38 369 Q52 375 53 352 L58 356 Q66 354 55 328Z'
     Add-Shape $cuff 'M22 319 L57 316 L56 336 Q37 342 26 336Z'
     Add-Shape $coat 'M93 215 Q27 222 17 319 Q25 332 61 328 L93 265Z'
     Add-Line $edge 2 'M92 215 Q27 222 17 319 Q25 332 61 328'
+}
+
+Export-Layer body {
+    Add-LeftSleeve
     Add-Shape (New-Shade '#92adc8' '#ffffff' '#bed4ec' 4) 'M94 209 Q135 196 180 209 Q211 221 208 264 L218 385 Q197 399 146 393 L135 361 L124 393 Q72 397 52 386 L63 259 Q60 223 94 209Z'
     Add-Line $edge 2 'M64 270 L52 386 Q72 397 124 393 L135 361 L146 393 Q197 399 218 385 L207 265'
     Add-Shape (New-Shade '#3d84bf' '#80c3ff' '#4480b9') 'M98 211 L172 211 L139 318Z'
@@ -106,7 +110,9 @@ Export-Layer body {
         Add-Oval '#a4bbd0' 124 $y 5.5 5.5
         Add-Oval '#ffffff' 123 ($y-1) 4 4
     }
-    # Stethoscope.
+}
+
+Export-Layer stethoscope {
     Add-Line '#3448789b' 11 'M111 207 Q80 214 87 276 M158 207 Q186 215 183 248'
     Add-Line $red 8 'M111 205 Q79 214 86 272'
     Add-Line '#347ec0' 8 'M158 205 Q186 210 183 245'
@@ -162,58 +168,138 @@ Export-Layer mouth {
 }
 
 # Arms meet the coat at (193,236). The raised forearm swings about (236,271).
-Export-Layer relaxed {
-    Add-Shape $skin 'M216 329 Q205 350 208 354 Q211 361 218 353 Q216 375 230 372 Q246 368 242 330Z'
-    Add-Shape $cuff 'M210 320 L245 316 L245 337 Q230 341 213 336Z'
-    Add-Shape $coat 'M188 214 Q233 221 251 322 Q241 334 208 329 L201 279 L200 242Z'
-    Add-Line $edge 2 'M188 214 Q233 221 251 322 Q241 334 208 329 L201 279'
+# Every sleeve uses the same joint and hand paths in all three palettes.
+function Export-ArmLayers($prefix, $coat, $cuff, $edge, $seam) {
+    Export-Layer ($prefix + 'relaxed') {
+        Add-Shape $skin 'M216 329 Q205 350 208 354 Q211 361 218 353 Q216 375 230 372 Q246 368 242 330Z'
+        Add-Shape $cuff 'M210 320 L245 316 L245 337 Q230 341 213 336Z'
+        Add-Shape $coat 'M188 214 Q233 221 251 322 Q241 334 208 329 L201 279 L200 242Z'
+        Add-Line $edge 2 'M188 214 Q233 221 251 322 Q241 334 208 329 L201 279'
+    }
+    Export-Layer ($prefix + 'sleeve') {
+        Add-Shape $coat 'M187 214 C207 214 223 235 247 249 Q267 264 248 288 Q224 307 198 263Z'
+        Add-Line $edge 2 'M187 214 Q204 214 223 233 M247 289 Q224 306 198 263'
+    }
+    function Add-RaisedSleeve {
+        Add-Shape $cuff 'M238 198 L277 210 L272 234 L229 220Z'
+        Add-Shape $coat 'M229 211 Q255 211 279 229 C273 263 257 302 229 292 Q207 285 218 250Z'
+        Add-Line $edge 2 'M229 211 Q255 211 279 229 C273 263 257 302 229 292 Q213 287 216 264'
+        Add-Line $seam 4 'M231 216 Q252 218 274 231'
+    }
+    Export-Layer ($prefix + 'palm') {
+        Add-Shape $skin 'M241 203 Q238 199 237 184 L230 169 C228 162 235 160 240 166 L247 174 L246 151 C245 141 256 141 257 148 L259 168 L265 144 C267 135 278 138 276 147 L272 170 L281 152 C285 144 294 149 290 157 L282 176 L289 168 C296 162 302 170 296 177 L285 197 L273 214 Q252 215 241 203Z'
+        Add-Line '#aeeb8867' 2.5 'M246 174 Q257 180 255 192'
+        Add-RaisedSleeve
+    }
+    Export-Layer ($prefix + 'point') {
+        Add-Shape $skin 'M241 204 Q234 187 244 168 C246 162 253 162 256 166 L267 133 C271 124 281 128 279 137 L273 168 C283 166 288 170 287 176 Q299 183 289 197 L274 215 Q248 215 241 204Z'
+        Add-Line '#cc7655' 3 'M245 173 Q260 160 267 177 Q263 183 252 183 M286 177 L276 177 M289 187 L277 187'
+        Add-RaisedSleeve
+    }
+    Export-Layer ($prefix + 'listen') {
+        Add-Shape $skin 'M236 199 Q218 191 217 164 Q218 154 227 168 L228 148 C228 130 245 136 249 149 Q259 170 254 195Z'
+        Add-Line '#d47853' 3 'M231 147 Q240 161 238 170'
+        Add-Shape $cuff 'M223 191 L257 181 L265 202 L229 210Z'
+        Add-Shape $coat 'M222 202 Q237 191 264 191 Q286 278 244 294 Q215 297 216 271 Q227 230 222 202Z'
+        Add-Line $edge 2 'M222 202 Q237 191 264 191 Q286 278 244 294 Q215 297 216 271 Q226 241 222 202Z'
+    }
+    Export-Layer ($prefix + 'think') {
+        Add-Shape $coat 'M189 213 Q235 222 239 279 Q239 311 207 308 L184 275Z'
+        Add-Line $edge 2 'M189 213 Q235 222 239 279 Q239 311 207 308'
+        Add-Shape $skin 'M154 232 C137 230 125 216 133 206 Q128 191 139 192 L165 196 Q175 184 179 196 Q183 206 177 219Z'
+        Add-Line '#d67f59' 2.5 'M134 205 L150 208 M136 215 L148 217'
+        Add-Shape $cuff 'M149 232 L179 210 L194 229 L164 247Z'
+        Add-Shape $coat 'M152 244 Q166 226 188 218 L235 274 Q243 305 213 309 Q197 314 152 244Z'
+        Add-Line $edge 2 'M152 244 Q166 226 188 218 L226 258 M236 289 Q232 304 213 309 Q197 314 152 244Z'
+    }
+    Export-Layer ($prefix + 'encourage') {
+        # A hand over the heart for a gentle retry.
+        Add-Shape $coat 'M189 213 Q235 222 238 292 Q238 320 208 319 L188 275Z'
+        Add-Line $edge 2 'M189 213 Q235 222 238 292 Q238 320 208 319'
+        Add-Shape $skin 'M179 282 Q154 286 133 265 C128 260 129 252 135 252 C128 244 134 237 141 242 C136 232 145 231 153 236 L173 249 Q172 232 180 237 Q189 244 190 260Z'
+        Add-Line '#d5815e' 2.5 'M135 252 L151 262 M141 242 L157 253'
+        Add-Shape $cuff 'M171 287 L190 253 L204 266 L192 298Z'
+        Add-Shape $coat 'M180 294 Q184 272 200 258 L232 283 Q246 310 217 320 Q204 322 180 294Z'
+        Add-Line $edge 2 'M180 294 Q184 272 200 258 L224 276 M236 302 Q231 317 217 320 Q204 322 180 294Z'
+    }
 }
-Export-Layer sleeve {
-    Add-Shape $coat 'M187 214 C207 214 223 235 247 249 Q267 264 248 288 Q224 307 198 263Z'
-    Add-Line $edge 2 'M187 214 Q204 214 223 233 M247 289 Q224 306 198 263'
+
+Export-ArmLayers '' $coat $cuff $edge 'White'
+
+Export-Layer glasses {
+    Add-Line '#213955' 6 'M53 119 L65 124 M205 124 L217 119 M122 124 Q135 115 148 124'
+    Add-Pair {
+        Add-Oval '#192ab9de' 94 129 28 26
+        Add-Line '#183450' 6.5 'M65 123 C65 100 122 101 122 123 Q123 155 94 155 Q65 155 65 123Z'
+        Add-Line '#507596' 2 'M71 114 Q88 104 110 112'
+        Add-Line '#c8ffffff' 3 'M73 124 L79 117'
+        Add-Oval $gold 63 123 3 3
+    }
 }
-function Add-RaisedSleeve {
-    Add-Shape $cuff 'M238 198 L277 210 L272 234 L229 220Z'
-    Add-Shape $coat 'M229 211 Q255 211 279 229 C273 263 257 302 229 292 Q207 285 218 250Z'
-    Add-Line $edge 2 'M229 211 Q255 211 279 229 C273 263 257 302 229 292 Q213 287 216 264'
-    Add-Line 'White' 4 'M231 216 Q252 218 274 231'
+
+# Standalone illustrations for the outfit selector use the same fabric colours.
+Export-Layer coat_icon {
+    Add-Shape $coat 'M30 13 L45 8 H65 L80 13 L102 67 L84 75 L76 54 L81 100 H29 L34 54 L26 75 L8 67Z'
+    Add-Line $edge 3 'M30 13 L45 8 H65 L80 13 L102 67 L84 75 L76 54 L81 100 H29 L34 54 L26 75 L8 67Z'
+    Add-Shape $cuff 'M41 9 H69 L55 60Z'
+    Add-Line '#7f9fbf' 3 'M42 10 L34 32 L42 35 L39 40 L55 60 L71 40 L68 35 L76 32 L68 10 M55 60 V98 M37 72 H47 M63 72 H73'
 }
-Export-Layer palm {
-    Add-Shape $skin 'M241 203 Q238 199 237 184 L230 169 C228 162 235 160 240 166 L247 174 L246 151 C245 141 256 141 257 148 L259 168 L265 144 C267 135 278 138 276 147 L272 170 L281 152 C285 144 294 149 290 157 L282 176 L289 168 C296 162 302 170 296 177 L285 197 L273 214 Q252 215 241 203Z'
-    Add-Line '#aeeb8867' 2.5 'M246 174 Q257 180 255 192'
-    Add-RaisedSleeve
+
+function Export-Scrubs($color, $light, $base, $shade, $edge) {
+    $coat = New-Shade $light $base $shade 32
+    $cuff = New-Shade $base $shade $edge 24
+    $trim = New-Shade '#ffffff' '#ecfbfa' '#abd9e2' 42
+    $prefix = $color + '_'
+
+    Export-Layer ($prefix + 'legs') {
+        Add-Oval (New-Glow '#461e5162' '#001e5162' 0.5 0.5 0.5) 135 480 113 19
+        Add-Pair {
+            Add-Shape '#254364' 'M60 469 L128 469 V479 Q92 490 59 482Z'
+            Add-Shape $trim 'M77 443 H126 L129 474 Q104 481 58 477 Q53 459 77 443Z'
+            Add-Line $shade 3 'M77 458 L93 461 M84 452 L99 455'
+            Add-Shape (New-Shade $shade $base $edge 8) 'M71 335 H137 L128 448 Q101 454 72 447Z'
+            Add-Line $edge 3 'M73 439 Q96 445 127 440'
+        }
+        Add-Shape $edge 'M125 354 H145 L135 406Z'
+    }
+    Export-Layer ($prefix + 'body') {
+        Add-LeftSleeve
+        Add-Shape $coat 'M93 209 Q136 195 183 210 L207 252 L211 349 Q140 367 59 349 L64 253Z'
+        Add-Line $edge 2 'M63 265 L59 349 Q140 367 211 349 L206 260'
+        Add-Shape (New-Shade '#b26046' '#eda076' '#ffd6ab') 'M114 179 H156 L158 216 L135 238 L112 216Z'
+        Add-Line $edge 16 'M108 209 L135 243 L162 209'
+        Add-Line $light 4 'M104 214 L135 253 L166 214'
+        Add-Pair {
+            Add-Shape $cuff 'M73 307 H113 V331 Q95 343 73 332Z'
+            Add-Line $light 4 'M73 307 H113'
+        }
+        Add-Shape $trim 'M116 261 H154 V287 Q154 291 150 291 H120 Q116 291 116 287Z'
+        Add-Shape $gold 'M127 258 Q135 253 143 258 V265 H127Z'
+        Add-Shape $base 'M135 286 Q116 273 127 270 Q131 269 135 273 Q140 268 145 271 Q151 276 135 286Z'
+        Add-Line $light 2 'M62 342 Q135 356 208 342'
+    }
+    Export-Layer ($prefix + 'cap') {
+        Add-Shape $coat 'M34 73 C27 27 69 3 136 3 Q231 3 236 61 L227 94 Q139 63 45 92Z'
+        Add-Line $edge 2 'M34 73 C27 27 69 3 136 3 Q231 3 236 61 L227 94'
+        Add-Shape $cuff 'M34 67 Q135 33 236 66 L226 94 Q138 66 45 93Z'
+        Add-Line $light 4 'M38 70 Q134 39 231 69'
+        Add-Shape '#48ffffff' 'M58 42 Q78 10 138 12 Q104 15 58 42Z'
+        Add-Shape '#29ffffff' 'M186 19 Q211 27 216 47Z'
+        Add-Shape $trim 'M112 39 Q135 29 158 39 L156 70 Q135 91 114 70Z'
+        Add-Shape $gold 'M135 39 Q137 54 151 56 Q138 58 135 72 Q132 58 119 56 Q133 53 135 39Z'
+    }
+    Export-Layer ($prefix + 'icon') {
+        Add-Shape $coat 'M34 10 H76 L107 37 L89 55 L78 46 V99 H32 V46 L21 55 L3 37Z'
+        Add-Line $edge 8 'M40 12 L55 30 L70 12'
+        Add-Line $light 3 'M8 35 L24 51 M102 35 L86 51 M36 90 H74'
+        Add-Shape $trim 'M56 51 H72 V65 H56Z'
+        Add-Line $gold 4 'M60 51 H67'
+    }
+    Export-ArmLayers $prefix $coat $cuff $edge $light
 }
-Export-Layer point {
-    Add-Shape $skin 'M241 204 Q234 187 244 168 C246 162 253 162 256 166 L267 133 C271 124 281 128 279 137 L273 168 C283 166 288 170 287 176 Q299 183 289 197 L274 215 Q248 215 241 204Z'
-    Add-Line '#cc7655' 3 'M245 173 Q260 160 267 177 Q263 183 252 183 M286 177 L276 177 M289 187 L277 187'
-    Add-RaisedSleeve
-}
-Export-Layer listen {
-    Add-Shape $skin 'M236 199 Q218 191 217 164 Q218 154 227 168 L228 148 C228 130 245 136 249 149 Q259 170 254 195Z'
-    Add-Line '#d47853' 3 'M231 147 Q240 161 238 170'
-    Add-Shape $cuff 'M223 191 L257 181 L265 202 L229 210Z'
-    Add-Shape $coat 'M222 202 Q237 191 264 191 Q286 278 244 294 Q215 297 216 271 Q227 230 222 202Z'
-    Add-Line $edge 2 'M222 202 Q237 191 264 191 Q286 278 244 294 Q215 297 216 271 Q226 241 222 202Z'
-}
-Export-Layer think {
-    Add-Shape $coat 'M189 213 Q235 222 239 279 Q239 311 207 308 L184 275Z'
-    Add-Line $edge 2 'M189 213 Q235 222 239 279 Q239 311 207 308'
-    Add-Shape $skin 'M154 232 C137 230 125 216 133 206 Q128 191 139 192 L165 196 Q175 184 179 196 Q183 206 177 219Z'
-    Add-Line '#d67f59' 2.5 'M134 205 L150 208 M136 215 L148 217'
-    Add-Shape $cuff 'M149 232 L179 210 L194 229 L164 247Z'
-    Add-Shape $coat 'M152 244 Q166 226 188 218 L235 274 Q243 305 213 309 Q197 314 152 244Z'
-    Add-Line $edge 2 'M152 244 Q166 226 188 218 L226 258 M236 289 Q232 304 213 309 Q197 314 152 244Z'
-}
-Export-Layer encourage {
-    # A hand over the heart for a gentle retry.
-    Add-Shape $coat 'M189 213 Q235 222 238 292 Q238 320 208 319 L188 275Z'
-    Add-Line $edge 2 'M189 213 Q235 222 238 292 Q238 320 208 319'
-    Add-Shape $skin 'M179 282 Q154 286 133 265 C128 260 129 252 135 252 C128 244 134 237 141 242 C136 232 145 231 153 236 L173 249 Q172 232 180 237 Q189 244 190 260Z'
-    Add-Line '#d5815e' 2.5 'M135 252 L151 262 M141 242 L157 253'
-    Add-Shape $cuff 'M171 287 L190 253 L204 266 L192 298Z'
-    Add-Shape $coat 'M180 294 Q184 272 200 258 L232 283 Q246 310 217 320 Q204 322 180 294Z'
-    Add-Line $edge 2 'M180 294 Q184 272 200 258 L224 276 M236 302 Q231 317 217 320 Q204 322 180 294Z'
-}
+
+Export-Scrubs blue '#78d8ff' '#338be1' '#225bab' '#193f83'
+Export-Scrubs green '#67e3c4' '#15b49e' '#087c80' '#105366'
 
 $manifest.Add('};')
 [IO.File]::WriteAllLines((Join-Path $folder 'layers.js'), $manifest, [Text.UTF8Encoding]::new($false))

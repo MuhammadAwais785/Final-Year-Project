@@ -10,6 +10,8 @@
 
 **27 December 2026 · M-02 greeting** — FR-4 ke mutabiq ab bachay ke naam aur waqt se greeting banti hai. UC-6 ke liye parent greeting sun sakta hai. Local code aur test cases parh kar dekhe hain. Tests aur build nahi chalaye. Phone par English aur Urdu awaaz ki tasdeeq baqi hai.
 
+**27 December 2026 · M-02 Doctor customisation** — [Outfits aur accessories ki tasveer](design/previews/doctor-outfits.png) aur per-child settings ka local code tayyar hai. Is tasveer mein bundled artwork ke poses hain. Phone par screen, restart ke baad settings aur live sync ki tasdeeq baqi hai. Code aur artwork ka review hua. Tests aur build nahi chalaye. Existing Supabase par backend deploy se pehle [doctor-appearance.sql](../backend/supabase/doctor-appearance.sql) chalani hai.
+
 **Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
 
 ## 1. Seedhi baat
@@ -35,7 +37,7 @@ Ye **29 functional requirements** ka hisaab hai. 32 use cases mein admin ke 3 al
 3. **Add child** — Naam, umar 3–7 aur English ya Urdu select kare. Nayi profile server par save hoti hai. Parent ki screen ki language aur bachay ki practice language alag settings hain.
 4. **Consent & permissions** — Nayi profile ke baad ye screen khulti hai. Bachay ki local voice practice ke liye ijazat de, PIN se confirm kare aur phone ka microphone allow kare. Camera aur uske results ki sharing alag hain aur shuru mein off hain. Camera deny ho to usay off rakh kar dobara save kare. Mic ke baghair speech games nahi khultin.
 5. **Parent Portal → Baseline screening** — Bachay ke saath neeche wala pehla jaiza le. Baad mein isi option se result ya adhoora jaiza dobara khulta hai.
-6. **Learning goals** — Haftay ke alag alfaaz, roz ka waqt aur 1 se 3 topics chunein. Har goal par **Edit schedule** se muddat aur har haftay ki practice set karein. **Doctor customisation** se naam aur background badal sakte hain.
+6. **Learning goals** — Haftay ke alag alfaaz, roz ka waqt aur 1 se 3 topics chunein. Har goal par **Edit schedule** se muddat aur har haftay ki practice set karein. **Doctor customisation** se naam, background, kapray aur accessories badal sakte hain.
 7. **Home → Child Mode** — Agar ek se zyada profiles hain to sahi bachay ko chune. Pehli dafa saath baith kar ek chhota round karwaye. Har game ek hi sitting mein karwana zaroori nahi.
 8. **Parent Portal → Progress dashboard → Weekly reports** — Date, minutes, sahi jawab, hints aur goals dekhe. Sync status check kare. PDF server ke paas pohanch chuke records se banti hai. Offline ya pending data ki wajah se screen aur PDF alag ho sakti hain.
 
@@ -150,13 +152,17 @@ SRS mein 5–10 minute ka pehla jaiza aur 2–5 minute ke chhotay rounds design 
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-4 H | Doctor avatar | Adhoora | Naam aur waqt ke mutabiq greeting, wave, saans, palkein, bolna, sunna, sochna, hint par ishara, hosla aur khushi se sar hilana. Naam aur background save hotay hain. | Outfit, accessories aur incompatible choices ka check baqi hai. Attention gesture preview mein hai. Nazar hatne ki detection aur 5 seconds ke andar reaction baqi hain. |
+| FR-4 H | Doctor avatar | Adhoora | Naam aur waqt ke mutabiq greeting, wave, saans, palkein, bolna, sunna, sochna, hint par ishara, hosla aur khushi se sar hilana. Naam, background, outfit aur accessories har bachay ke liye alag save hotay hain. Ghalat combination highlight hota hai. | Attention gesture preview mein hai. Nazar hatne ki detection aur 5 seconds ke andar reaction baqi hain. |
 | FR-5 H | Doctor ki awaaz | Bunyadi | Profile ki zaban mein greeting, replay, phone TTS aur text fallback. Naam wali greeting mein network label wali ya baghair identifier ki voice skip hoti hai. Urdu clips ka loader hai magar `urduClips.js` ki list khaali hai. | Har voice ka offline hona uske naam se confirm nahi ho sakta. Phone ka internet band karke Urdu, English aur naam ki adaigi check karna baqi hai. Doosray prompts mein offline voice ko preference milti hai. |
 | FR-6 M | Positive reward | Bunyadi | Speech game ke sahi jawab par high-five, tick, stars aur tareef. Retry par hosla, koi naye stars nahi. Balloon phatne par nod aur round ke end par high-five. | Star animation aur activity map baqi hain. Phone par sahi jawab ke 1 second ke andar reward shuru hone ki tasdeeq karein. |
 
 **Child Mode ki greeting** — SRS teen auqaat batata hai. Exact hours ka faisla app mein [doctorGreeting.js](../frontend/src/modules/m02_avatar/doctorGreeting.js) mein hai. Phone ke local time par subah 5 baje, dopahar 12 baje aur shaam 5 baje se greeting badalti hai. Raat ko subah 5 baje tak shaam wali greeting chalti hai. Session ke shuru ki greeting replay par bhi wohi rehti hai. Wapas game se aane par greeting dobara khud nahi chalti. Daily limit par aaram ka message pehle aata hai.
 
-**Parent Portal → Doctor customisation → Preview a wave → Hear greeting** se [DoctorPreview.js](../frontend/src/modules/m02_avatar/DoctorPreview.js) mein greeting sunein. Controls parent ki zaban mein hain. Doctor bachay ka saved naam aur uski zaban use karta hai. Awaaz sirf button dabane par chalti hai. Preview mein mic aur camera band rehte hain. Pose profile mein save nahi hota.
+**Parent Portal → Child settings → Doctor customisation** — Bachay ki profile chun kar [Doctor ki settings](../frontend/src/modules/m02_avatar/AvatarSettingsScreen.js) kholein. [Outfit aur accessories](../frontend/src/modules/m02_avatar/DoctorWardrobe.js) chunte hi preview badalta hai. White coat, blue ya green scrubs ke saath chashma aur stethoscope lagaya ya hataya ja sakta hai. SRS mein exact combination tay nahi hai. Is version mein cap sirf matching scrubs ke saath hai. White coat ke saath cap chunein to app dono options highlight karti hai aur Save se pehle scrubs chunne ya cap hatane ko kehti hai.
+
+**Reset to default** se preview mein asal Doctor, white coat, stethoscope aur saada background wapas aate hain. Custom naam hat jata hai. Awaaz bachay ki profile ki zaban mein rehti hai. **Save** par settings pehle phone par lagti hain. Child Mode, screening aur games mein khulay Doctor ko bhi update milta hai. Artwork app mein shamil hai. Tasveer load na ho to asal Doctor aur preview mein message nazar aata hai. Purani profiles ka naam aur background barqarar rehte hain. Sync par khaali local record server se restore ho sakta hai. Agar isi dauran parent naya look save kare to local choice barqarar rehti hai.
+
+**Preview a wave → Hear greeting** se [DoctorPreview.js](../frontend/src/modules/m02_avatar/DoctorPreview.js) mein greeting sunein. Controls parent ki zaban mein hain. Doctor bachay ka saved naam aur uski zaban use karta hai. Awaaz sirf button dabane par chalti hai. Preview mein mic aur camera band rehte hain. Pose profile mein save nahi hota.
 
 [DoctorCharacter.js](../frontend/src/modules/m02_avatar/DoctorCharacter.js) artwork dikhata hai. [doctorMotion.js](../frontend/src/modules/m02_avatar/doctorMotion.js) mein poses aur [useDoctorMotion.js](../frontend/src/modules/m02_avatar/useDoctorMotion.js) mein timing, screen focus aur Reduce Motion ka control hai.
 
@@ -240,7 +246,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-3 | Screening karna | 10 naam, 5 alfaaz dohrana aur 5 sounds ki voice screening aur results local code mein hain. Asal device aur live sync baqi. |
 | UC-4 | Goals set karna | Screening ke saath ya baghair plan, custom topic, edit, remove, schedule aur dobara review ka local code hai. Dashboard se editor khulta hai. Save pe Parent Portal ki confirmation aur guided setup ka apna completion step hai. Difficulty ke higher content sets baqi hain. |
 | UC-5 | Speech game khelna | Prompt, listen, retry, next, summary aur save hain. Live expression monitoring aur adaptive sequence adhoore hain. |
-| UC-6 | Doctor ko customize karna | Naam, background, gestures aur bachay ki greeting ka preview hai. Screening aur games mein bachay ka saved background lagta hai. Outfit aur accessories baqi hain. |
+| UC-6 | Doctor ko customize karna | Naam, background, outfit, accessories, live preview, greeting, ghalat combination ki rehnumai aur reset shamil hain. Doctor ka aik character style hai. Alag voice select karne ka option nahi hai. |
 | UC-7 | Awaaz phone par process karna | Mic se local model tak connection hai. Offline aur traffic checks baqi. |
 | UC-8 | Pronunciation score | Lafz ki likhai se match aur level rules hain. Reference audio se reliable phonetic match baqi. |
 | UC-9 | Chehra monitor karna | Permission aur helper hain. Camera stream se live classification baqi. |
@@ -279,7 +285,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-1 se BR-3 | 3–7 saal, har parent ki 5 profiles aur har bachay ki ek editable zaban. FR-1 ke mutabiq language na dene par form aur API dono reject karte hain. |
 | BR-4 se BR-6 | Naye guided setup mein baseline complete ya explicit skip ke baad goals aate hain. 3 baseline attempts aur 30-day recheck hain. Baseline se sound game ka pehla level set hota hai. Object aur colour ke higher content sets baqi. |
 | BR-7 se BR-8 | Setup aur Parent Portal mein weekly words, daily minutes aur 1 se 3 topics hain. Har completed session par progress, expiry reminder, renew aur close local code mein hain. Purani list pehli dafa edit aur save karne par schedule mein badalti hai. |
-| BR-9 | Har bachay ka cosmetic Doctor, naam ki length aur blocked words ka check hai. |
+| BR-9 | Har bachay ka aik active Doctor hai. Naam, background aur outfit ke [rules](../backend/src/shared/avatarPolicy.js) phone aur API mein mushtarka hain. Appearance ka difficulty, scores ya screening data par asar nahi hai. |
 | BR-10 se BR-13 | Voice, positive feedback, ek reward aur graded hints hain. Ek waqt mein ek zaban dikh rahi hai. Wrong answer par pehla clue 2 failures se pehle aa sakta hai. |
 | BR-14 se BR-16 | Prompt shuffle aur sound tiers hain. Jawab aur round ki streak alag hain. Age/level sets, strict phonetic scoring aur adjustments ki history baqi. |
 | BR-17 se BR-19 | Per-child rewards aur report disclaimer hain. Persistent difficulty ki supportive observation aur har lafz par mastery baqi. |

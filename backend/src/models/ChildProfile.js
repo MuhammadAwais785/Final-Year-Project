@@ -1,5 +1,6 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { validateAvatarInput } = require('../services/avatarValidator');
+const { DEFAULT_APPEARANCE, isDefaultAppearance } = require('../shared/avatarPolicy');
 const { badRequest, httpError } = require('../utils/httpError');
 const { CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT, validateChildFields } = require('../shared/childProfilePolicy');
 
@@ -22,6 +23,12 @@ function validateProfileFields({ name, age, language }, options) {
  * Maps a child_profiles database row to the API response shape expected by the app.
  */
 function toResponse(row) {
+  const appearance = {
+    outfit: row.avatar_outfit ?? DEFAULT_APPEARANCE.outfit,
+    glasses: row.avatar_glasses ?? DEFAULT_APPEARANCE.glasses,
+    cap: row.avatar_cap ?? DEFAULT_APPEARANCE.cap,
+    stethoscope: row.avatar_stethoscope ?? DEFAULT_APPEARANCE.stethoscope
+  };
   return {
     id: row.id,
     _id: row.id,
@@ -31,7 +38,8 @@ function toResponse(row) {
     language: row.language,
     avatar: {
       name: row.avatar_name ?? null,
-      background: row.avatar_background || 'none'
+      background: row.avatar_background || 'none',
+      ...(isDefaultAppearance(appearance) ? {} : { appearance })
     },
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -126,6 +134,14 @@ async function updateAvatarForGuardian(id, guardianId, avatarInput) {
     .update({
       avatar_name: avatar.name,
       avatar_background: avatar.background,
+      // Older phones only send name and background. Preserve their other
+      // settings unless the client explicitly sends a full appearance.
+      ...(avatar.appearance && {
+        avatar_outfit: avatar.appearance.outfit,
+        avatar_glasses: avatar.appearance.glasses,
+        avatar_cap: avatar.appearance.cap,
+        avatar_stethoscope: avatar.appearance.stethoscope
+      }),
       updated_at: new Date().toISOString()
     })
     .eq('id', id)

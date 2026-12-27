@@ -38,6 +38,7 @@ async function render(props = {}) {
     input: () => root.findByType(TextInput),
     type: (v) => act(async () => root.findByType(TextInput).props.onChangeText(v)),
     pick: (b) => act(async () => root.findByProps({ testID: `option-${b}` }).props.onPress()),
+    choose: (id) => act(async () => root.findByProps({ testID: 'wardrobe-' + id }).props.onPress()),
     save: () => act(async () => root.findByProps({ testID: 'save-avatar' }).props.onPress()),
     texts: () => root.findAllByType(Text).map((t) => [].concat(t.props.children).flat().join('')),
     backdrop: () => StyleSheet.flatten(root.findByProps({ testID: 'avatar-backdrop' }).props.style).backgroundColor,
@@ -54,6 +55,27 @@ afterEach(async () => {
 });
 
 describe('AvatarSettingsScreen (UC-6, BR-9)', () => {
+  test('shows a cap conflict, keeps the draft local and applies reset only on Save', async () => {
+    const s = await render();
+    await s.choose('cap');
+    expect(s.texts()).toContain(AVATAR_TEXT.en.errors.capNeedsScrubs);
+    expect(s.root.findByProps({ testID: 'save-avatar' }).props.disabled).toBe(true);
+    await s.choose('blue');
+    await s.choose('glasses');
+    await s.choose('stethoscope');
+    expect(s.texts()).not.toContain(AVATAR_TEXT.en.errors.capNeedsScrubs);
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+    await s.save();
+    const look = { outfit: 'blue', cap: true, glasses: true, stethoscope: false };
+    expect((await getAvatar('kid')).appearance).toEqual(look);
+    await act(async () => s.root.findByProps({ testID: 'reset-avatar' }).props.onPress());
+    expect((await getAvatar('kid')).appearance).toEqual(look);
+    await s.save();
+    expect((await getAvatar('kid')).appearance).toEqual({
+      outfit: 'coat', cap: false, glasses: false, stethoscope: true,
+    });
+  });
+
   test('preview speaks only on request, in the child language, and preserves the text on failure', async () => {
     const speak = jest.spyOn(doctorVoice, 'speakPrompt').mockResolvedValue(false);
     const s = await render({ language: 'ur' });

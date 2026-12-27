@@ -47,6 +47,16 @@ beforeEach(async () => {
 afterEach(async () => { if (tree) await act(async () => tree.unmount()); tree = null; jest.restoreAllMocks(); });
 
 describe('Doctor look on child screens (UC-6, BR-9)', () => {
+  test('an already mounted Doctor updates only after its own child saves a new look', async () => {
+    const root = await render(<ChildHomeScreen voice={voice} />);
+    const appearance = { outfit: 'green', cap: true, glasses: true, stethoscope: false };
+    const value = { name: null, background: 'none', appearance };
+    await act(async () => { await saveAvatar('other', value); });
+    expect(root.findByType(DoctorAvatar).props.appearance).toBeUndefined();
+    await act(async () => { await saveAvatar('kid', value); });
+    expect(root.findByType(DoctorAvatar).props.appearance).toEqual(appearance);
+  });
+
   test('DoctorAvatar keeps its plain look without a name or background', async () => {
     const root = await render(<DoctorAvatar />);
     expect(backdrops(root)).toHaveLength(0);

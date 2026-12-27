@@ -300,6 +300,39 @@ async function restorePractice(childId, goals, api, sessionStore, isActive) {
   }
 }
 
+async function syncAvatar({ childId, avatarStore, api, meta, confirm, isActive }) {
+  if (!avatarStore?.loadSavedAvatar || !api.getChildAvatar || !api.saveChildAvatar) return;
+  const localAvatar = await avatarStore.loadSavedAvatar(childId);
+  if (localAvatar) {
+    const fingerprint = keys.avatar(localAvatar);
+    if (meta.avatarFingerprint !== fingerprint) {
+      const saved = (await api.saveChildAvatar(childId, localAvatar))?.data;
+      // A name-only edit from a legacy record can return an outfit already
+      // saved on another phone. Confirm the fields sent before adopting it.
+      const preservedLook = localAvatar.appearance === undefined && saved?.avatar?.appearance !== undefined;
+      const echoed = preservedLook ? { ...saved.avatar, appearance: undefined } : saved?.avatar;
+      if (!echoed || saved.childId !== childId || keys.avatar(echoed) !== fingerprint) {
+        throw new Error('Avatar sync was not confirmed');
+      }
+      if (preservedLook) {
+        await avatarStore.saveAvatar(childId, saved.avatar, { expected: localAvatar, isActive });
+      }
+      await confirm('avatarFingerprint', keys.avatar(saved.avatar));
+    }
+  } else if (!meta.avatarFingerprint) {
+    const avatarRes = await api.getChildAvatar(childId);
+    if (avatarRes?.data?.childId && avatarRes.data.childId !== childId) throw new Error('Avatar child mismatch');
+    const remoteAvatar = avatarRes?.data?.avatar;
+    if (remoteAvatar) {
+      if (keys.avatar(remoteAvatar) !== keys.avatar(defaultAvatarStore.DEFAULT_AVATAR)) {
+        checkActive(isActive);
+        await avatarStore.saveAvatar(childId, remoteAvatar, { expected: null, isActive });
+      }
+      meta.avatarFingerprint = keys.avatar(remoteAvatar);
+    }
+  }
+}
+
 async function syncChildDetails(
   childId,
   {
@@ -358,32 +391,7 @@ async function syncChildDetails(
 
   await syncBaselines({ childId, baselineStore, api, meta: nextMeta, confirm, isActive });
 
-  if (avatarStore?.loadSavedAvatar && api.getChildAvatar && api.saveChildAvatar) {
-    const localAvatar = await avatarStore.loadSavedAvatar(childId);
-    if (localAvatar) {
-      const fingerprint = keys.avatar(localAvatar);
-      if (meta.avatarFingerprint !== fingerprint) {
-        const saved = (await api.saveChildAvatar(childId, localAvatar))?.data;
-        if (!saved?.avatar || saved.childId !== childId || keys.avatar(saved.avatar) !== fingerprint) {
-          throw new Error('Avatar sync was not confirmed');
-        }
-        await confirm('avatarFingerprint', fingerprint);
-      }
-    } else if (!meta.avatarFingerprint) {
-      const avatarRes = await api.getChildAvatar(childId);
-      if (avatarRes?.data?.childId && avatarRes.data.childId !== childId) throw new Error('Avatar child mismatch');
-      const remoteAvatar = avatarRes?.data?.avatar;
-      if (remoteAvatar) {
-        if (remoteAvatar.name || (remoteAvatar.background && remoteAvatar.background !== 'none')) {
-          if (!(await avatarStore.loadSavedAvatar(childId))) {
-            checkActive(isActive);
-            await avatarStore.saveAvatar(childId, remoteAvatar);
-          }
-        }
-        nextMeta.avatarFingerprint = keys.avatar(remoteAvatar);
-      }
-    }
-  }
+  await syncAvatar({ childId, avatarStore, api, meta: nextMeta, confirm, isActive });
 
   if (!meta.rewardsRestored && rewardStore?.getRewards && api.getChildGameProgress) {
     const localRewards = await rewardStore.getRewards(childId);

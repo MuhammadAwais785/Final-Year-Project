@@ -24,6 +24,10 @@ create table if not exists public.child_profiles (
   language text not null default 'en' check (language in ('en', 'ur')),
   avatar_name text,
   avatar_background text not null default 'none' check (avatar_background in ('none', 'sky', 'peach', 'mint')),
+  avatar_outfit text not null default 'coat' check (avatar_outfit in ('coat', 'blue', 'green')),
+  avatar_glasses boolean not null default false,
+  avatar_stethoscope boolean not null default true,
+  avatar_cap boolean not null default false check (not avatar_cap or avatar_outfit <> 'coat'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

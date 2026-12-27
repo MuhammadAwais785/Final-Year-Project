@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { forgetAvatar } from '../m02_avatar/avatarStore';
 import { removeReports } from '../m10_reports/reportCache';
 
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
@@ -15,6 +16,7 @@ export async function removeChildData(id) {
   // A crash or storage failure must not cause a second server DELETE.
   // If storage is full, still attempt to free the data.
   await AsyncStorage.setItem(marker, '1').catch(() => {});
+  await forgetAvatar(id);
   await Promise.all([AsyncStorage.removeMany(keys), removeReports(id)]);
   await AsyncStorage.removeItem(marker);
 }

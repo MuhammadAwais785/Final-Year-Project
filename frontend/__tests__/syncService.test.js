@@ -327,11 +327,16 @@ describe('M-08 syncService', () => {
   });
 
   test('syncChildOnboarding pushes and restores Doctor avatar customisation', async () => {
-    const remoteAvatar = { name: 'Doctor Hamza', background: 'mint' };
+    const remoteAvatar = {
+      name: null, background: 'none',
+      appearance: { outfit: 'green', cap: true, glasses: false, stethoscope: true },
+    };
     const saveAvatar = jest.fn(async () => remoteAvatar);
-    const saveChildAvatar = jest.fn(async () => ({ data: { avatar: remoteAvatar } }));
+    const saveChildAvatar = jest.fn(async (childId, value) => ({ data: {
+      childId, avatar: { ...remoteAvatar, ...value },
+    } }));
 
-    await syncChildOnboarding('c3', {
+    const deps = {
       consentStore: { loadConsent: async () => null },
       goalsStore: { getGoals: async () => null, saveGoals: jest.fn() },
       baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null, saveBaseline: jest.fn() },
@@ -344,14 +349,24 @@ describe('M-08 syncService', () => {
         saveChildGoals: jest.fn(),
         getChildBaselines: async () => ({ data: {} }),
         saveChildBaseline: jest.fn(),
-        getChildAvatar: async () => ({ data: { avatar: remoteAvatar } }),
+        getChildAvatar: async (childId) => ({ data: { childId, avatar: remoteAvatar } }),
         saveChildAvatar,
         getChildGameProgress: async () => ({ data: { totalStars: 0 } }),
       },
-    });
-
-    expect(saveAvatar).toHaveBeenCalledWith('c3', remoteAvatar);
+    };
+    await syncChildOnboarding('c3', deps);
+    expect(saveAvatar).toHaveBeenCalledWith('c3', remoteAvatar, expect.objectContaining({ expected: null }));
     expect(saveChildAvatar).not.toHaveBeenCalled();
+
+    const legacy = { name: 'Sunny', background: 'mint' };
+    deps.avatarStore.loadSavedAvatar = async () => legacy;
+    await syncChildOnboarding('c3', deps);
+    expect(saveChildAvatar).toHaveBeenCalledWith('c3', legacy);
+    const merged = { ...remoteAvatar, ...legacy };
+    expect(saveAvatar).toHaveBeenLastCalledWith('c3', merged, expect.objectContaining({ expected: legacy }));
+    deps.avatarStore.loadSavedAvatar = async () => merged;
+    await syncChildOnboarding('c3', deps);
+    expect(saveChildAvatar).toHaveBeenCalledTimes(1);
   });
 
   test('syncChildOnboarding restores remote game sessions on a fresh device for level badges', async () => {

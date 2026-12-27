@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Text } from 'react-native';
+import { appearanceError } from '../../../../backend/src/shared/avatarPolicy';
 import ActionButton from '../../components/ActionButton';
 import { FieldError } from '../../components/FieldText';
 import OptionPicker from '../../components/OptionPicker';
@@ -7,16 +9,17 @@ import ParentIcon from '../../components/ParentIcon';
 import TextField from '../../components/TextField';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
-import { colors } from '../../theme';
-import { AVATAR } from '../../utils/constants';
+import { colors, textStyle } from '../../theme';
+import { AVATAR, DEFAULT_APPEARANCE } from '../../utils/constants';
 import * as avatarStore from './avatarStore';
 import { AVATAR_TEXT, doctorName } from './avatarText';
 import DoctorPreview from './DoctorPreview';
+import DoctorWardrobe from './DoctorWardrobe';
 import { validateAvatar } from './validateAvatar';
 
 /**
- * Doctor settings (UC-6, BR-9). A parent picks the Doctor's name and the colour behind him for the active child.
- * Cosmetic only: no game rule, star or progress changes. The preview updates as the parent types and picks.
+ * Doctor settings (UC-6, BR-9). A draft belongs to one child and stays local
+ * until Save succeeds. Reset changes the preview and follows the same save path.
  * `language` ('en' or 'ur') wins when given, otherwise the shared parent language (UI-8). `store` is injectable for tests.
  */
 export default function AvatarSettingsScreen({ language: languageProp, onSaved, onBack, store = avatarStore }) {
@@ -32,8 +35,8 @@ function AvatarEditor({ child, language, store, onSaved }) {
   const t = AVATAR_TEXT[language];
   const [phase, setPhase] = useState('loading');
   const [reload, setReload] = useState(0);
-  const [name, setName] = useState('');
-  const [background, setBackground] = useState(AVATAR.BACKGROUNDS[0]);
+  const [draft, setDraft] = useState(null);
+  const [resetShown, setResetShown] = useState(false);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
@@ -46,18 +49,31 @@ function AvatarEditor({ child, language, store, onSaved }) {
     const read = store.loadSavedAvatar || store.getAvatar;
     read(childId).then((saved) => {
       if (!active) return;
-      setName(saved?.name || '');
-      setBackground(saved?.background || AVATAR.BACKGROUNDS[0]);
+      setDraft({ ...avatarStore.DEFAULT_AVATAR, ...saved, name: saved?.name || '' });
       setPhase('ready');
     }).catch(() => { if (active) setPhase('error'); });
     return () => { active = false; mounted.current = false; };
   }, [childId, store, reload]);
 
-  const edit = (setter) => (value) => { setter(value); setErrors({}); setSaveError(false); };
+  const edit = (field) => (value) => {
+    if (busy.current) return;
+    setDraft((last) => ({ ...last, [field]: value }));
+    setErrors((last) => ({ ...last, [field]: undefined }));
+    setSaveError(false);
+    setResetShown(false);
+  };
+
+  const reset = () => {
+    if (busy.current) return;
+    setDraft({ name: '', background: avatarStore.DEFAULT_AVATAR.background, appearance: DEFAULT_APPEARANCE });
+    setErrors({});
+    setSaveError(false);
+    setResetShown(true);
+  };
 
   const save = async () => {
     if (busy.current) return; // a second tap before React re-renders
-    const result = validateAvatar({ name, background }, language);
+    const result = validateAvatar(draft, language);
     if (!result.ok) { setErrors(result.errors); return; }
     busy.current = true;
     setSaving(true);
@@ -76,19 +92,30 @@ function AvatarEditor({ child, language, store, onSaved }) {
   if (phase !== 'ready') return <ParentLoading language={language} error={phase === 'error' && t.loadFailed}
     onRetry={() => setReload((n) => n + 1)} />;
 
+  const { name, background, appearance = DEFAULT_APPEARANCE } = draft;
+  const conflict = appearanceError(appearance);
   const options = AVATAR.BACKGROUNDS.map((value) => ({ value, label: t.backgrounds[value], swatch: colors[value] }));
   const previewName = doctorName({ name: name.trim() }, language);
   return <>
-    <DoctorPreview child={child} language={language} name={previewName} background={background} />
+    <DoctorPreview child={child} language={language} name={previewName} background={background} appearance={appearance} />
+    <ParentCard>
+      <DoctorWardrobe appearance={appearance} language={language} onChange={edit('appearance')}
+        disabled={saving} error={conflict && t.errors[conflict]} />
+    </ParentCard>
     <ParentCard>
       <TextField outlined editable={!saving} leading={<ParentIcon name="doctor" />} testID="avatar-name-input"
-        label={t.name} language={language} value={name} onChangeText={edit(setName)} placeholder={t.namePlaceholder}
+        label={t.name} language={language} value={name} onChangeText={edit('name')} placeholder={t.namePlaceholder}
         maxLength={AVATAR.NAME_MAX + 10} autoCorrect={false} error={errors.name} />
       <OptionPicker label={t.background} language={language} options={options} value={background} disabled={saving}
-        onChange={edit(setBackground)} error={errors.background} wrap />
-      <FieldError language={language}>{saveError && t.saveFailed}</FieldError>
+        onChange={edit('background')} error={errors.background} wrap />
+      <ActionButton testID="reset-avatar" title={t.reset} language={language} variant="quiet" disabled={saving}
+        leading={<ParentIcon name="retry" />} onPress={reset} />
+      {resetShown && <Text accessibilityLiveRegion="polite" style={[textStyle('label', language), { color: colors.brandInk }]}>
+        {t.resetHint}
+      </Text>}
+      <FieldError language={language}>{conflict ? t.fixLook : saveError && t.saveFailed}</FieldError>
       <ActionButton testID="save-avatar" language={language} variant="brand"
-        title={saving ? t.saving : t.save} disabled={saving} onPress={save} />
+        title={saving ? t.saving : t.save} disabled={saving || !!conflict} onPress={save} />
     </ParentCard>
   </>;
 }

@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AVATAR, isDefaultAppearance } from '../../../../backend/src/shared/avatarPolicy';
 import { loadCompletedHistory, loadInProgress } from '../m01_onboarding/baselineStore';
 import { loadConsent } from '../m01_onboarding/consentStore';
 import { getGoals } from '../m01_onboarding/goalsStore';
@@ -25,7 +26,12 @@ export const fingerprint = {
   goals: (goals) => JSON.stringify(goals),
   completed: (b) => `${b.baselineId}:${b.completedAt}`,
   inProgress: (b) => `${b.baselineId}:${b.responses?.length || 0}:${b.attempts}`,
-  avatar: (a) => `${a.name || ''}:${a.background || 'none'}`,
+  avatar: ({ name, background, appearance }) => {
+    // Preserve the stored fingerprint of legacy records and explicit resets.
+    const base = `${name || ''}:${background || 'none'}`;
+    if (isDefaultAppearance(appearance)) return base;
+    return JSON.stringify([base, appearance.outfit, ...AVATAR.ACCESSORIES.map((key) => appearance[key])]);
+  },
 };
 
 // Upload oldest first. The last confirmed record is also the boundary for restored history.

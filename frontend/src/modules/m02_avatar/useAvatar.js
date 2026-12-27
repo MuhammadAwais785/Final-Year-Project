@@ -1,27 +1,28 @@
 import { useEffect, useState } from 'react';
 import * as avatarStore from './avatarStore';
 
-/**
- * The child's saved Doctor look (UC-6, BR-9) for child screens: the default until it loads, and again if loading fails.
- * `store` is injectable for tests. State is only set when the look differs, so the default case causes no extra render.
- */
+// Never display the previous child's settings while the next record loads.
 export function useAvatar(childId, store = avatarStore) {
-  const known = () => store.peekAvatar?.(childId) || avatarStore.DEFAULT_AVATAR;
-  const [avatar, setAvatar] = useState(known);
-
+  const [snapshot, setSnapshot] = useState(() => ({
+    childId, store, value: store.peekAvatar?.(childId) || avatarStore.DEFAULT_AVATAR,
+  }));
   useEffect(() => {
     let active = true;
-    const first = known();
-    setAvatar((now) => (now.name === first.name && now.background === first.background ? now : first));
-    Promise.resolve(store.getAvatar(childId))
-      .then((saved) => {
-        if (!active || !saved) return;
-        setAvatar((now) => (now.name === saved.name && now.background === saved.background ? now : saved));
-      })
-      .catch(() => {});
-    return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- known() only reads childId and store
+    const update = (value) => {
+      if (!active || !value) return;
+      setSnapshot((last) => last.childId === childId && last.store === store && last.value === value
+        ? last : { childId, store, value });
+    };
+    const unsubscribe = store.subscribeAvatar?.(childId, update);
+    const cached = store.peekAvatar?.(childId);
+    if (cached) update(cached);
+    else Promise.resolve(store.getAvatar(childId)).then(update).catch(() => update(avatarStore.DEFAULT_AVATAR));
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [childId, store]);
 
-  return avatar;
+  if (snapshot.childId === childId && snapshot.store === store) return snapshot.value;
+  return store.peekAvatar?.(childId) || avatarStore.DEFAULT_AVATAR;
 }
