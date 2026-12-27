@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
 import { getGoals } from '../m01_onboarding/goalsStore';
-import { speechMap } from '../m01_onboarding/speechMap';
 import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { getColourMatches } from '../m03_games/colourMatchStore';
 import { getRewards } from '../m03_games/rewardStore';
@@ -11,12 +10,12 @@ import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
 async function readLocal(childId, includeDetails) {
-  const [rewards, { sessions, attempts, earlier }, stressSummaries, breakEvents, goals, colourMatches] = await Promise.all([
+  const [rewards, { sessions, attempts, earlier, levelArchive }, stressSummaries, breakEvents, goals, colourMatches] = await Promise.all([
     getRewards(childId), getPracticeHistory(childId),
     includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
     includeDetails ? getColourMatches(childId).catch(() => ({ unavailable: true })) : null,
   ]);
-  return { childId, rewards, sessions, attempts, earlier, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
+  return { childId, rewards, sessions, attempts, earlier, levelArchive, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
 }
 
 // Local entries win when an upload appears in both sources.
@@ -101,14 +100,9 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
   };
 }
 
-export default function useDashboardStats(childId, offline, language) {
+export default function useDashboardStats(childId, offline, age) {
   const { records, phase, retry } = useProgressRecords(childId, offline, true);
   const baseline = useBaselineHistory(childId);
-  const latest = baseline.history?.[0];
-  const stats = useMemo(() => {
-    if (!records) return null;
-    const map = speechMap(latest);
-    return computeDashboardStats({ ...records, map: map?.language === language ? map : null });
-  }, [records, latest, language]);
+  const stats = useMemo(() => records ? computeDashboardStats({ ...records, age }) : null, [records, age]);
   return { phase, retry, stats, baseline };
 }

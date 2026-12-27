@@ -52,8 +52,11 @@ function GameStop({ game, entry, stars, language, reverse, compact, onPlay }) {
           <StoryPicture name="star" size={24} />
           <Text style={[textStyle('label', 'en'), styles.count]}>{stars}</Text>
         </View>
-        {entry && <LevelBadges {...entry} language={language} tone={game.tone} />}
       </View>
+      {entry && <LevelBadges {...entry} language={language} tone={game.tone} />}
+      {entry?.total > 0 && <Text style={[textStyle('labelSm', language), { color: tone.text }]}>
+        {LEVEL_TEXT[language].progress(entry.mastered, entry.total)}
+      </Text>}
     </View>
     <View style={[styles.play, { backgroundColor: tone.text }]}>
       <ParentIcon name="play" size={17} color={colors.card} />

@@ -1,4 +1,5 @@
-import { sessionsToHistory } from '../src/modules/m06_difficulty/nextDifficulty';
+import { soundHistory } from '../test-utils/levelHistory';
+import { summarizeActivityLevels } from '../src/modules/m06_difficulty/nextDifficulty';
 import * as store from '../src/modules/m03_games/sessionStore';
 import { createRound, applyResult } from '../src/modules/m03_games/round';
 import { ACTIVITIES, SESSIONS } from '../src/utils/constants';
@@ -45,8 +46,23 @@ describe('sessionStore', () => {
     expect(pending.attempts[0].sessionClientId).toBe(saved.clientId);
     await AsyncStorage.clear();
     await store.mergeSyncedSessions('a', pending.sessions, pending.attempts);
-    expect(sessionsToHistory(await getSessions('a'))).toEqual([]);
+    const levels = summarizeActivityLevels({ ...await store.getPracticeHistory('a'), childId: 'a' });
+    expect(levels.find((l) => l.activity === 'sound_imitation')).toMatchObject({ mastered: 0, lastEvaluation: null });
     expect(await store.getAttempts('a')).toHaveLength(1);
+  });
+
+  test('the sync cache keeps earned progress after trimming and repeated restores', async () => {
+    const { sessions, attempts, childId } = soundHistory();
+    const more = Array.from({ length: SESSIONS.MAX_PER_CHILD }, (_, i) => ({
+      ...sessions[0], clientId: 'short-' + i, endedAt: 10000 + i, partial: true,
+    }));
+    await store.mergeSyncedSessions(childId, [...sessions, ...more], attempts);
+    await store.mergeSyncedSessions(childId, sessions, attempts);
+    const history = await store.getPracticeHistory(childId);
+    expect(history.sessions).toHaveLength(SESSIONS.MAX_PER_CHILD);
+    expect(history.levelArchive).toHaveLength(4);
+    const levels = summarizeActivityLevels({ ...history, childId, age: 5 });
+    expect(levels.find((l) => l.activity === 'sound_imitation').level).toBe(2);
   });
 
   test('stores attempts with only the agreed fields and no heard text', async () => {

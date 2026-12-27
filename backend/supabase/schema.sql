@@ -82,6 +82,7 @@ create table if not exists public.sessions (
   client_id text not null,
   activity text not null check (activity in ('object_naming', 'colour_matching', 'sound_imitation')),
   level integer not null default 1 check (level >= 1 and level <= 3),
+  content_band smallint check (content_band in (3, 4, 5)),
   started_at timestamptz not null,
   ended_at timestamptz not null,
   stars integer not null default 0 check (stars >= 0),

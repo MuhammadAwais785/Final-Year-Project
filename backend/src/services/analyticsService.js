@@ -138,7 +138,7 @@ function computeDashboardStats({
   now = Date.now(),
   tzOffsetMinutes = 0
 }) {
-  const progress = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes, latestBaseline, language: child?.language });
+  const progress = GameProgress.computeChildProgress(sessions, now, { tzOffsetMinutes, attempts, age: child?.age, childId: child?.id });
   const weekCutoff = now - WEEK_MS;
   const dayStart = GameProgress.startOfDayWithOffset(now, tzOffsetMinutes);
 
@@ -227,7 +227,6 @@ function formatReportText(report, lang = 'en') {
  */
 function buildPeriodReport({
   child,
-  latestBaseline = null,
   sessions = [],
   attempts = [],
   goals = [],
@@ -252,7 +251,7 @@ function buildPeriodReport({
     return ts >= range.prevStartAt && ts < range.prevEndAt;
   });
   const { totalStars, levels } = GameProgress.computeChildProgress(sessions, now, {
-    tzOffsetMinutes, latestBaseline, language: child?.language
+    tzOffsetMinutes, attempts, age: child?.age, childId: child?.id
   });
   const practiced = inRange.reduce((sum, s) => sum + (s.practiced || 0), 0);
   const correct = inRange.reduce((sum, s) => sum + (s.correct || 0), 0);
@@ -267,8 +266,7 @@ function buildPeriodReport({
   const rangeBreaks = breakEvents.filter((b) => (b.startedAt || 0) >= range.startAt && (b.startedAt || 0) <= range.endAt);
 
   // Counts belong to the report period. Current levels reflect the full play history.
-  const activityProgress = GameProgress.computeChildProgress(inRange, now, { tzOffsetMinutes }).activities
-    .map((row) => ({ ...row, currentLevel: levels[row.activity].level, unlockedLevels: levels[row.activity].unlocked }));
+  const activityProgress = GameProgress.computeChildProgress(inRange, now, { tzOffsetMinutes, levels }).activities;
   const topActivity = [...activityProgress].sort((a, b) => b.sessionsCount - a.sessionsCount)[0];
 
   const report = {

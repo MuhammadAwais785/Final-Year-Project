@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import ParentPage, { ParentCard } from '../../components/ParentPage';
 import { ACTIVITIES } from '../../utils/constants';
+import GameLevels from './GameLevels';
 import SoundPracticeCard from './SoundPracticeCard';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
@@ -43,11 +44,7 @@ function ProgressDetails({ stats, language, onOpenGoals, soundFocus }) {
           </View>
         ))}
       </ParentCard>
-      <ParentCard icon="game" iconBackground={colors.portalLilac} iconColor={colors.portalViolet} title={t.levelsHeading} language={language}>
-        {stats.activityLevels.map(({ activity, level, unlocked }) => (
-          <Detail key={activity} language={language} label={t.activities[activity] || activity} value={t.levelRow(level, unlocked)} />
-        ))}
-      </ParentCard>
+      <GameLevels entries={stats.activityLevels} language={language} promptName={promptName} />
       {stats.sounds?.length > 0 && <SoundPracticeCard data={stats.sounds} language={language} focus={soundFocus}
         level={stats.activityLevels.find((a) => a.activity === ACTIVITIES.SOUND_IMITATION)?.level} />}
       {stats.colours && <ColourPracticeCard data={stats.colours} language={language} />}
@@ -78,7 +75,7 @@ export default function DashboardScreen({ childId, soundFocus, onBack, onOpenRep
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
-  const result = useDashboardStats(activeId, offline, child?.language);
+  const result = useDashboardStats(activeId, offline, child?._id === activeId ? child?.age : undefined);
   return (
     <DashboardView {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />

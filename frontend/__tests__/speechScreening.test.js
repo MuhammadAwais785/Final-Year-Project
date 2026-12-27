@@ -14,7 +14,7 @@ import { speechMap } from '../src/modules/m01_onboarding/speechMap';
 import { saveBaseline, loadInProgress, loadLastCompleted } from '../src/modules/m01_onboarding/baselineStore';
 import { saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import { suggestGoals } from '../src/modules/m01_onboarding/goals';
-import { nextDifficulty } from '../src/modules/m06_difficulty/nextDifficulty';
+import { summarizeActivityLevels } from '../src/modules/m06_difficulty/nextDifficulty';
 import { practiceFocus, screeningReview } from '../src/modules/m03_games/practiceFocus';
 import tasks from '../../backend/src/models/speechTasks.json';
 
@@ -39,7 +39,7 @@ test('the three bilingual sections share one server task contract', () => {
   }
 });
 
-test('only confirmed answers drive scores, practice areas, focus and first-round difficulty', () => {
+test('only confirmed answers drive scores, practice areas and first-round review', () => {
   let record = initial();
   for (const id of record.taskIds) {
     const outcome = id === 'cat' || id === 'sound_ma' ? miss : id === 'repeat_ball' ? unclear
@@ -61,11 +61,11 @@ test('only confirmed answers drive scores, practice areas, focus and first-round
   expect(record.responses.find((r) => r.taskId === 'repeat_ball')).toEqual({ taskId: 'repeat_ball', attempts: 3, result: 'inconclusive' });
   expect(JSON.stringify(record)).not.toMatch(/heard|private speech|another word|audio|transcript/);
   expect(practiceFocus(suggestGoals(record, 5))).toEqual({ object_naming: ['naming_animals'], sound_imitation: ['sounds'] });
-  expect(nextDifficulty('child', 'sound_imitation', [], map).level).toBe(1);
   const best = tasks.reduce((state) => scoreAttempt(state, correct), initial());
-  expect(nextDifficulty('child', 'sound_imitation', [], speechMap(best))).toEqual({ level: 2, unlocked: [1, 2] });
-  expect(nextDifficulty('child', 'object_naming', [], speechMap(best)).level).toBe(1);
-  expect(nextDifficulty('child', 'sound_imitation', [{ correct: true, level: 1 }], speechMap(best)).level).toBe(1);
+  expect(speechMap(best).score).toBe(100);
+  for (const game of summarizeActivityLevels({ childId: 'child', age: 5 })) {
+    expect(game).toMatchObject({ level: 1, unlocked: [1] });
+  }
   expect(compareBaselines([best, { ...best, checklistVersion: 'speech-v2-ur' }]).reason).toBe('changed');
 });
 

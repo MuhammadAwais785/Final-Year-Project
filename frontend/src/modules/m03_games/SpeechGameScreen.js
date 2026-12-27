@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import ChildPage from '../../components/ChildPage';
@@ -8,7 +8,7 @@ import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
 import { colors, spacing } from '../../theme';
-import { goalReachedBy } from '../m01_onboarding/goalMilestone';
+import useSpeechSession from './useSpeechSession';
 import { captureGesture } from '../m02_avatar/doctorMotion';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { useDoctorAttention } from '../m02_avatar/useDoctorAttention';
@@ -21,7 +21,7 @@ import { resolveSpeechTurn } from './speechTurn';
 import { cancelListening } from './playPrompt';
 import { startPromptCapture } from './promptCapture';
 import PromptCard from './PromptCard';
-import { wordsToReview } from '../m06_difficulty/nextDifficulty';
+import { includePending } from '../m06_difficulty/nextDifficulty';
 import * as defaultHelper from './helperStore';
 import { createRound, currentPromptId, pickPrompts, summarize, withReview } from './round';
 import RoundProgress from './RoundProgress';
@@ -30,22 +30,6 @@ import { RewardSaveNotice } from './RewardStars';
 import * as defaultSessions from './sessionStore';
 import RoundSummary from './RoundSummary';
 import { recognizer as defaultRecognizer } from './speech';
-
-// Saves a round as a session. Failures are swallowed: a storage problem must not break the game (UC-5 POST-1).
-const persist = (sessions, childId, content, level, startedAt, endedAt, state, partial, onSessionSaved) => {
-  const payload = {
-    activity: content.activity,
-    ...(content.focused ? { focused: true } : {}),
-    ...(level !== undefined ? { level } : {}),
-    startedAt,
-    endedAt,
-    partial,
-    round: state,
-  };
-  sessions.saveSession(childId, payload)
-    .then((saved) => onSessionSaved?.(saved))
-    .catch(() => {});
-};
 
 /**
  * Shared screen for the speech games: object naming (UC-11), colour matching (UC-12) and sound imitation (UC-13) (UI-3, UI-4, UI-7).
@@ -66,6 +50,7 @@ export default function SpeechGameScreen({
   itemIds,
   orderPrompts,
   reviewIds,
+  levelPlan,
   level,
   roundSize = GAME.ROUND_SIZE,
   startStars = 0,
@@ -81,30 +66,30 @@ export default function SpeechGameScreen({
   const { child } = useChildProfile();
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = content.text[language];
-  const ids = useMemo(() => itemIds ?? content.itemIds(level, child?.age),
-    [itemIds, content, level, child?.age]);
-
-  const newRound = (avoid) => {
-    // Preserve level and age filters. The first round brings missed words to
-    // the front within each focus category. A replay uses the normal shuffle.
-    const review = !avoid && reviewIds?.length;
+  // The active plan stays fixed until the child explicitly starts another round.
+  const adaptive = !itemIds && Boolean(levelPlan);
+  const [activePlan, setActivePlan] = useState(adaptive ? levelPlan : null);
+  const newRound = (plan, avoid) => {
+    const currentLevel = plan?.level ?? level;
+    const ids = itemIds ?? content.itemIds(currentLevel, child?.age);
     const order = (shuffled, size) => {
-      if (review) shuffled.sort((a, b) => Number(reviewIds.includes(b)) - Number(reviewIds.includes(a)));
-      return orderPrompts ? orderPrompts(shuffled, size) : shuffled;
+      if (!avoid && reviewIds?.length) {
+        shuffled.sort((a, b) => Number(reviewIds.includes(b)) - Number(reviewIds.includes(a)));
+      }
+      const ordered = orderPrompts ? orderPrompts(shuffled, size, currentLevel) : shuffled;
+      return includePending(ordered, size, plan?.priority);
     };
-    return createRound(pickPrompts(ids, roundSize, Math.random, avoid, order));
+    const fresh = createRound(pickPrompts(ids, roundSize, Math.random, avoid, order));
+    return withReview(fresh, plan?.review?.filter((id) => ids.includes(id)));
   };
-  const [round, setRound] = useState(() => newRound());
+  const [round, setRound] = useState(() => newRound(activePlan));
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
   const [capturePhase, setCapturePhase] = useState('preparing');
   const [view, setView] = useState(null);
   const { visitStars, milestone, award, saveFailed, animate, newRound: resetMilestone } =
     useGameRewards(child?._id, content.activity, rewards);
-  const [goalReached, setGoalReached] = useState(false);
   const roundRef = useRef(round);
-  const mountedRef = useRef(true); // no setState after unmount
-  const savedRoundRef = useRef(null); // the round whose session is already saved
   const startedAtRef = useRef(now()); // when the current round began (UC-5 POST-1)
   const pausedAt = useRef(null);
   const phaseRef = useRef(phase); // guards against a double tap before React re-renders
@@ -121,7 +106,6 @@ export default function SpeechGameScreen({
   const feedbackRequest = useRef(null);
   const [listenKey, setListenKey] = useState(0); // bumped to restart the listen after a replay
   const [helperOn, setHelperOn] = useState(false); // helper mode, per child (R-02)
-  const [reviewKey, setReviewKey] = useState(0); // bumped by Play again: look for review words again
 
   const setPhase = useCallback((next) => {
     feedbackRequest.current = null;
@@ -185,8 +169,6 @@ export default function SpeechGameScreen({
     });
   }, [phase, item, language, inFront, recognizer, say, stop, listenKey, content, child?._id, dismissInvitation, finishTurn, setPhase]);
 
-  useEffect(() => () => { mountedRef.current = false; }, []);
-
   const childIdForHelper = child?._id;
   useEffect(() => {
     let active = true;
@@ -194,45 +176,10 @@ export default function SpeechGameScreen({
     return () => { active = false; };
   }, [helper, childIdForHelper]);
 
-  // Words missed in earlier rounds come back into the part of this round not reached yet (FR-17).
-  useEffect(() => {
-    if (!childIdForHelper || !sessions.getSessions || !sessions.getAttempts || itemIds) return undefined;
-    let active = true;
-    Promise.all([sessions.getSessions(childIdForHelper), sessions.getAttempts(childIdForHelper)]).then(([saved, attempts]) => {
-      if (!active) return;
-      const state = withReview(roundRef.current, wordsToReview(saved, attempts, content.activity, ids));
-      if (state === roundRef.current) return;
-      roundRef.current = state;
-      setRound(state);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [reviewKey, childIdForHelper]); // eslint-disable-line react-hooks/exhaustive-deps -- once per round
-
-  // Save the session once. Stars were credited at answer time (FR-6).
-  // Keyed by the round object, so re-renders, double taps and exit after Done cannot save twice.
-  const childId = child?._id;
-  const saveRound = (state) => {
-    if (!childId || savedRoundRef.current === state || state.attemptLog.length === 0) return;
-    savedRoundRef.current = state;
-    // If the family leaves during a rest, time spent on the pause screen
-    // must not extend the saved session.
-    const end = pausedAt.current ?? now();
-    persist(sessions, childId, content, level, startedAtRef.current, end, state, !state.finished, (saved) => {
-      if (state.finished) {
-        goalReachedBy(saved).then((reached) => {
-          if (reached && mountedRef.current && roundRef.current === state) setGoalReached(true);
-        }).catch(() => {}); // The dashboard will derive progress from the stored round on its next read.
-      }
-      return onSessionSaved?.(saved);
-    });
-  };
-
-  useEffect(() => { if (phase === 'done') saveRound(round); });
-
-  // Leaving without the exit button still keeps the round.
-  const saveRoundRef = useRef(saveRound);
-  saveRoundRef.current = saveRound;
-  useEffect(() => () => saveRoundRef.current(roundRef.current), []);
+  const session = useSpeechSession({
+    sessions, child, content, level: activePlan?.level ?? level, adaptive, round, roundRef, done: phase === 'done',
+    startedAt: startedAtRef, pausedAt, now, onSessionSaved,
+  });
 
   // A late answer must never reach a screen that is gone (BR-20: nothing is kept either).
   useEffect(() => () => cancelListening(recognizer), [recognizer]);
@@ -273,8 +220,10 @@ export default function SpeechGameScreen({
   };
 
   const playAgain = () => {
-    if (phaseRef.current !== 'done') return;
-    const fresh = newRound(round.promptIds[round.promptIds.length - 1]);
+    if (phaseRef.current !== 'done' || session.saving || exitedRef.current) return;
+    const nextPlan = session.nextPlan ?? activePlan;
+    const fresh = newRound(nextPlan, round.promptIds[round.promptIds.length - 1]);
+    setActivePlan(nextPlan);
     roundRef.current = fresh;
     startedAtRef.current = now();
     setRound(fresh);
@@ -283,8 +232,6 @@ export default function SpeechGameScreen({
     pendingLineRef.current = id ? askLine(content.itemById(id)) : null;
     setShownId(id);
     resetMilestone();
-    setGoalReached(false);
-    setReviewKey((k) => k + 1);
     setPhase(fresh.finished ? 'done' : 'listening');
   };
 
@@ -293,7 +240,7 @@ export default function SpeechGameScreen({
     attention.turnOff();
     cancelListening(recognizer);
     stop();
-    saveRound(roundRef.current);
+    session.save(roundRef.current);
     onExit?.();
   };
 
@@ -360,7 +307,7 @@ export default function SpeechGameScreen({
 
     {phase === 'paused' ? <AttentionPause language={language} onResume={resume} /> : phase === 'done'
       ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone}
-          goalReached={goalReached} voice={voice} onPlayAgain={onPlayAgain ? () => onPlayAgain(stars) : playAgain}
+          goalReached={session.goalReached} levelPlan={activePlan} progress={session} voice={voice} onPlayAgain={onPlayAgain ? () => onPlayAgain(stars) : playAgain}
           onDone={onDone} />
       : <>
         <PromptCard item={item} language={language} showTranslation={content.showTranslation}

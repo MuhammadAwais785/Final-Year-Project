@@ -896,11 +896,11 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(result.status).toBe(201);
       for (const path of ['games/levels', 'games/progress', 'reports/dashboard']) {
         const response = await request(app).get(`/api/${path}/${childId}`).set('Authorization', auth);
-        expect(response.body.levels.sound_imitation).toEqual({ level: 2, unlocked: [1, 2] });
+        expect(response.body.levels.sound_imitation).toMatchObject({ level: 1, unlocked: [1] });
         expect(response.body.levels.object_naming.level).toBe(1);
       }
       const summary = await request(app).get(`/api/reports/summary/${childId}?lang=ur`).set('Authorization', auth);
-      expect(summary.body.activityBreakdown.find((a) => a.activity === 'sound_imitation').currentLevel).toBe(2);
+      expect(summary.body.activityBreakdown.find((a) => a.activity === 'sound_imitation').currentLevel).toBe(1);
     });
 
     test('saves baseline screening, enforces 30-day rule (BR-6), and blocks extra fields (BR-20)', async () => {
@@ -1072,7 +1072,37 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(before.levels.sound_imitation.level).toBe(1);
       expect(before.totalStars).toBe(18);
       const after = computeChildProgress([focused, { ...sound, level: 2 }]);
-      expect(after.levels.sound_imitation.level).toBe(2);
+      expect(after.levels.sound_imitation.level).toBe(1);
+    });
+
+    test('the games and dashboard APIs unlock together only after both modes are mastered', async () => {
+      const { practiceIds } = require('../src/shared/practiceCatalog');
+      const auth = 'Bearer ' + token;
+      const activity = 'sound_imitation';
+      const ids = practiceIds(activity, 1, 5);
+      const now = Date.now();
+      for (const [i, targets] of [ids.slice(0, 6), ids.slice(0, 6), ids.slice(6), ids.slice(6)].entries()) {
+        const clientId = 'mastery-' + i;
+        const startedAt = now - (4 - i) * 60000;
+        const session = { clientId, childId, activity, contentBand: 5, level: 1, startedAt,
+          endedAt: startedAt + 30000, practiced: 6, correct: 6, stars: 12, partial: false };
+        const attempts = targets.map((promptId, k) => ({ sessionClientId: clientId, promptId,
+          score: 95, at: startedAt + k * 1000, hintLevel: 0, status: 'recognized' }));
+        await request(app).post('/api/sync').set('Authorization', auth)
+          .send({ sessions: [session], attempts, stressSummaries: [] }).expect(200);
+        const levels = await request(app).get('/api/games/levels/' + childId).set('Authorization', auth);
+        expect(levels.body.levels.sound_imitation.level).toBe(i === 3 ? 2 : 1);
+      }
+      for (const path of ['games/progress', 'reports/dashboard']) {
+        const response = await request(app).get('/api/' + path + '/' + childId).set('Authorization', auth);
+        expect(response.body.levels.sound_imitation).toMatchObject({
+          level: 2, unlocked: [1, 2], changes: [{ from: 1, to: 2, reason: 'unlocked' }]
+        });
+      }
+      const restored = await request(app).get('/api/games/sessions/' + childId + '?includeAttempts=true')
+        .set('Authorization', auth);
+      expect(restored.body.sessions[0].contentBand).toBe(5);
+      expect(restored.body.attempts).toHaveLength(24);
     });
 
     test('serves game activities and bilingual content filtered by activity and level', async () => {
@@ -1215,7 +1245,7 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(history.body.sessions).toHaveLength(1);
     });
 
-    test('enforces BR-24/BR-25 consent for stressSummaries and tracks M-06 level promotion', async () => {
+    test('enforces BR-24/BR-25 consent for stressSummaries and ignores totals without word evidence', async () => {
       const now = Date.now();
       const summary = {
         clientId: 'stress-1',
@@ -1269,18 +1299,18 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(progress.status).toBe(200);
       const soundProgress = progress.body.activities.find((a) => a.activity === 'sound_imitation');
-      expect(soundProgress.currentLevel).toBe(2);
-      expect(soundProgress.unlockedLevels).toEqual([1, 2]);
-      expect(progress.body.levels.sound_imitation).toEqual({ level: 2, unlocked: [1, 2] });
+      expect(soundProgress.currentLevel).toBe(1);
+      expect(soundProgress.unlockedLevels).toEqual([1]);
+      expect(progress.body.levels.sound_imitation).toMatchObject({ level: 1, unlocked: [1] });
 
       const levelsRes = await request(app)
         .get(`/api/games/levels/${childId}`)
         .set('Authorization', `Bearer ${token}`);
       expect(levelsRes.status).toBe(200);
-      expect(levelsRes.body.levels).toEqual({
+      expect(levelsRes.body.levels).toMatchObject({
         object_naming: { level: 1, unlocked: [1] },
         colour_matching: { level: 1, unlocked: [1] },
-        sound_imitation: { level: 2, unlocked: [1, 2] }
+        sound_imitation: { level: 1, unlocked: [1] }
       });
 
       const reports = await request(app)

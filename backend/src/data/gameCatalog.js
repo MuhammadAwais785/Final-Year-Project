@@ -1,3 +1,4 @@
+const { SOUND_WORDS } = require('../shared/practiceCatalog');
 const { natureItems } = require('../shared/natureSounds');
 const { colourItems, coloursAtLevel } = require('../shared/colourCatalog');
 const { namingItems } = require('../shared/namingCatalog');
@@ -15,7 +16,7 @@ const OBJECT_ITEMS = namingItems.map((item) => ({
   ...item, icon: legacyIcons[item.id] || item.id
 }));
 
-const SOUND_LEVEL_3_WORDS = ['ball', 'cat', 'dog', 'fish', 'milk', 'sun'].map((id) => {
+const SOUND_LEVEL_3_WORDS = SOUND_WORDS.map((id) => {
   const item = OBJECT_ITEMS.find((o) => o.id === id);
   return {
     id: `word_${id}`,

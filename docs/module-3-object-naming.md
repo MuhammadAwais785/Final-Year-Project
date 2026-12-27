@@ -9,7 +9,7 @@ Chapter 3 ke FR-7, UC-11, BR-10 aur BR-15 se mutaliq pehla kaam. [Poora SRS audi
 1. **Child Mode → What is this?** par game bachay ka current level aur umar dekhti hai. Nayi profile ki Object Naming practice Level 1 se shuru hoti hai.
 2. Aam round mein 6 alag tasveerein aati hain. Agar sirf Animals goal active hai to pehli selection mein 4 janwar aur 2 doosray topics ke liye jagah hoti hai. Screening aur pichli practice ke mushkil lafzon ka review isi umar aur level tak mehdood hai. Review se aakhri tasveeron ka intikhab badal sakta hai.
 3. Misal ke taur par Level 2 par rabbit ki tasveer ke saath **rabbit** aur **خرگوش** dono nazar aate hain. Profile ki zaban ka naam bara hai. Doctor usi zaban mein sawal karta hai. English mein “rabbit” aur “bunny” dono chalte hain. Urdu ke liye “خرگوش” aur Whisper ki Roman likhawat “khargosh” ya “khar gosh” shamil hai.
-4. Bacha mic khulne par naam bolta hai. Pehle wale hints, stars, Helper Mode aur summary ka flow jari hai. **Play again** par isi level ka naya round milta hai. **Done** se games ki screen par wapas aane par saved performance se level dobara nikalta hai.
+4. Bacha mic khulne par naam bolta hai. Pehle wale hints, stars, Helper Mode aur summary ka flow jari hai. **Play again** par [naye level](module-3-levels.md) ke mutabiq round milta hai. **Done** se games ki screen par wapas aate hain.
 5. Break ke baad chhotay asaan round mein pehli 16 tasveeron mein se prompts milte hain. Is round mein active goal ki tarjeeh apply nahi hoti.
 
 ## Har level ki tasveerein
@@ -30,7 +30,7 @@ BR-15 ke liye ye taqseem app ka design faisla hai. SRS mein har lafz ke liye uma
 - [Phone ki list](../frontend/src/modules/m03_games/objectNamingContent.js) bachay ki umar locally dekhti hai. [Game](../frontend/src/modules/m03_games/ObjectNamingScreen.js) aur [round ki screen](../frontend/src/modules/m03_games/SpeechGameScreen.js) eligible lafzon mein se sawal chunte hain. Is selection ke liye internet ki zaroorat nahi.
 - [PromptCard](../frontend/src/modules/m03_games/PromptCard.js) dono naam alag text mein dikhata hai. Chhoti screen par doosra naam neeche aa sakta hai. Tasveer ka size aur Doctor ka layout pehle jaisa hai.
 - [Phone ke goals](../frontend/src/modules/m01_onboarding/goalRules.js) aur [server ki skill list](../backend/src/models/skillPrompts.js) aik hi mapping istemal karte hain. Weekly words ki had 26 aur har topic ka target pehle jaisa hai. Naye IDs ka hisaab live reports mein lene ke liye backend ka yeh version bhi deploy hona chahiye. Database schema mein koi tabdeeli nahi hai.
-- Is marhalay mein game ki tasveerein app ke saath milti hain. Admin se naye lafz publish karna, har lafz ki mastery par level kholna aur Play again par dobara level chunna baqi hai. FR-7 aur UC-5 mein khamoshi ke rules ka farq [audit](srs-audit.md) mein darj hai. Is update mein attempt limit nahi badli.
+- Is marhalay mein game ki tasveerein app ke saath milti hain. Admin se naye lafz publish karna baqi hai. Har lafz ki mastery aur Play again ka kaam [Phase 4](module-3-levels.md) mein hai. FR-7 aur UC-5 mein khamoshi ke rules ka farq [audit](srs-audit.md) mein darj hai. Is update mein attempt limit nahi badli.
 
 ## Tasdeeq
 

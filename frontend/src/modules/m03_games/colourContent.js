@@ -1,7 +1,6 @@
-import { COLOUR_VERSION, colourItems, coloursAtLevel } from '../../../../backend/src/shared/colourCatalog';
-import { LEVELS } from '../../utils/constants';
+import { COLOUR_VERSION, colourItems } from '../../../../backend/src/shared/colourCatalog';
+import { ACTIVITIES, practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 import { makeWordItem } from './itemShape';
-import { practiceAge } from './practiceAge';
 
 export const COLOUR_MATCHING = {
   version: COLOUR_VERSION,
@@ -15,9 +14,7 @@ const byId = new Map(COLOUR_MATCHING.items.map((item) => [item.id, item]));
 export const colourItem = (id) => byId.get(id);
 
 export function colourItemIds(level = 1, age) {
-  if (!LEVELS.includes(level)) return [];
-  const years = practiceAge(age);
-  return coloursAtLevel(level).filter((item) => item.minAge <= years).map((item) => item.id);
+  return practiceIds(ACTIVITIES.COLOUR_MATCHING, level, age);
 }
 
 const firstColours = new Set(['red', 'blue', 'green', 'yellow']);

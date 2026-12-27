@@ -67,7 +67,8 @@ export function colourPractice(sessions, attempts, since, matches) {
  */
 export function computeDashboardStats({
   childId = null,
-  map = null,
+  age,
+  levelArchive = [],
   sessions = [],
   attempts = [],
   colourMatches = null,
@@ -101,7 +102,7 @@ export function computeDashboardStats({
     topHintedPrompts: summarizeHintHotspots(attempts),
     sounds: soundPractice(sorted, attempts, weekCutoff),
     colours: colourPractice(sorted, attempts, weekCutoff, colourMatches),
-    activityLevels: summarizeActivityLevels(childId, sorted, map),
+    activityLevels: summarizeActivityLevels({ childId, age, sessions: sorted, attempts, levelArchive }),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,
   };

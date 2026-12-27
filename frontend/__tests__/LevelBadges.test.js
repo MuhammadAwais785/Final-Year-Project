@@ -68,9 +68,13 @@ describe('LevelBadges (FR-9)', () => {
     expect(flat(pill(root, 1)).backgroundColor).toBe(colors.card);
   });
 
-  test('is not pressable', async () => {
+  test('a locked badge explains the current level without triggering the game tile', async () => {
     const root = await render(<LevelBadges level={1} unlocked={[1]} />);
-    expect(root.findAll((n) => n.props.onPress || n.props.accessibilityRole === 'button')).toEqual([]);
+    const stopPropagation = jest.fn();
+    await ReactTestRenderer.act(async () => pill(root, 2).props.onPress({ stopPropagation }));
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(root.findByProps({ testID: 'level-locked' }).props.children).toContain('Level 1');
+    expect(pill(root, 1).props.onPress).toBeUndefined();
   });
 
   test('ignores bad input', async () => {

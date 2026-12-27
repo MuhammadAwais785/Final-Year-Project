@@ -1,6 +1,6 @@
 import { NAMING_VERSION, namingItems } from '../../../../backend/src/shared/namingCatalog';
 import { makeWordItem } from './itemShape';
-import { practiceAge } from './practiceAge';
+import { ACTIVITIES, practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 
 export { hintText } from './itemShape';
 
@@ -19,8 +19,5 @@ export const objectItem = (id) => byId.get(id);
 // An unknown age gets the core pictures. Older profiles still practise those
 // words alongside the extra vocabulary in their current level.
 export function objectItemIds(level = 1, age) {
-  const years = practiceAge(age);
-  return OBJECT_NAMING.items
-    .filter((item) => item.level === level && item.minAge <= years)
-    .map((item) => item.id);
+  return practiceIds(ACTIVITIES.OBJECT_NAMING, level, age);
 }

@@ -1,6 +1,9 @@
 import React, { useEffect } from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
 import ReactTestRenderer from 'react-test-renderer';
+import PromptCard from '../src/modules/m03_games/PromptCard';
+import { soundHistory } from '../test-utils/levelHistory';
+import { readLevel } from '../src/modules/m06_difficulty/nextDifficulty';
 import SpeechBubble from '../src/components/SpeechBubble';
 import StarCounter from '../src/components/StarCounter';
 import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfile';
@@ -198,6 +201,30 @@ describe('sound imitation game (UC-13)', () => {
     }
     await press('play-again');
     expect(has('sound-nature')).toBe(true);
+  });
+
+  test('Play again waits for one local save and starts the newly earned level', async () => {
+    const child = { _id: 'c-1', age: 5 };
+    const levelPlan = await readLevel(async () => soundHistory(['nature', 'nature', 'speech']), child, 'sound_imitation');
+    let finish;
+    const sessions = {
+      saveSession: jest.fn(() => new Promise((resolve) => { finish = resolve; })),
+      getPracticeHistory: jest.fn(async () => soundHistory()),
+    };
+    await render(Array(6).fill('recognized'), { itemIds: undefined, roundSize: 6, age: 5,
+      childId: child._id, level: 1, levelPlan, sessions, rewards: { addStars: async () => ({}) } });
+    for (let i = 0; i < 6; i++) {
+      await wait();
+      await press('next');
+    }
+    expect(root().findByProps({ testID: 'play-again' }).props.disabled).toBe(true);
+    expect(sessions.getPracticeHistory).not.toHaveBeenCalled();
+    await act(async () => finish({ childId: child._id }));
+    expect(root().findByProps({ testID: 'level-result' }).props.children).toContain('Level 2');
+    await press('play-again');
+    expect(root().findByType(PromptCard).props.item.level).toBe(2);
+    expect(sessions.saveSession).toHaveBeenCalledTimes(1);
+    expect(sessions.saveSession).toHaveBeenCalledWith(child._id, expect.objectContaining({ level: 1, contentBand: 5 }));
   });
 
   test('uses the level prop to pick the set', async () => {

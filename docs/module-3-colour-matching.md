@@ -10,7 +10,7 @@
 
 - **Say the colour** mein bacha rang ka naam bolta hai. Doctor pehle sawal karta hai. Mic khulne par jawab dein. Agar Urdu profile hai to “ہلکا نیلا” ya “آسمانی” jaisa jawab chal sakta hai. English mein “light blue” ya “sky blue” chalta hai. Dono naam card par nazar aate hain. Hints, Helper Mode, stars aur speech summary ka pehle wala flow hai.
 - **Match by touch** mein upar aik gol rang aur neeche 2 se 4 choices hoti hain. Doctor rang ka naam leta hai. Usi rang ki tile chhooein. Pehli ghalat choice ki jagah khaali rehti hai aur baqi tiles apni jagah rehti hain. Do alag misses ke baad sahi tile ka kinara mota ho jata hai. Sahi jawab par 2 stars ya hint ke baad 1 star milta hai. Aik sawal ke stars aik hi baar milte hain.
-- **Next colour** se agla rang aata hai. Aam round mein 6 rang hain. **Play again** isi mode aur level par naya round deta hai. **Done → Colours** se mode dobara chun sakte hain. Calming break ke baad milne wala chhota asaan round pehle ki tarah seedha Level 1 ki speech practice hai.
+- **Next colour** se agla rang aata hai. Aam round mein 6 rang hain. **Play again** speech mode mein [updated level](module-3-levels.md) aur touch mode mein usi level par naya round deta hai. **Done → Colours** se mode dobara chun sakte hain. Calming break ke baad milne wala chhota asaan round pehle ki tarah seedha Level 1 ki speech practice hai.
 
 ## Levels aur umar
 
@@ -39,7 +39,7 @@ Touch game mic nahi kholti. Child Mode ke liye pehle se maujood parent consent a
 
 ## Code aur rollout
 
-- [Shared colours](../backend/src/shared/colourCatalog.js) aur [API](../backend/src/data/gameCatalog.js) mein har rang ka pehla level, minimum age aur manzoor naam hain. Sound Imitation ke baad API ka combined version v4 hai. Level filter mein pehle levels ka content bhi aata hai. Umar ka filter phone lagata hai. [Goal mapping](../backend/src/models/skillPrompts.js) ke liye naya backend deploy hona chahiye. SQL schema mein tabdeeli nahi.
+- [Shared colours](../backend/src/shared/colourCatalog.js) aur [API](../backend/src/data/gameCatalog.js) mein har rang ka pehla level, minimum age aur manzoor naam hain. Sound Imitation ke baad API ka combined version v4 hai. Level filter mein pehle levels ka content bhi aata hai. Umar ka filter phone lagata hai. [Goal mapping](../backend/src/models/skillPrompts.js) ke liye naya backend deploy hona chahiye. Levels ke liye [Phase 4 ki SQL](module-3-levels.md) pehle chalayein.
 - [Mode selection](../frontend/src/modules/m03_games/ColourMatchingScreen.js), [level selection](../frontend/src/modules/m03_games/colourContent.js) aur [jawab ki jaanch](../frontend/src/modules/m03_games/colourAnswer.js) alag hain. Aik jumlay mein do mukhtalif rang milne par jawab unclear rehta hai. Sirf “blue” se “light blue” ka credit nahi milta.
 - [Touch game](../frontend/src/modules/m03_games/ColourTouchRound.js), [round ke rules](../frontend/src/modules/m03_games/colourMatchRound.js), [local record](../frontend/src/modules/m03_games/colourMatchStore.js) aur [dashboard](../frontend/src/modules/m09_dashboard/ColourPracticeCard.js) ki zimmedariyan alag hain.
 

@@ -15,10 +15,12 @@ export default function PracticeModes({ language, text, modes, onSelect, voice, 
       <DoctorPrompt variant="game" gesture="wave" message={text.choose} speaking={speaking}
         language={language} onReplay={replay} />
     </Meadow>
-    {modes.map(({ id, testID, icon, tone, note, title }) => (
+    {modes.map(({ id, testID, icon, tone, note, title, progress }) => (
       <GameTile key={id} horizontal testID={testID} title={title ?? text[id]} language={language}
-        badgeLabel={note && text[note]}
-        badge={note && <Text style={[textStyle('label', language), { color: TONES[tone].text }]}>{text[note]}</Text>}
+        badgeLabel={progress ?? text[note]}
+        badge={(note || progress) && <Text style={[textStyle('label', language), { color: TONES[tone].text }]}>
+          {progress ?? text[note]}
+        </Text>}
         icon={icon} tone={tone} onPress={() => onSelect(id)} />
     ))}
     <ActionButton variant="quiet" title={text.back} language={language} onPress={onDone} />

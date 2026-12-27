@@ -1,185 +1,129 @@
-/**
- * M06 — Difficulty: nextDifficulty tests (Task 12, BR-14)
- */
+import { ACTIVITIES, practiceIds } from '../../backend/src/shared/practiceCatalog';
+import { compactLevelRounds } from '../../backend/src/shared/levelProgress';
+import { soundHistory } from '../test-utils/levelHistory';
+import { includePending, summarizeActivityLevels, wordsToReview } from '../src/modules/m06_difficulty/nextDifficulty';
 
-const { nextDifficulty, sessionsToHistory, wordsToReview } = require('../src/modules/m06_difficulty/nextDifficulty');
-const { ACTIVITIES, DIFFICULTY, LEVELS } = require('../src/utils/constants');
-
-const [L1, L2, L3] = LEVELS;
 const ACTIVITY = ACTIVITIES.OBJECT_NAMING;
+const sound = (history) => summarizeActivityLevels(history).find((row) => row.activity === ACTIVITIES.SOUND_IMITATION);
+const cycle = ['nature', 'nature', 'speech', 'speech'];
+const miss = { status: 'incorrect', score: 0 };
 
-describe('nextDifficulty', () => {
-  test('returns the first level with no history', () => {
-    const { level, unlocked } = nextDifficulty('child1', ACTIVITY, []);
-    expect(level).toBe(L1);
-    expect(unlocked).toContain(L1);
-  });
-
-  test('promotes to level 2 after 3 correct in a row at level 1', () => {
-    const history = [
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-    ];
-    const { level, unlocked } = nextDifficulty('child1', ACTIVITY, history);
-    expect(level).toBe(L2);
-    expect(unlocked).toContain(L2);
-  });
-
-  test('does not promote if streak broken', () => {
-    const history = [
-      { level: L1, correct: true },
-      { level: L1, correct: false },
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-    ];
-    const { level } = nextDifficulty('child1', ACTIVITY, history);
-    expect(level).toBe(L1);
+describe('progressive levels (FR-9, BR-14, BR-18)', () => {
+  test.each([ACTIVITY, ACTIVITIES.COLOUR_MATCHING])('only unlocks %s after all age-specific targets', (activity) => {
+    const age = 5;
+    const pool = practiceIds(activity, 1, age);
+    const sessions = [];
+    const attempts = [];
+    const level = () => summarizeActivityLevels({ age, sessions, attempts }).find((row) => row.activity === activity);
+    // Fill a six-card round from the start of the list when the last group is short.
+    for (let pass = 0; pass < 2; pass++) {
+      for (let start = 0; start < pool.length; start += 6) {
+        expect(level().level).toBe(1);
+        const clientId = 'r-' + sessions.length;
+        const at = 100 * (sessions.length + 1);
+        sessions.push({ clientId, childId: 'c-1', activity, level: 1, partial: false, practiced: 6, endedAt: at + 20 });
+        for (let i = 0; i < 6; i++) {
+          attempts.push({ sessionClientId: clientId, promptId: pool[(start + i) % pool.length],
+            at: at + i, status: 'recognized', hintLevel: 0, score: 90 });
+        }
+      }
+    }
+    expect(level()).toMatchObject({ level: 2, unlocked: [1, 2],
+      mastered: activity === ACTIVITIES.COLOUR_MATCHING ? pool.length : 0 });
   });
 
-  test('does not promote beyond the last level', () => {
-    const history = [
-      { level: L3, correct: true },
-      { level: L3, correct: true },
-      { level: L3, correct: true },
-    ];
-    const { level, unlocked } = nextDifficulty('child1', ACTIVITY, history);
-    expect(level).toBe(L3);
-    expect(unlocked).not.toContain(undefined);
+  test('round totals alone and repeating just one mode cannot unlock the next level', () => {
+    expect(sound({ ...soundHistory(), attempts: [] })).toMatchObject({ level: 1, mastered: 0 });
+    const onlySpeech = soundHistory(Array(4).fill('speech'));
+    expect(sound(onlySpeech)).toMatchObject({ level: 1, mastered: 6, total: 12, streak: 3 });
+    expect(sound(soundHistory())).toMatchObject({ level: 2, unlocked: [1, 2], streak: 0 });
+    expect(summarizeActivityLevels(soundHistory()).find((row) => row.activity === ACTIVITY).level).toBe(1);
   });
 
-  test('unlocked grows as child progresses', () => {
-    const history = [
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L2, correct: true },
-      { level: L2, correct: true },
-      { level: L2, correct: true },
-    ];
-    const { level, unlocked } = nextDifficulty('child1', ACTIVITY, history);
-    expect(level).toBe(L3);
-    expect(unlocked).toEqual(expect.arrayContaining([L1, L2, L3]));
+  test.each([
+    { hintLevel: 1 }, { score: null, judgedBy: 'parent' }, { score: 55 },
+    { status: 'no_response', score: 0 }, { status: 'inconclusive', score: 0 },
+  ])('assistance and unclear evidence cannot supply the missing match %j', (changes) => {
+    const history = soundHistory();
+    Object.assign(history.attempts[0], changes);
+    expect(sound(history)).toMatchObject({ level: 1, mastered: 11 });
   });
 
-  test('levels are numbers', () => {
-    const { level } = nextDifficulty('child1', ACTIVITIES.COLOUR_MATCHING, []);
-    expect(typeof level).toBe('number');
-  });
-  test('never locks a level again after playing an easier one', () => {
-    const history = [
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L2, correct: false },
-      { level: L1, correct: true },
-    ];
-    const { level, unlocked } = nextDifficulty('child1', ACTIVITY, history);
-    expect(level).toBe(L1);
-    expect(unlocked).toEqual([L1, L2]);
+  test('a retry cannot erase a miss. Two out of three is below 70%, three out of four passes', () => {
+    const history = soundHistory(['nature', 'nature', 'nature', 'nature']);
+    const first = history.attempts[0];
+    history.attempts.push({ ...first, at: first.at + 10 });
+    Object.assign(first, miss);
+    expect(sound({ ...history, sessions: history.sessions.slice(0, 3) }).mastered).toBe(5);
+    expect(sound(history).mastered).toBe(6);
   });
 
-  test('a streak at a lower level does not count towards the current level', () => {
-    const history = [
-      { level: L1, correct: true },
-      { level: L1, correct: true },
-      { level: L2, correct: true },
-    ];
-    expect(nextDifficulty('child1', ACTIVITY, history).level).toBe(L2);
-  });
-});
-
-describe('sessionsToHistory', () => {
-  const makeSession = (overrides = {}) => ({
-    activity: ACTIVITY,
-    level: L1,
-    practiced: 10,
-    correct: 8,
-    partial: false,
-    ...overrides,
+  test('all targets mastered still needs three consecutive answers at a round boundary', () => {
+    const history = soundHistory();
+    const final = history.sessions[3];
+    const later = history.attempts.slice(-6);
+    history.sessions.push({ ...final, clientId: 'later', endedAt: 6000 });
+    history.attempts.push(...later.map((a, i) => ({ ...a, sessionClientId: 'later', at: 5500 + i })));
+    // Two matches are already available on every speech sound, but help interrupts the streak.
+    history.sessions.splice(3, 0, { ...final, clientId: 'early', endedAt: 3900 });
+    history.attempts.push(...later.map((a, i) => ({ ...a, sessionClientId: 'early', at: 3700 + i,
+      ...(i === 5 ? { score: null } : {}) })));
+    Object.assign(later[4], { score: null });
+    expect(sound({ ...history, sessions: history.sessions.slice(0, -1) }))
+      .toMatchObject({ level: 1, mastered: 12, streak: 1 });
+    expect(sound(history).level).toBe(2);
   });
 
-  test('reverses newest-first sessions from getSessions() into oldest-first history', () => {
-    // Newest session is at index 0 (L2), oldest at index 2 (L1)
-    const newestFirst = [
-      makeSession({ level: L2, correct: 9, practiced: 10 }),
-      makeSession({ level: L1, correct: 8, practiced: 10 }),
-      makeSession({ level: L1, correct: 4, practiced: 10 }),
-    ];
-    const history = sessionsToHistory(newestFirst, ACTIVITY);
-    expect(history).toEqual([
-      { level: L1, correct: false },
-      { level: L1, correct: true },
-      { level: L2, correct: true },
-    ]);
-    // Input array is not mutated
-    expect(newestFirst[0].level).toBe(L2);
+  test('ignores partial, focus, other child, stale level, short and low-evidence rounds', () => {
+    for (const changes of [{ partial: true }, { practiced: 3 }, { childId: 'other' },
+      { level: 2 }, { clientId: 'sound-focus-1' }]) {
+      const history = soundHistory();
+      Object.assign(history.sessions[0], changes);
+      if (changes.clientId) history.attempts.slice(0, 6).forEach((a) => { a.sessionClientId = changes.clientId; });
+      expect(sound(history).level).toBe(1);
+    }
+    const history = soundHistory(['speech']);
+    expect(sound({ ...history, attempts: history.attempts.slice(0, 2) }).lastEvaluation).toBeNull();
   });
 
-  test('skips partial rounds without breaking the streak', () => {
-    const newestFirst = [
-      makeSession({ level: L1, correct: 10, practiced: 10 }),
-      makeSession({ level: L1, correct: 1, practiced: 5, partial: true }),
-      makeSession({ level: L1, correct: 9, practiced: 10 }),
-      makeSession({ level: L1, correct: 8, practiced: 10 }),
-    ];
-    const history = sessionsToHistory(newestFirst, ACTIVITY);
-    expect(history).toHaveLength(3);
-    expect(nextDifficulty('child1', ACTIVITY, history).level).toBe(L2);
+  test('two low rounds give easier practice without taking an earned level away', () => {
+    const history = soundHistory([...cycle, 'speech', 'speech']);
+    history.attempts.slice(24).forEach((a) => Object.assign(a, miss));
+    expect(sound({ ...history, sessions: history.sessions.slice(0, 5) }).level).toBe(2);
+    const result = sound(history);
+    expect(result).toMatchObject({ level: 1, unlocked: [1, 2] });
+    expect(result.changes.map((row) => row.reason)).toEqual(['unlocked', 'easier']);
   });
 
-  test('skips rounds with practiced === 0 instead of dividing by zero', () => {
-    const newestFirst = [
-      makeSession({ level: L1, correct: 0, practiced: 0 }),
-      makeSession({ level: L1, correct: 8, practiced: 10 }),
-    ];
-    const history = sessionsToHistory(newestFirst, ACTIVITY);
-    expect(history).toEqual([{ level: L1, correct: true }]);
+  test('the highest level is recorded once, with no fourth level', () => {
+    const result = sound(soundHistory([...cycle, ...cycle, ...cycle]));
+    expect(result).toMatchObject({ level: 3, unlocked: [1, 2, 3], mastered: 12 });
+    expect(result.changes.map((row) => row.reason)).toEqual(['unlocked', 'unlocked', 'mastered']);
   });
 
-  test('uses DIFFICULTY.ROUND_PASS_RATIO boundary accurately', () => {
-    const newestFirst = [
-      makeSession({ correct: 6, practiced: 10 }), // 0.6 < 0.7
-      makeSession({ correct: 7, practiced: 10 }), // 0.7 >= 0.7
-    ];
-    expect(DIFFICULTY.ROUND_PASS_RATIO).toBe(0.7);
-    expect(sessionsToHistory(newestFirst, ACTIVITY)).toEqual([
-      { level: L1, correct: true },
-      { level: L1, correct: false },
-    ]);
+  test('a restore is order independent and never double counts malformed or archived rounds', () => {
+    const history = soundHistory();
+    const archive = compactLevelRounds(history.sessions, history.attempts, history.childId);
+    const bad = { ...archive[3], clientId: 'bad', answers: [null] };
+    const replay = { ...history, levelArchive: [bad, ...archive.slice(0, 3)], sessions: [history.sessions[0]] };
+    expect(sound(replay).level).toBe(1);
+    expect(sound({ ...replay, sessions: history.sessions.slice(2).reverse(), attempts: history.attempts.slice().reverse() }))
+      .toEqual(sound(history));
+    expect(sound({ levelArchive: archive, childId: 'other' }).mastered).toBe(0);
   });
 
-  test('filters by activity when provided and defaults missing level to L1', () => {
-    const newestFirst = [
-      makeSession({ activity: ACTIVITIES.COLOUR_MATCHING, level: L2 }),
-      makeSession({ activity: ACTIVITY, level: undefined }),
-    ];
-    expect(sessionsToHistory(newestFirst, ACTIVITY)).toEqual([
-      { level: L1, correct: true },
-    ]);
+  test('past rounds retain their content band when a birthday adds a target', () => {
+    const history = soundHistory();
+    history.sessions.forEach((s) => { s.contentBand = 3; });
+    history.attempts = history.attempts.filter((a) => a.promptId !== 'pa');
+    expect(sound(history).level).toBe(2);
+    expect(practiceIds(ACTIVITIES.SOUND_IMITATION, 2, 3)).not.toContain('pa-pa');
+    expect(sound(history).pending).toContain('pa-pa');
   });
-});
 
-describe('a step down after failed rounds (FR-17)', () => {
-  const fail = (level) => ({ level, correct: false });
-  const pass = (level) => ({ level, correct: true });
-  test('two failed rounds in a row at level 2 go back to level 1, which stays unlocked above', () => {
-    const { level, unlocked } = nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2), fail(L2)]);
-    expect(level).toBe(L1);
-    expect(unlocked).toEqual([L1, L2]);
+  test('missing targets get slots without duplicates or losing the chosen order on ties', () => {
+    expect(includePending(['a', 'b', 'c', 'd'], 6, { a: 200, c: 0, d: 0 })).toEqual(['c', 'd', 'a', 'b']);
   });
-  test('one failed round is not enough, and a pass in between resets the count', () => {
-    expect(nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2)]).level).toBe(L2);
-    expect(nextDifficulty('c', ACTIVITY, [pass(L1), pass(L1), pass(L1), fail(L2), pass(L2), fail(L2)]).level).toBe(L2);
-  });
-  test('level 1 never goes lower, and level 3 steps down to 2', () => {
-    expect(nextDifficulty('c', ACTIVITY, [fail(L1), fail(L1), fail(L1)]).level).toBe(L1);
-    expect(nextDifficulty('c', ACTIVITY, [fail(L3), fail(L3)]).level).toBe(L2);
-  });
-  test('after a step down, one failed round at the lower level keeps it there', () => {
-    expect(nextDifficulty('c', ACTIVITY, [fail(L2), fail(L2), fail(L1)]).level).toBe(L1);
-  });
-  test('the step-down count is a constant', () => expect(DIFFICULTY.DEMOTE_AFTER_FAILED).toBe(2));
 });
 
 describe('wordsToReview (FR-17)', () => {

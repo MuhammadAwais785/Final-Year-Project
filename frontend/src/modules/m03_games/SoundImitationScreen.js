@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { ACTIVITIES, GAME, LEVELS } from '../../utils/constants';
+import { LEVEL_TEXT } from './levelBadgesText';
 import { evaluateNatureAnswer } from './natureAnswer';
 import { natureAudio } from './natureAudio';
 import PracticeModes from './PracticeModes';
+import { practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 import { soundIdsForAge, soundItem, soundItemIds } from './soundContent';
 import { SOUND_TEXT } from './soundText';
 import SpeechGameScreen from './SpeechGameScreen';
@@ -13,9 +15,21 @@ const MODES = [
   { id: 'nature', testID: 'sound-nature', icon: 'duck', tone: 'mint' },
 ];
 
+// Replaying stays in the chosen mode. Point to the other choice once
+// that is the only place where the remaining sounds can be practised.
+function modeTip(otherMode) {
+  return (pending, language) => {
+    if (!pending.length || !pending.every((id) => (soundItem(id)?.mode ?? 'speech') === otherMode)) return null;
+    const text = SOUND_TEXT[language];
+    return text.tryMode(text[otherMode]);
+  };
+}
+
 const SPEECH = {
+  nextTip: modeTip('nature'),
   itemById: soundItem,
-  itemIds: (level, age) => soundIdsForAge(soundItemIds(level), age),
+  itemIds: (level = 1, age) => practiceIds(ACTIVITIES.SOUND_IMITATION, level, age)
+    .filter((id) => soundItem(id).mode !== 'nature'),
   text: SOUND_TEXT,
   activity: ACTIVITIES.SOUND_IMITATION,
   showTranslation: true,
@@ -26,6 +40,7 @@ const SPEECH = {
 
 const NATURE = {
   ...SPEECH,
+  nextTip: modeTip('speech'),
   itemIds: (level) => soundItemIds(level, 'nature'),
   reference: (item) => natureAudio[item.icon],
   // Use free transcription in the child's language. Loudness alone cannot
@@ -70,10 +85,17 @@ export default function SoundImitationScreen({ level, itemIds, soundFocus, ...pr
   if (!selected) {
     const text = SOUND_TEXT[language];
     const target = soundFocus?.target;
+    const choices = MODES.map((choice) => {
+      const pending = props.levelPlan?.pending;
+      if (!pending) return choice;
+      const pool = (choice.id === 'nature' ? NATURE : SPEECH).itemIds(safeLevel, child?.age);
+      const learnt = pool.filter((id) => !pending.includes(id)).length;
+      return { ...choice, progress: LEVEL_TEXT[language].progress(learnt, pool.length) };
+    });
     const modes = target && soundFocus.eligible(target.id, safeLevel)
       ? [{ id: 'focus', testID: 'sound-focus', icon: target.icon, tone: 'peach',
-          title: text.focus(target[language].word) }, ...MODES]
-      : MODES;
+          title: text.focus(target[language].word) }, ...choices]
+      : choices;
     const select = (id) => {
       if (id !== 'focus') return setMode(id);
       setFocused(target);

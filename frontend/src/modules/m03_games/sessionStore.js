@@ -3,6 +3,8 @@ import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import { createClientId } from '../../utils/helpers';
 import { retainGoalHistory } from '../m01_onboarding/goalHistory';
 import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
+import { compactLevelRounds } from '../../../../backend/src/shared/levelProgress';
+import { BANDS } from '../../../../backend/src/shared/practiceCatalog';
 import { summarize } from './round';
 
 /**
@@ -14,13 +16,14 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // The child's local total keeps earned stars even when play stops mid-round (BR-28).
-const toSession = (childId, { activity, level, startedAt, endedAt, partial, round, focused }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, partial, round, focused, contentBand }) => {
   const { stars, practiced, correct } = summarize(round);
   const id = createClientId();
   return {
     clientId: focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id,
     childId,
     activity,
+    ...(BANDS.includes(contentBand) ? { contentBand } : {}),
     ...(LEVELS.includes(level) ? { level } : {}),
     startedAt,
     endedAt,
@@ -39,7 +42,7 @@ const toAttempt = (sessionClientId, a) => ({
   ...(a.judgedBy ? { judgedBy: a.judgedBy } : {}), // 'parent' in helper mode; kept on the phone (sync sends its own fields)
 });
 
-const EMPTY = { sessions: [], attempts: [], earlier: [] };
+const EMPTY = { sessions: [], attempts: [], earlier: [], levelArchive: [] };
 
 // A damaged record reads as empty, so it can never block saving.
 async function read(childId) {
@@ -51,6 +54,7 @@ async function read(childId) {
     return {
       sessions: Array.isArray(s?.sessions) ? s.sessions.filter((x) => ok(x) && x.clientId) : [],
       attempts: Array.isArray(s?.attempts) ? s.attempts.filter(ok) : [],
+      levelArchive: Array.isArray(s?.levelArchive) ? s.levelArchive : [],
       earlier: Array.isArray(s?.earlier) ? s.earlier : [],
     };
   } catch {
@@ -78,14 +82,23 @@ function trim(sessions) {
   });
 }
 
-async function writeHistory(childId, allSessions, attempts, earlier) {
+async function writeHistory(childId, allSessions, attempts, { earlier, levelArchive }) {
   const sessions = trim(allSessions);
   const kept = new Set(sessions.map((s) => s.clientId));
   const dropped = allSessions.filter((s) => !kept.has(s.clientId));
   // If optional goal storage is unreadable, keep the full data for the next write.
   const retained = await retainGoalHistory(childId, earlier, dropped, attempts, kept).catch(() => null);
-  if (!retained) return write(childId, { sessions: allSessions, attempts, earlier });
-  return write(childId, { sessions, attempts: attempts.filter((a) => kept.has(a.sessionClientId)), earlier: retained });
+  if (!retained) return write(childId, { sessions: allSessions, attempts, earlier, levelArchive });
+  // Replayed restore pages may contain rounds that are already archived.
+  // De-duplicate by session ID, exactly as the cloud does.
+  if (dropped.length) {
+    const archive = new Map(levelArchive.filter((r) => r?.clientId && !kept.has(r.clientId)).map((r) => [r.clientId, r]));
+    for (const row of compactLevelRounds(dropped, attempts, childId)) archive.set(row.clientId, row);
+    levelArchive = [...archive.values()];
+  }
+  return write(childId, {
+    sessions, attempts: attempts.filter((a) => kept.has(a.sessionClientId)), earlier: retained, levelArchive,
+  });
 }
 
 /** Saves one round as a session plus its attempts and returns the session. */
@@ -96,7 +109,7 @@ export function saveSession(childId, input) {
     const stored = await read(childId);
     const session = toSession(childId, input);
     const attempts = (input.round.attemptLog ?? []).map((a) => toAttempt(session.clientId, a));
-    await writeHistory(childId, [...stored.sessions, session], [...stored.attempts, ...attempts], stored.earlier);
+    await writeHistory(childId, [...stored.sessions, session], [...stored.attempts, ...attempts], stored);
     return session;
   });
 }
@@ -104,8 +117,9 @@ export function saveSession(childId, input) {
 /** Read both collections from the same storage revision. */
 export async function getPracticeHistory(childId) {
   if (!childId) return EMPTY;
-  const { sessions, attempts, earlier } = await read(childId);
-  return { sessions: [...sessions].reverse(), attempts, earlier };
+  await queues.get(childId);
+  const { sessions, attempts, earlier, levelArchive } = await read(childId);
+  return { sessions: [...sessions].reverse(), attempts, earlier, levelArchive };
 }
 
 /** Sessions for one child, newest first. */
@@ -159,6 +173,7 @@ export function mergeSyncedSessions(childId, remoteSessions = [], remoteAttempts
         clientId: s.clientId,
         childId,
         activity: s.activity,
+        ...(BANDS.includes(s.contentBand) ? { contentBand: s.contentBand } : {}),
         ...(LEVELS.includes(s.level) ? { level: s.level } : {}),
         startedAt: Number(s.startedAt) || 0,
         endedAt: Number(s.endedAt) || 0,
@@ -182,7 +197,7 @@ export function mergeSyncedSessions(childId, remoteSessions = [], remoteAttempts
     const combined = [...additions, ...stored.sessions].sort(
       (a, b) => (a.endedAt || a.startedAt || 0) - (b.endedAt || b.startedAt || 0),
     );
-    await writeHistory(childId, combined, [...stored.attempts, ...restored], stored.earlier);
+    await writeHistory(childId, combined, [...stored.attempts, ...restored], stored);
     return additions.length;
   });
 }

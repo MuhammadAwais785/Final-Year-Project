@@ -30,6 +30,8 @@
 
 **28 December 2026 · M-03 Sound Imitation** — [Copy the sound ka flow aur faislay](module-3-sound-imitation.md) mein 6 offline clips, 18 naye targets, Play slowly aur parent ki chuni hui practice darj hai. Clips suni gayi hain aur local code padha gaya hai. App ke tests, build, phone, expert review aur live sync ki tasdeeq baqi hai.
 
+**28 December 2026 · M-03 Phase 4** — [Level ka flow, faislay aur SQL](module-3-levels.md) dekhein. FR-9 ke mutabiq teeno games mein pehli dafa Level 1 milta hai. Har target ki mastery, locked badge ka paigham, Play again aur parent dashboard ka code local hai. Test cases update huay hain. Is phase ke tests, build, phone, Supabase migration aur deploy baqi hain.
+
 **Source** — `SRS_SDS-BSSE-Fyp-II-final_updatedss.pdf.docx` (original file project ke bahar hai). Chapter 3 ki detailed requirements, use cases, business rules aur quality targets ko mobile app, backend aur database ke code se milaya gaya. Chapter 4 ka design aur appendices bhi dekhe gaye.
 
 ## 1. Seedhi baat
@@ -108,11 +110,11 @@ Pehle guided setup ki local verification mein 8 guided setup tests samet 92 fron
 
 **Goals** — Kam az kam 5 tasveeron ka score milay to naming ki rate ko 10 ke scale par round karte hain. 0–2 par 5 weekly words, 3–5 par 10, 6–8 par 15 aur 9–10 par 20 suggest hote hain. Kam data ho to 10 words. Umar 3–4 par 5, 5–6 par 10 aur 7 par 15 daily minutes. Ghalat jawab wali naming categories aur sounds se 3 tak topics suggest hote hain. Parent ke save kiye huay goals khud nahi badalte.
 
-**Pehla game** — Pehli practice mein mushkil alfaaz aur awaazon ko parent ke topics aur available level ke andar pehle laate hain. **Copy the sound** mein 5/5 sounds sahi, kam az kam 15 score huay tasks aur kul score 80% ya zyada ho to Level 2 se shuru hota hai. Warna Level 1. Baqi games abhi Level 1 par shuru hote hain. Pehle khel chuke bachay ki history ko tarjeeh milti hai. Ye cutoffs aur goal defaults app ke design faislay hain. SRS mein ye exact numbers tay nahi hain.
+**Pehla game** — Baseline se mushkil alfaaz aur awaazon ki practice ko tarjeeh milti hai. Naye profile mein Sounds samait teeno games ka pehla level 1 hai. Pehle khel chukay bachay ki practice har game ke saved jawabon se tay hoti hai.
 
 **Code aur tasdeeq** — [Screening UI](../frontend/src/modules/m01_onboarding/SpeechScreening.js), [mic control](../frontend/src/modules/m01_onboarding/baselineRecognizer.js), [score](../frontend/src/modules/m01_onboarding/baselineScoring.js), [speech map](../frontend/src/modules/m01_onboarding/speechMap.js), [server validation](../backend/src/models/speechBaseline.js) aur [screening checks](../frontend/__tests__/speechScreening.test.js). Simulated speech, PCM timing aur mock storage/API se local checks huay. English aur Urdu mein bachay ki asal awaaz, khaas taur par Urdu ki chhoti sounds, mic timing, airplane mode, doosray device par restore aur live sync ki tasdeeq baqi hai.
 
-**Local checks · 27 December** — 94 frontend suites ke 1,318 tests aur 3 backend suites ke 53 tests pass huay. Badli hui frontend JS files ka ESLint aur Metro se Android development bundle bhi pass huay. Games, dashboard aur report ke test mein 15 mein se 12 sahi jawab aur tamam 5 sounds sahi hon to pehla sound level 2 aaya.
+**Local checks · 27 December** — 94 frontend suites ke 1,318 tests aur 3 backend suites ke 53 tests pass huay. Badli hui frontend JS files ka ESLint aur Metro se Android development bundle bhi pass huay. Ye nateeje Phase 4 se pehle ke hain. Purana baseline se Level 2 kholne ka rule badal gaya hai.
 
 **Screening ki database requirement** — V7 mein `sounds` skill allow hoti hai. Profile management ke liye section 2 mein v8 ki tafseel hai. Fresh database ka schema update hai. Purani API naya speechSchema accept nahi karegi. Us waqt tak naya data local rehta hai.
 
@@ -232,7 +234,7 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 | --- | --- | --- | --- | --- |
 | FR-7 H | Speech activities | Adhoora | Teeno speech games mein Urdu aur English naam saath aate hain. Animals and nature mein tasveer, clip aur profile ki zaban mein Doctor ki misaal milti hai. | Khamoshi par FR-7 aur UC-5 ka farq, audio ka expert review aur phone par tasdeeq baqi hain. UC-12 ka touch wala faisla neeche darj hai. |
 | FR-8 M | Milestones | Adhoora | Har bachay ka alag total, game ke stars ka map aur din ke 10 stars par milestone badge. Partial round ke earned stars bhi local total mein rehte hain. | Har completed game ka alag sticker/gold-star reward, trophy room aur parent ki milestone history. Adhooray round ko completion bonus na milay. |
-| FR-9 H | Level locking | Adhoora | Baseline se sound game ka pehla level tay hota hai. Locked badges hain. Teenon speech games mein current level ka apna content hai. | Har lafz ki mastery aur Play again par level dobara nikalna baqi hai. |
+| FR-9 H | Level locking | Local code | [Levels](module-3-levels.md) mein pehli dafa Level 1, locked badge ka paigham, launch se pehle rok, har target ka hisaab aur Play again par naya level hain. | Thresholds ka review, migration, phone aur sync ki tasdeeq baqi hai. |
 
 ### M-04 · Phone par speech recognition
 
@@ -261,8 +263,8 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-17 H | Difficulty badalna | Adhoora | [Maujooda rule](../frontend/src/modules/m06_difficulty/nextDifficulty.js) aik level par 3 musalsal completed rounds mein har baar kam az kam 70% par aik level upar aur 2 musalsal naakaam rounds par aik level neeche karta hai. | SRS mein 3 sahi jawab hain. Is farq ka faisla, response time par Doctor ki speed aur adjustment log baqi hain. |
-| FR-18 M | Personal learning path | Adhoora | Goals aur screening se practice ko tarjeeh milti hai. Aam Object Naming round mein pichlay 5 rounds se zyada se zyada 2 mushkil lafz current level aur umar ki list se wapas aa sakte hain. | Mustaqil mushkil aur har lafz ki mastery ke mutabiq practice plan banana baqi hai. |
+| FR-17 H | Difficulty badalna | Adhoora | [Shared rule](../backend/src/shared/levelProgress.js) har target ki mastery aur 3 lagataar sahi jawab par aik level upar, 2 kamzor rounds par aik neeche karta hai. Khulay levels ki list mehfooz rehti hai. | Response time ke mutabiq Doctor ki speed aur mukammal evaluation log baqi hain. |
+| FR-18 M | Personal learning path | Adhoora | Goals aur screening se practice ko tarjeeh milti hai. Aam Object Naming round mein pichlay 5 rounds se zyada se zyada 2 mushkil lafz current level aur umar ki list se wapas aa sakte hain. | Baqi targets ko practice mein jagah milti hai. Mustaqil mushkil ko goals mein khud shamil karna baqi hai. |
 
 ### M-07 · Break aur parent alert
 
@@ -318,7 +320,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-13 | Sound imitation | 36 targets, dheemi replay, dobara koshish ke baad match, 7 din ka hisaab aur aik awaaz ki practice local code mein hain. Teen mukammal rounds ki had design ka faisla hai. Expert review, phoneme ki asal jaanch, admin se naya content aur device par tasdeeq baqi hain. |
 | UC-14 | Reward lena | Har sahi jawab par stars, animation, Doctor ki tareef, activity map aur daily milestone ka code hai. Streak bonus, stickers, unlocked items, parent notification aur trophy history baqi hain. |
 | UC-15 | Hint lena | Do misses se shuru hone wali teen hints, phir poori madad aur dobara koshish ka record. Missing clue par hosla milta hai. Admin CMS mein missing asset ki report baqi hai. |
-| UC-16 | Level adjust karna | Saved rounds ki performance se level upar ya neeche hota hai. Response time aur hints ke mutabiq difficulty badalna baqi hai. |
+| UC-16 | Level adjust karna | Har game ka alag level aur latest evaluation, 10 recent tabdeeliyan aur top level mastery saved jawabon se nikalte hain. Kam data par faisla rukta hai. Response time, manual override aur har evaluation ka mustaqil record baqi hain. |
 | UC-17 | Break shuru karna | Signal se screen tak route hai. Real stress par trigger verify nahi. |
 | UC-18 | Guided breathing | Animation, voice, skip aur exit hain. Real interruption ke baad recovery check baqi. |
 | UC-19 | Soothing media | Selection UI hai. Media bajana aur parent preview baqi. |
@@ -349,8 +351,8 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-7 se BR-8 | Setup aur Parent Portal mein weekly words, daily minutes aur 1 se 3 topics hain. Har completed session par progress, expiry reminder, renew aur close local code mein hain. Purani list pehli dafa edit aur save karne par schedule mein badalti hai. |
 | BR-9 | Har bachay ka aik active Doctor hai. Naam, background aur outfit ke [rules](../backend/src/shared/avatarPolicy.js) phone aur API mein mushtarka hain. Appearance ka difficulty, scores ya screening data par asar nahi hai. |
 | BR-10 se BR-13 | Objects, Colours aur Sounds par dono naam hain. UC-12 ki alag touch practice mein pehli sahi choice par aik dafa reward milta hai. Do misses par madad milti hai. |
-| BR-14 se BR-16 | Objects, Colours aur Sounds mein umar aur level se selection hai. Round mein set khatam hone se pehle prompt repeat nahi hota. Jawab aur round ki streak ka farq, phonetic scoring aur adjustments ki history baqi hain. |
-| BR-17 se BR-19 | Per-child rewards aur report disclaimer hain. Persistent difficulty ki supportive observation aur har lafz par mastery baqi. |
+| BR-14 se BR-16 | Umar aur level ke mutabiq prompts milte hain. Set khatam hone se pehle repeat nahi hota. Mastery aur 3 lagataar sahi jawab par agla level round ke baad khulta hai. Phonetic scoring ki tasdeeq baqi hai. |
+| BR-17 se BR-19 | Per-child rewards, report disclaimer aur har lafz ka mastery rule hain. Mustaqil mushkil ki tafseeli observation baqi hai. |
 | BR-20 se BR-23 | Screening mein mic aur selected model local hain. Unclear ka score nahi banta. Games mein Urdu model exception, inconclusive ka zero score, accuracy denominator aur age-based calibration par kaam hai. |
 | BR-24 se BR-27 | Camera opt-in, consent wapas lena aur 4 samples per second ka target hai. Stress ke liye alag valid expression signal aur device par privacy verification baqi hai. |
 | BR-28 se BR-31 | Partial progress, breathing aur easy return ka code hai. Media playback, preview, silent alert, merging aur log ka poora flow baqi. |
@@ -365,7 +367,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) se fixed snapshots aur purani reading ko dobara emit karna hata diya hai. Chehra na milne ya sirf sar ka angle hone par koi stress number nahi banta. Pehle saved records ka source confirm kiye baghair unhein verified measurements na kahein.
 2. **Unclear jawab se accuracy ghat sakti hai** — [round.js](../frontend/src/modules/m03_games/round.js) mein 5 tries ke baad inconclusive bhi practiced mein shamil hai. [practiceStats.js](../frontend/src/modules/m09_dashboard/practiceStats.js) correct ko practiced se divide karta hai. Agar 4 sahi aur 2 unscorable hon to 67% nazar aa sakta hai. BR-22 ke mutabiq 4 scoreable mein se 4 sahi aur 2 alag unscorable dikhayein. Nayi baseline mein unclear alag hain. Game rounds ka hisaab abhi baqi hai.
 3. **Weekly words aur aam game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein ek lafz 5 baar sahi ho to weekly target mein 1 count hota hai. Aam game totals aur accuracy mein repeat jawab bhi rehte hain. Vocabulary growth chart ki purani buckets ko alag lafzon par lana baqi hai.
-4. **Level aur hint** — [nextDifficulty.js](../frontend/src/modules/m06_difficulty/nextDifficulty.js) session ko ek result samajhta hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs profile ki umar aur current level se leta hai. Parent reports mein hint ke saath ki gayi koshishein gini jati hain. Sirf hint dekh kar round chhorne ki tafseel local attempt mein rehti hai.
+4. **Level aur hint** — [Level rule](../backend/src/shared/levelProgress.js) har poore round mein har target ki pehli koshish dekhta hai, ghair wazeh recording skip hoti hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs profile ki umar aur current level se leta hai. Parent reports mein hint ke saath ki gayi koshishein gini jati hain. Sirf hint dekh kar round chhorne ki tafseel local attempt mein rehti hai.
 5. **Local stars aur report** — Local reward total mein balloon aur partial round ke earned stars aa sakte hain. Report period ki stars calculation partial stars chhor deti hai aur balloon speech session hi nahi hai. Parent ko total stars aur completed speech stars ke labels alag dikhane chahiye.
 6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
 
@@ -400,7 +402,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 
 - **Numbering** — Section 3.2 mein UC-2 language aur UC-3 baseline hai. Appendix A mein UC-02 baseline aur UC-03 parent account likha hai. Section 3.3 sirf BR-1 se BR-44 define karta hai jabke FR aur UC tables mein BR-45 se aage bhi references hain. Is audit ne detailed UC aur rule ke asal matn ko tarjeeh di hai.
 - **Baseline** — FR-2 parent checklist batata hai. UC-3 mein automatic voice assessment aur timing bhi hain. UC-3 ka permission exception camera ka zikr karta hai jabke FR-14 aur BR-24 camera ko optional rakhte hain. Nayi screening parent ki nigrani mein bina camera ke chalti hai. Is farq ko supervisor se clear karein.
-- **Scoring aur difficulty** — FR-7 voice ke baghair progress rokta hai. UC-5 limited attempts ke baad inconclusive par aage jana allow karta hai. FR-17 ke 3 correct answers, BR-14 ka between-round change aur BR-18 ki har word mastery ko alag rules ke taur par define karein. Permanent unlock aur agla asaan practice set do alag faislay ho sakte hain.
+- **Scoring aur difficulty** — FR-7 voice ke baghair progress rokta hai. UC-5 limited attempts ke baad inconclusive par aage jana allow karta hai. FR-9 aur BR-18 ki wajah se baseline se seedha Level 2 kholna hata diya hai. Mastery aur BR-14 ki 3 lagataar sahi jawabon ki shart dono lagti hain. [Thresholds](module-3-levels.md) app ke design ke faislay hain. Pehle se khula level aur aglay round ke liye asaan practice alag rakhi hain.
 - **Colour Matching** — FR-7 aur BR-10 speech ke baghair progress rokte hain. UC-12 ka alternative flow bachay ko chhoo kar rang milane ki ijazat deta hai. Local faisla hai ke round se pehle mode chunein. Touch par mic nahi khulta. Iske stars bachay ko milte hain. Tap se speech score, minutes, goals ya agla level nahi milta. Is tafreeq ki supervisor se tasdeeq baqi hai.
 - **Database** — CON-3, SI-2 aur FR-23 mein MongoDB Atlas hai. [db.js](../backend/src/config/db.js) aur [schema.sql](../backend/supabase/schema.sql) mein Supabase/PostgreSQL hai. Supervisor se approved architecture aur SRS ko ek jaisa karein. Is audit mein database migrate nahi kiya gaya.
 - **Framework aur models** — Mobile React Native 0.88.1 hai. Backend Node/Express hai. SI-3 mein `react-native-tts` likha hai. App mein Android par [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech) seedha use hota hai taake installed voice ki offline capability check ho sakay. iOS par `@mhpdev/react-native-speech` hai. Speech recognition ke liye `whisper.rn` hai. FR-14 mein TensorFlow.js hai. Design mein supported native runtime ka option bhi hai. ML Kit style adapter ki mojoodgi se actual detection sabit nahi hoti.
@@ -417,7 +419,7 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
 2. **Speech scoring** — M-04 ka low confidence aur silence alag rakhein. Unclear ko score aur accuracy se alag karein. Urdu routing aur short sounds ko real devices par check karein. Ek hi rule games, levels, dashboard aur PDF mein lagayein.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
-4. **Practice aur rewards** — Star map, hints aur teeno speech games ko phone par verify karein. Sounds ke liye expert se review, level mastery, stickers aur trophy room baqi hain.
+4. **Practice aur rewards** — Star map, hints aur teeno speech games ko phone par verify karein. Sounds ke liye expert se review, level unlock ki tasdeeq, stickers aur trophy room baqi hain.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
 6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, vocabulary chart ke alag lafz, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
 7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.

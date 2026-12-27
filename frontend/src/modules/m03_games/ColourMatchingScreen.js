@@ -31,7 +31,7 @@ export default function ColourMatchingScreen({ level, itemIds, ...props }) {
   const language = child?.language === 'ur' ? 'ur' : 'en';
   if (!mode) return <PracticeModes modes={MODES} text={MATCH_TEXT[language]} language={language} onSelect={setMode} {...props} />;
   if (mode === 'touch') return <ColourTouchRound child={child} language={language} level={safeLevel} {...props} />;
-  const order = itemIds ? undefined : (ids, size) => orderColours(ids, size, safeLevel);
+  const order = itemIds ? undefined : orderColours;
   return <SpeechGameScreen content={CONTENT} level={level === undefined ? undefined : safeLevel}
     itemIds={itemIds} orderPrompts={order} {...props} />;
 }

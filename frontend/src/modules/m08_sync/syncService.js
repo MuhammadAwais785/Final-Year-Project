@@ -10,7 +10,6 @@ import {
   saveChildGoals,
 } from '../../api/profiles';
 import { syncData } from '../../api/sync';
-import { historyStart } from '../m01_onboarding/goalHistory';
 import { sameGoals } from '../m01_onboarding/goalPlan';
 import { canStartNewBaseline } from '../m01_onboarding/baseline';
 import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
@@ -51,6 +50,7 @@ export function toSyncPayload({ sessions = [], attempts = [], stressSummaries = 
       clientId: s.clientId,
       childId: s.childId,
       activity: s.activity,
+      ...(s.contentBand !== undefined ? { contentBand: s.contentBand } : {}),
       ...(s.level !== undefined ? { level: s.level } : {}),
       startedAt: s.startedAt,
       endedAt: s.endedAt,
@@ -276,10 +276,9 @@ async function syncBaselines({ childId, baselineStore, api, meta, confirm, isAct
   meta.inProgressBaselineFingerprint = keys.inProgress(open);
 }
 
-// Restoring a phone must include the early weeks of the current plan, even
-// if later practice already filled the regular 200-session cache.
-async function restorePractice(childId, goals, api, sessionStore, isActive) {
-  const start = historyStart(goals);
+// Mastery can predate the active goal. Restore all pages once, compacting
+// older scored rounds as they leave the full 200-session cache.
+async function restorePractice(childId, api, sessionStore, isActive) {
   const limit = 200;
   let offset = 0;
   let lastId;
@@ -293,7 +292,7 @@ async function restorePractice(childId, goals, api, sessionStore, isActive) {
     const hasAttempts = Array.isArray(data.attempts);
     await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : []);
     const last = sessions[sessions.length - 1];
-    if (!hasAttempts || !last || !data.pagination?.hasMore || last.endedAt < start) return hasAttempts;
+    if (!hasAttempts || !last || !data.pagination?.hasMore) return hasAttempts;
     if (last.clientId === lastId || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
     lastId = last.clientId;
     offset += sessions.length;
@@ -368,7 +367,7 @@ async function syncChildDetails(
     updated = true;
   };
 
-  let localGoals = await goalsStore.getGoals(childId, { strict: true });
+  const localGoals = await goalsStore.getGoals(childId, { strict: true });
   if (Array.isArray(localGoals)) {
     const fingerprint = keys.goals(localGoals);
     if (meta.goalsFingerprint !== fingerprint) {
@@ -384,7 +383,6 @@ async function syncChildDetails(
     if (Array.isArray(remoteGoals) && remoteGoals.length > 0 && !(await goalsStore.getGoals(childId, { strict: true }))) {
       checkActive(isActive);
       await goalsStore.saveGoals(childId, remoteGoals, { expected: null });
-      localGoals = remoteGoals;
       nextMeta.goalsFingerprint = keys.goals(remoteGoals);
     }
   }
@@ -412,9 +410,8 @@ async function syncChildDetails(
 
   // Upgrade phones that previously restored only round totals. Attempts are needed
   // even when every session already exists locally, e.g. after reinstalling the app.
-  if (!meta.goalAttemptsRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    nextMeta.goalAttemptsRestored = await restorePractice(childId, localGoals, api, sessionStore, isActive);
-    nextMeta.sessionsRestored = true;
+  if (!meta.levelHistoryRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    nextMeta.levelHistoryRestored = await restorePractice(childId, api, sessionStore, isActive);
   }
 
   checkActive(isActive);

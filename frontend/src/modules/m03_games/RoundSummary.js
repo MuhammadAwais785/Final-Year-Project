@@ -7,6 +7,7 @@ import { SCHEDULE_TEXT } from '../m01_onboarding/goalScheduleText';
 import ChildDoctor from '../m02_avatar/ChildDoctor';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import ClarityMeter from './ClarityMeter';
+import LevelResult from './LevelResult';
 import MilestoneBadge from './MilestoneBadge';
 import PlayActions from './PlayActions';
 import { NAMING_TEXT } from './objectNamingText';
@@ -16,7 +17,7 @@ import { pickPraise } from './rewardText';
  * End of a round (UI-4): praise, how many were named, stars earned, Play again / Done.
  * `words` ([{ word, level }], optional) is a small per-word clarity list for the grown-up (task 19); the word is in the child's language.
  */
-export default function RoundSummary({ summary, words = [], language, text = NAMING_TEXT[language], milestone = false, goalReached = false, onPlayAgain, onDone, voice }) {
+export default function RoundSummary({ summary, words = [], language, text = NAMING_TEXT[language], milestone = false, goalReached = false, levelPlan, progress, onPlayAgain, onDone, voice }) {
   const [praise] = useState(() => summary.stars > 0 ? pickPraise(language) : text.effort);
   const { speaking } = useDoctorLine(praise, language, { voice }); // the Doctor says the praise once (FR-5)
   return <View style={styles.wrap}>
@@ -36,7 +37,8 @@ export default function RoundSummary({ summary, words = [], language, text = NAM
       {SCHEDULE_TEXT[language].round}
     </Text>}
     <Text style={[textStyle('headlineMd', language), styles.title]}>{summary.correct === 0 ? text.tried(summary.practiced) : text.summary(summary.correct, summary.practiced)}</Text>
-    <PlayActions text={text} language={language} onPlayAgain={onPlayAgain} onDone={onDone} />
+    {progress && <LevelResult progress={progress} current={levelPlan} language={language} />}
+    <PlayActions text={text} language={language} saving={progress?.saving} onPlayAgain={onPlayAgain} onDone={onDone} />
     {words.length > 0 && <View testID="word-list" style={styles.words}>
       <Text style={[textStyle('labelSm', language), styles.wordsTitle]}>{text.wordsTitle}</Text>
       {words.map((w, i) => <View key={`${w.word}-${i}`} testID="word-row" style={[styles.wordRow, language === 'ur' && styles.rowRtl]}>

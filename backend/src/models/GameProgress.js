@@ -1,13 +1,10 @@
 const Session = require('./Session');
-const { isSoundFocus } = require('../shared/soundSessions');
-const Baseline = require('./Baseline');
-const { isSpeech } = require('./speechBaseline');
+const Attempt = require('./Attempt');
+const { ACTIVITIES, LEVELS } = require('../shared/practiceCatalog');
+const { summarizeActivityLevels } = require('../shared/levelProgress');
 
-const DAILY_MILESTONE_STARS = 10; // Matches frontend GAME.DAILY_MILESTONE_STARS
-const ACTIVITY_IDS = ['object_naming', 'colour_matching', 'sound_imitation'];
-const LEVELS = [1, 2, 3];
-const PROMOTE_AFTER_CORRECT = 3;
-const ROUND_PASS_RATIO = 0.7;
+const DAILY_MILESTONE_STARS = 10;
+const ACTIVITY_IDS = Object.values(ACTIVITIES);
 
 /**
  * Returns the UTC timestamp (ms) of local day start given optional timezone offset east of UTC in minutes.
@@ -19,50 +16,13 @@ function startOfDayWithOffset(now, tzOffsetMinutes = 0) {
   return shiftedMidnight - offsetMs;
 }
 
-// Mirrors M-06 startingLevel. A later screening never resets played levels.
-function startingLevel(activity, { latestBaseline: baseline, language } = {}) {
-  if (activity !== 'sound_imitation' || baseline?.status !== 'complete' ||
-      !isSpeech(baseline.checklistVersion) || baseline.checklistVersion !== `speech-v2-${language}` ||
-      !Array.isArray(baseline.responses)) return LEVELS[0];
-  const scored = baseline.responses.filter((r) => r.result === 'said' || r.result === 'incorrect');
-  const sounds = scored.filter((r) => r.taskId.startsWith('sound_') && r.result === 'said');
-  return sounds.length === 5 && scored.length >= 15 && baseline.baselineScore >= 80 ? LEVELS[1] : LEVELS[0];
-}
-
-/**
- * Mirrors frontend M-06 nextDifficulty() promotion rule (BR-14):
- * never demotes; promotes one step after 3 consecutive completed passing rounds at the current level.
- */
-function deriveDifficultyFromSessions(newestFirstSessions, activity, options) {
-  const history = [];
-  for (let i = newestFirstSessions.length - 1; i >= 0; i--) {
-    const s = newestFirstSessions[i];
-    if (!s || s.partial || isSoundFocus(s) || s.activity !== activity || !s.practiced || s.practiced <= 0) continue;
-    const level = LEVELS.includes(s.level) ? s.level : LEVELS[0];
-    history.push({ correct: (s.correct || 0) / s.practiced >= ROUND_PASS_RATIO, level });
+function levelMap(sessions, { age, childId, attempts = [] }) {
+  const levels = {};
+  for (const entry of summarizeActivityLevels({ sessions, age, childId, attempts })) {
+    const { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes } = entry;
+    levels[entry.activity] = { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes };
   }
-
-  const currentLevel = history.length > 0 ? history[history.length - 1].level : startingLevel(activity, options);
-  const unlockedSet = new Set([LEVELS[0], currentLevel]);
-  history.forEach((h) => unlockedSet.add(h.level));
-
-  let streak = 0;
-  for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].level !== currentLevel || !history[i].correct) break;
-    streak += 1;
-  }
-
-  const idx = LEVELS.indexOf(currentLevel);
-  let level = currentLevel;
-  if (idx < LEVELS.length - 1 && streak >= PROMOTE_AFTER_CORRECT) {
-    level = LEVELS[idx + 1];
-    unlockedSet.add(level);
-  }
-
-  return {
-    level,
-    unlocked: LEVELS.filter((l) => unlockedSet.has(l))
-  };
+  return levels;
 }
 
 /**
@@ -74,11 +34,10 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
   let totalStars = 0;
   let todayStars = 0;
 
-  const levels = {};
+  const levels = options.levels ?? levelMap(sessions, options);
   const byActivity = {};
   for (const id of ACTIVITY_IDS) {
-    const diff = deriveDifficultyFromSessions(sessions, id, options);
-    levels[id] = { level: diff.level, unlocked: diff.unlocked };
+    const diff = levels[id];
     byActivity[id] = {
       activity: id,
       currentLevel: diff.level,
@@ -131,31 +90,21 @@ function computeChildProgress(sessions = [], now = Date.now(), options = {}) {
   };
 }
 
-/**
- * Returns per-activity level badges state matching ChildHomeScreen (`{ [activity]: { level, unlocked } }`).
- */
-async function getLevelsForChild(guardianId, childId, language) {
-  const [sessions, latestBaseline] = await loadProgress(guardianId, childId);
-  const levels = {};
-  for (const id of ACTIVITY_IDS) {
-    levels[id] = deriveDifficultyFromSessions(sessions, id, { language, latestBaseline });
-  }
-  return { childId, levels };
+async function loadProgress(guardianId, childId) {
+  const sessions = await Session.findAllByGuardian(guardianId, { childId });
+  const ids = sessions.filter((s) => !s.partial).map((s) => s.clientId);
+  const attempts = await Attempt.findByGuardianSessions(guardianId, ids);
+  return { sessions, attempts };
 }
 
-function loadProgress(guardianId, childId) {
-  return Promise.all([
-    Session.findAllByGuardian(guardianId, { childId }),
-    Baseline.findLatestCompleted(guardianId, childId)
-  ]);
+async function getLevelsForChild(guardianId, childId, age) {
+  const { sessions, attempts } = await loadProgress(guardianId, childId);
+  return { childId, levels: levelMap(sessions, { childId, age, attempts }) };
 }
 
 async function getProgressForChild(guardianId, childId, now = Date.now(), options = {}) {
-  const [sessions, latestBaseline] = await loadProgress(guardianId, childId);
-  return {
-    childId,
-    ...computeChildProgress(sessions, now, { ...options, latestBaseline })
-  };
+  const { sessions, attempts } = await loadProgress(guardianId, childId);
+  return { childId, ...computeChildProgress(sessions, now, { ...options, childId, attempts }) };
 }
 
 module.exports = {
@@ -163,7 +112,6 @@ module.exports = {
   DAILY_MILESTONE_STARS,
   LEVELS,
   startOfDayWithOffset,
-  deriveDifficultyFromSessions,
   computeChildProgress,
   getLevelsForChild,
   getProgressForChild
