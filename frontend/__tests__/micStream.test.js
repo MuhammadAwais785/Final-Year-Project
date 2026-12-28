@@ -63,6 +63,8 @@ test('reopening the microphone cannot deliver stale events to either handler', a
   await restarted;
   expect(DeviceEventEmitter.addListener.mock.results[0].value.remove).toHaveBeenCalledTimes(1);
   previous('late');
+  await micStream.stop(first); // delayed cleanup from the previous game
+  expect(DeviceEventEmitter.addListener.mock.results[1].value.remove).not.toHaveBeenCalled();
   DeviceEventEmitter.addListener.mock.calls[1][1]('current');
   expect(first).not.toHaveBeenCalled();
   expect(second.mock.calls).toEqual([['current']]);

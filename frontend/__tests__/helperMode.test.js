@@ -87,7 +87,7 @@ test('missed words of the last round come back into the new round (FR-17)', asyn
   const sessions = {
     saveSession: jest.fn(async () => ({})),
     getPracticeHistory: jest.fn(async () => ({
-      sessions: [{ clientId: 's1', activity: 'object_naming' }],
+      sessions: [{ childId: 'c1', clientId: 's1', activity: 'object_naming' }],
       attempts: [{ sessionClientId: 's1', promptId: 'sun', status: 'incorrect' },
         { sessionClientId: 's1', promptId: 'egg', status: 'no_response' }],
     })),

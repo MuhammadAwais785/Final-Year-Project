@@ -24,7 +24,7 @@ function collectUrduLines() {
   const add = (text) => { if (typeof text === 'string' && text.trim()) lines.add(text); };
 
   // Feedback spoken after each try (SpeechGameScreen).
-  ['unclear', 'movingOn', 'effort'].forEach((key) => add(GAME_TEXT.ur[key]));
+  ['unclear', 'close', 'movingOn', 'effort'].forEach((key) => add(GAME_TEXT.ur[key]));
   ['correct', 'retry'].forEach((kind) => add(doctorFeedback(kind, 'ur').message));
   [NAMING_TEXT, COLOUR_TEXT, SOUND_TEXT].forEach((t) => add(t.ur.ask));
 

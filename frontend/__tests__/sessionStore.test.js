@@ -211,6 +211,19 @@ describe('sessionStore', () => {
     expect((await getUnsynced('a')).attempts).toHaveLength(4);
   });
 
+  test('a cancelled restore and a late cloud copy cannot change pending answers', async () => {
+    const saved = await saveSession('a', input());
+    const pending = await getUnsynced('a');
+    await store.mergeSyncedSessions('a', [saved], [
+      { sessionClientId: saved.clientId, promptId: 'ball', status: 'recognized', score: 90, hintLevel: 0, at: 99 },
+    ]);
+    const inactive = () => false;
+    await store.mergeSyncedSessions('a', [{ ...saved, clientId: 'late' }], [], inactive);
+    await markSynced('a', [saved.clientId], inactive);
+    expect(await getUnsynced('a')).toEqual(pending);
+    expect(await getSessions('a')).toEqual([saved]);
+  });
+
   test('mergeSyncedSessions restores remote sessions without duplicating or discarding unsynced local ones', async () => {
     const local = await saveSession('a', input({ endedAt: 50, level: 2 }));
     const count = await store.mergeSyncedSessions('a', [

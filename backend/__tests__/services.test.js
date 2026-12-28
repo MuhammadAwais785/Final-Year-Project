@@ -3,8 +3,84 @@ const { validateAvatarInput } = require('../src/services/avatarValidator');
 const { computeDashboardStats, buildPeriodReport } = require('../src/services/analyticsService');
 const { buildReportPdfBuffer, buildReportHtml, escapeHtml } = require('../src/services/pdfGenerator');
 const { MemoryRateLimitStore } = require('../src/middleware/rateLimit');
+const { validateAttemptRecord, toResponse } = require('../src/models/Attempt');
 
 describe('Backend domain services', () => {
+  describe('speech accuracy (BR-22)', () => {
+    const now = Date.UTC(2026, 11, 28, 12);
+    const session = {
+      clientId: 'round', activity: 'object_naming', startedAt: now - 60000,
+      endedAt: now, practiced: 6, correct: 4, stars: 8, partial: false
+    };
+    const attempt = (promptId, status, score, index) => ({
+      sessionClientId: session.clientId, promptId, at: now - 10000 + index, status, score, hintLevel: 0
+    });
+    test('one clear miss and four matches over six questions produce 80% on every surface', () => {
+      const attempts = [
+        attempt('cat', 'incorrect', 0, 1), attempt('cat', 'recognized', 85, 2),
+        attempt('dog', 'recognized', 100, 3), attempt('car', 'recognized', 100, 4),
+        attempt('apple', 'recognized', 100, 5), attempt('ball', 'incorrect', 0, 6),
+        ...Array.from({ length: 5 }, (_, i) => attempt('hat', 'inconclusive', 0, i + 7))
+      ];
+      const data = { now, sessions: [session, session], attempts: [...attempts, attempts[1]].reverse() };
+      const expected = { scored: 5, matched: 4, independent: 3, accuracyPercent: 80 };
+      const dashboard = computeDashboardStats(data);
+      expect(dashboard.weekly).toMatchObject({ ...expected, practiced: 6, stars: 8 });
+      const report = buildPeriodReport(data);
+      expect(report.summary).toMatchObject(expected);
+      expect(report.activityBreakdown.find((a) => a.activity === session.activity)).toMatchObject(expected);
+      expect(report.formattedText).toContain('4/5 (80%)');
+      expect(report.formattedText).toContain('Correct without help: 3');
+      expect(dashboard.vocabularyGrowth.at(-1).wordsCorrect).toBe(3);
+      expect(report.summary.wordsDelta).toBe(3);
+      expect(buildReportHtml(report)).toContain('4/5 (80%)');
+      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('4/5');
+    });
+
+    test('old zeros on unclear or silent turns and a parent decision cannot create a percentage', () => {
+      const report = buildPeriodReport({
+        now, lang: 'ur', sessions: [{ ...session, correct: 1, practiced: 3 }],
+        attempts: [attempt('cat', 'inconclusive', 0, 1), attempt('ball', 'no_response', 0, 2),
+          attempt('car', 'incorrect', 0, 3), attempt('car', 'recognized', null, 4)]
+      });
+      expect(report.summary).toMatchObject({ scored: 0, accuracyPercent: null, practiced: 3 });
+      expect(report.summary).toMatchObject({ independent: 0, wordsDelta: 0 });
+      expect(report.formattedText).toContain('—');
+      expect(buildReportHtml(report)).not.toContain('null%');
+      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('N/A');
+    });
+
+    test('a partial answer survives sync and a later match replaces it without earning mastery', () => {
+      const close = attempt('ball', 'partial', 50, 1);
+      const saved = validateAttemptRecord(close);
+      expect(toResponse(saved)).toMatchObject(close);
+      for (const score of [null, 0, 100]) {
+        expect(() => validateAttemptRecord({ ...close, score })).toThrow();
+      }
+      const input = { now, sessions: [{ ...session, practiced: 1, correct: 0, stars: 0 }],
+        attempts: [close], goals: [{ type: 'weekly_words', target: 1 }] };
+      const report = buildPeriodReport(input);
+      expect(report.summary).toMatchObject({ scored: 1, matched: 0, partialMatches: 1, independent: 0 });
+      expect(report.goalProgress[0].current).toBe(0);
+      expect(report.formattedText).toContain('Close answers: 1');
+      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('Close answers: 1');
+      expect(buildReportPdfBuffer(report).toString('latin1')).toContain('ball | 50/100 | Close');
+      expect(buildReportHtml({ ...report, language: 'ur' })).toContain('50/100 | قریب');
+      const after = computeDashboardStats({ ...input, attempts: [close, attempt('ball', 'recognized', 90, 2)] });
+      expect(after.weekly).toMatchObject({ scored: 1, matched: 1, partialMatches: 0, independent: 0 });
+      expect(after.goalProgress[0].current).toBe(1);
+      expect(after.clarity.map((row) => row.score)).toEqual([90, 50]);
+      expect(after.vocabularyGrowth.at(-1).wordsCorrect).toBe(0);
+    });
+
+    test('repeated targets stay separate at the cap and a partial round excludes its open question', () => {
+      const attempts = Array.from({ length: 5 }, (_, i) => attempt('cat', 'incorrect', 0, i));
+      attempts.push(attempt('cat', 'recognized', 85, 5), attempt('dog', 'incorrect', 0, 6));
+      const data = { now, sessions: [{ ...session, practiced: 2, correct: 1, partial: true }], attempts };
+      expect(computeDashboardStats(data).weekly).toMatchObject({ matched: 1, scored: 2, accuracyPercent: 50 });
+    });
+  });
+
   describe('avatarValidator (UC-6 / BR-9)', () => {
     test('accepts valid English and Urdu Doctor names and defaults empty name to null', () => {
       expect(validateAvatarInput({ name: '  Doctor   Hamza ', background: 'sky' })).toEqual({
@@ -66,10 +142,10 @@ describe('Backend domain services', () => {
           { clientId: 'older', activity: 'object_naming', startedAt: ago - 50000, endedAt: ago, correct: 1 }
         ],
         attempts: [
-          { sessionClientId: 's', promptId: 'cat', status: 'recognized' },
-          { sessionClientId: 's', promptId: 'cat', status: 'recognized' },
+          { sessionClientId: 's', promptId: 'cat', status: 'recognized', score: 90 },
+          { sessionClientId: 's', promptId: 'cat', status: 'recognized', score: 90 },
           { sessionClientId: 's', promptId: 'dog', status: 'incorrect' },
-          { sessionClientId: 'older', promptId: 'bird', status: 'recognized' }
+          { sessionClientId: 'older', promptId: 'bird', status: 'recognized', score: 90 }
         ],
         goals: [
           { type: 'skill', skill: 'naming_animals' }, { type: 'skill', skill: 'colours' },
@@ -128,8 +204,11 @@ describe('Backend domain services', () => {
       }));
 
       for (const promptId of ['cat', 'ball', 'dog']) {
-        attempts.push({ sessionClientId: 's-curr', promptId, status: 'recognized', hintLevel: 0, at: now - 2 * dayMs });
+        attempts.push({ sessionClientId: 's-curr', promptId, status: 'recognized', score: 90, hintLevel: 0, at: now - 2 * dayMs });
       }
+      attempts.push({ sessionClientId: 's-prev', promptId: 'cat', status: 'recognized', score: 90,
+        hintLevel: 0, at: now - 10 * dayMs });
+
       const dashboard = computeDashboardStats({
         child: { id: 'c-1', name: 'علی', age: 5, language: 'ur', avatar: { name: null, background: 'none' } },
         sessions,

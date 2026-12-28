@@ -39,8 +39,8 @@ beforeEach(() => {
   storage = {
     '@silent_screen/sessions/a': {
       sessions: [session], attempts: [
-        { sessionClientId: 'one', promptId: 'apple', status: 'recognized', hintLevel: 1, at: now },
-        { sessionClientId: 'one', promptId: 'car', status: 'recognized', hintLevel: 0, at: now },
+        { sessionClientId: 'one', promptId: 'apple', status: 'recognized', score: 90, hintLevel: 1, at: now },
+        { sessionClientId: 'one', promptId: 'car', status: 'recognized', score: 90, hintLevel: 0, at: now },
       ],
     },
     '@silent_screen/rewards/a': { totalStars: 24 },
@@ -116,9 +116,9 @@ test('offline dashboard uses translated local results without requesting a repor
 test('recent games distinguish partial rounds from credited rewards in both languages', async () => {
   storage['@silent_screen/sessions/a'].sessions = [{ ...session, partial: true }];
   await render(<DashboardScreen offline language="en" />);
-  expect(texts()).toContain('2 of 3 correct · Incomplete');
+  expect(texts()).toContain('3 practised · 2 accepted in game · Incomplete');
   await render(<DashboardScreen offline language="ur" />);
-  expect(texts()).toContain('3 میں سے 2 درست · نامکمل');
+  expect(texts()).toContain('3 کی مشق · کھیل میں 2 منظور · نامکمل');
 });
 
 test('no active child means no reads and no fabricated zero results', async () => {
@@ -138,7 +138,7 @@ test('an empty phone waits for the first report before showing empty results', a
   expect(texts()).toContain('Loading progress…');
   expect(texts()).not.toContain(0);
   await act(async () => finish({ data: { sessions: [session] } }));
-  expect(texts()).toContain('2 of 3 correct · 4 stars');
+  expect(texts()).toContain('3 practised · 2 accepted in game · 4 stars');
   expect(texts()).not.toContain('Loading progress…');
 });
 
@@ -153,9 +153,9 @@ test('slow cloud refresh leaves local progress available and merges only the sel
       sessions: [{ ...session, correct: 1 }, { ...session, clientId: 'two' },
         { ...session, clientId: 'three', childId: 'b' }],
       attempts: [
-        { sessionClientId: 'two', promptId: 'apple', status: 'recognized', hintLevel: 0, at: now },
-        { sessionClientId: 'two', promptId: 'ball', status: 'recognized', hintLevel: 0, at: now },
-        { sessionClientId: 'three', promptId: 'mango', status: 'recognized', hintLevel: 1, at: now },
+        { sessionClientId: 'two', promptId: 'apple', status: 'recognized', score: 90, hintLevel: 0, at: now },
+        { sessionClientId: 'two', promptId: 'ball', status: 'recognized', score: 90, hintLevel: 0, at: now },
+        { sessionClientId: 'three', promptId: 'mango', status: 'recognized', score: 90, hintLevel: 1, at: now },
       ],
     } });
   });

@@ -10,7 +10,7 @@ export const SAMPLE_RATE = 16000;
 // A 20 ms frame is long enough for a stable loudness reading, short enough to time a short sound.
 const FRAME_SAMPLES = 320;
 const FRAME_MS = 20;
-const FRAME_BYTES = FRAME_SAMPLES * 2;
+export const FRAME_BYTES = FRAME_SAMPLES * 2;
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const B64_INDEX = {};
@@ -48,26 +48,32 @@ export function concatChunks(chunks) {
 
 /**
  * Loudness facts about a recording.
- * @returns {{ totalMs: number, durationMs: number, avgRms: number, peakRms: number }}
+ * The first and last boundaries refer to the original stream. Reuse them
+ * for trimming and timing so all three operations use the same frames.
  *   durationMs = time of voiced frames; avgRms = mean RMS of voiced frames (0-1); peakRms = loudest frame.
  */
-export function computeAudioStats(pcm) {
+export function computeAudioStats(pcm, voicedRms = SPEECH_AUDIO.VOICED_RMS) {
   const samples = Math.floor(pcm.length / 2);
   const view = new DataView(pcm.buffer, pcm.byteOffset, samples * 2);
   let voicedFrames = 0;
+  let firstVoicedMs = null;
+  let lastVoicedMs = null;
   let voicedRmsSum = 0;
   let peakRms = 0;
   for (let off = 0; off + FRAME_BYTES <= samples * 2; off += FRAME_BYTES) {
     const rms = frameRms(view, off);
     if (rms > peakRms) peakRms = rms;
-    if (rms >= SPEECH_AUDIO.VOICED_RMS) {
+    if (rms >= voicedRms) {
       voicedFrames += 1;
+      lastVoicedMs = (off / FRAME_BYTES + 1) * FRAME_MS;
+      if (firstVoicedMs === null) firstVoicedMs = lastVoicedMs - FRAME_MS;
       voicedRmsSum += rms;
     }
   }
   return {
     totalMs: Math.round((samples / SAMPLE_RATE) * 1000),
     durationMs: voicedFrames * FRAME_MS,
+    firstVoicedMs, lastVoicedMs,
     avgRms: voicedFrames ? voicedRmsSum / voicedFrames : 0,
     peakRms,
   };
@@ -139,22 +145,14 @@ export function createEndOfSpeech({ voicedRms, startFrames, minSpeechMs, endSile
  */
 export function trimToVoiced(
   pcm,
-  { padMs = SPEECH_AUDIO.TRIM_PAD_MS, minMs = SPEECH_AUDIO.MIN_TRIM_MS, voicedRms = SPEECH_AUDIO.VOICED_RMS } = {},
+  { padMs = SPEECH_AUDIO.TRIM_PAD_MS, minMs = SPEECH_AUDIO.MIN_TRIM_MS, voicedRms, stats } = {},
 ) {
   const samples = Math.floor(pcm.length / 2);
-  const view = new DataView(pcm.buffer, pcm.byteOffset, samples * 2);
-  let first = -1;
-  let last = -1;
-  for (let f = 0; (f + 1) * FRAME_BYTES <= samples * 2; f++) {
-    if (frameRms(view, f * FRAME_BYTES) >= voicedRms) {
-      if (first < 0) first = f;
-      last = f;
-    }
-  }
-  if (first < 0) return pcm.slice(0, samples * 2);
+  const { firstVoicedMs, lastVoicedMs } = stats ?? computeAudioStats(pcm, voicedRms);
+  if (firstVoicedMs === null) return pcm.slice(0, samples * 2);
   const perMs = SAMPLE_RATE / 1000;
-  let start = Math.max(0, first * FRAME_SAMPLES - Math.round(padMs * perMs));
-  let end = Math.min(samples, (last + 1) * FRAME_SAMPLES + Math.round(padMs * perMs));
+  let start = Math.max(0, firstVoicedMs * perMs - Math.round(padMs * perMs));
+  let end = Math.min(samples, lastVoicedMs * perMs + Math.round(padMs * perMs));
   const minSamples = Math.min(samples, Math.round(minMs * perMs));
   let missing = minSamples - (end - start);
   if (missing > 0) {

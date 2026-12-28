@@ -242,12 +242,20 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 ### M-04 · Phone par speech recognition
 
+**28 December 2026 · Refactoring ke baad** — [Tabdeeliyan aur local regression](module-4-speech.md) mein frontend ki 110 suites ke 1,854 aur backend ki 3 suites ke 63 tests pass huay. Ye poore project ke counts hain. ESLint aur diff check bhi pass huay. Mic, Whisper aur database simulate kiye gaye. Nayi device accuracy aur latency ki measurement baqi hai.
+
+**28 December 2026 · [Module 4 ka audit aur Phase 1–5](module-4-speech.md)** — Chapter 3 ki tables 3.11–3.14, UC-5/7/8, detailed BR-20 se BR-23 aur Appendix B.2 ko local code se milaya. [AI test plan](../frontend/src/modules/m04_speech_ai/AI_TEST_PLAN.md) mein TD-07 se TD-12 ki mapping durust ki. Teen speech games mein technical failure par usi sawal par Retry hai. Phase 2 mein bina transcript ke stars band hain. Phone aur backend mein unscored jawab accuracy se alag hain. Phase 3 mein Helper Mode par stars milte hain. Weekly Words ke liye app ka pehchana hua lafz, scheduled skill ke liye do alag mukammal rounds aur kam az kam 60 ka bina madad score chahiye. Dashboard aur report mein bina madad ke sahi jawabon ki ginti hai. [History restore](../frontend/src/modules/m08_sync/syncService.js) aur [30 din ke offline totals](../frontend/src/modules/m03_games/reportArchive.js) ke tests local Jest mein pass huay. Build, deployment aur phone measurement baqi hain.
+
+**Phase 4** — Profile ki zaban par unprompted recognition, [fixed round policy](../frontend/src/modules/m04_speech_ai/speechPolicy.js), partial status aur [score ki tafseel](../frontend/src/modules/m09_dashboard/ClarityDetails.js) shamil hain. Existing database ke liye [SQL migration](../backend/supabase/module-4-partial-attempts.sql) backend se pehle lagani hai. Live SQL aur deployment ki tasdeeq baqi hai. Final cutoffs ke liye phone trials chahiye.
+
+**Phase 5** — [Speech check · Dev](module-4-speech.md#phase-5-mein-phone-par-speech-check) ka code local hai. Parent PIN aur alag ijazat ke baad aik speech round ke automatic faislon ko sunne wale ke labels se milaya ja sakta hai. Quiet aur noisy room, network, skipped trials, coverage, full answers ki pehchan, ghalat jawab ki qabooliyat aur feedback ke waqt ka andaza milta hai. Check ki tafseel sirf memory mein hai. Game ki progress aur sync mamool ke mutabiq hotay hain. Build aur [phone ke nateeje](../frontend/src/modules/m04_speech_ai/AI_TEST_PLAN.md#4-device-check-in-a-real-game) baqi hain.
+
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-10 H | Private voice | Bunyadi | Mic permission gate, memory mein audio, silence/noise checks aur phone par Whisper. Sync mein raw recording ka field nahi mila. | Background noise filtering ki effectiveness, airplane mode, mic revoke aur device storage/network par zero raw audio ki tasdeeq. |
-| FR-11 H | Urdu / English recognition | Adhoora | Dono model files hain. Accepted spellings, Roman Urdu variants aur low-confidence state hain. | Baseline profile ka model leti hai. Urdu game ki imitation levels 1–2 English model leti hain. Confidence andazay se hai. Dono languages mein target bachon par kam az kam 85% accuracy ka saboot baqi. |
-| FR-12 H | Clarity score | Adhoora | 0–100 score, attempt log, heard card aur round summary. Aam words ka pass 60 aur imitation ka 40/50/60 hai. | Transcript similarity se asal phonetic clarity prove nahi hoti. Game ka Level 1 kabhi sirf awaaz ki shiddat se pass hota hai. Screening mein ye fallback band hai. Calibration, unscorable par khali score, per-sound dashboard aur PDF baqi. |
-| FR-13 H | Foran feedback | Bunyadi | Listening waveform, limited listening, silence par no-response aur visual/spoken feedback. | Baat khatam hone se feedback tak phone par waqt naapna baqi. FR-13 aur PER-1 ki limits section 8 mein hain. |
+| FR-10 H | Private voice | Bunyadi | Consent, OS grant, memory mein PCM aur offline Whisper ka code hai. Screening aur games permission, missing frames aur model ki kharabi par attempt nahi lagatin. | Phone par permission wapas lene, mic handoff, noise filtering, offline use aur raw audio ke baghair storage aur network ki tasdeeq baqi hai. |
+| FR-11 H | Urdu / English recognition | Adhoora | Profile ka model tamam games aur screening mein. Model ko jawab ka prompt nahi milta. Roman Urdu variants scoring ke liye hain. | Confidence andazay se hai. Dono zabanon mein target bachon par kam az kam 85% aur target 90% ki tasdeeq baqi hai. |
+| FR-12 H | Clarity score | Adhoora | Har scored koshish ka 0–100 score, close answer ka status, retry aur parent dashboard aur PDF mein individual attempts. Khamoshi aur unclear ka score null hai. | Reference audio se pronunciation ka muqabla, validated thresholds aur phone evidence baqi hain. |
+| FR-13 H | Foran feedback | Bunyadi | Listening waveform, silence par no-response aur visual/spoken feedback. Speech check mein aakhri voiced frame se feedback frame tak andaza hai. | Phone par asal display aur awaaz ki tasdeeq baqi hai. FR-13 aur PER-1 ki limits section 8 mein hain. |
 
 **Maujooda speech evidence** — [M-04 README](../frontend/src/modules/m04_speech_ai/README.md) ke purane laptop results mein Urdu game words ke 75 clips par 85.3% aur English game words ke 447 zyada tar adult clips par 88.8% sahi lafz accept huay. Bachon ke English numbers par 82.7% tha. Ye mukhtalif sets par sahi jawab accept karne ki rates hain. Galat pronunciation bhi kabhi pass hui. Urdu bolne walay bachon ka in-game phone evaluation abhi documented nahi.
 
@@ -289,7 +297,7 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-24 H | Vocabulary | Adhoora | Practice chart, accuracy, games ke levels, hints, baseline results aur empty state. Backend mein weekly counts ka function. | Naye aur unique mastered words ka weekly chart, Urdu/English sound aur letter accuracy, filters aur Day 1 se current level ka muqabla. |
+| FR-24 H | Vocabulary | Adhoora | Practice chart, accuracy, games ke levels, hints, baseline results aur empty state. Backend har haftay bina madad sahi bolay gaye alag lafz aur rang ginta hai. | Naye aur unique mastered words ka weekly chart, Urdu/English sound aur letter accuracy, filters aur Day 1 se current level ka muqabla. |
 | FR-25 M | Mood map | Baqi | Recent average aur peak stress ya no-data text hai. | Happy, confused, frustrated percentages, stress wali sessions ka highlight aur bina monitoring ke data exclude karna. FR-14 ka real result pehle chahiye. |
 | FR-26 M | Activity log | Adhoora | Daily minutes, stars, topic ke alag sahi naam aur aakhri 5 sessions ki date, game aur result. | Tamam completed sessions ka log, har goal par badge aur dashboard par last updated waqt. |
 
@@ -333,7 +341,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-22 | Parent Portal | PIN gate aur background lock hain. Khuli screen par inactivity timer baqi. |
 | UC-23 | PIN verify karna | Account PIN, local hash, wrong-attempt lock aur password se reset ka flow hai. |
 | UC-24 | Dashboard dekhna | Selected child ke local aur remote records, charts, hints aur latest activity hain. |
-| UC-25 | Vocabulary chart | Practice aur correct counts hain. Naye mastered lafz aur category filters baqi. |
+| UC-25 | Vocabulary chart | Phone par practice aur scored answers hain. Backend mein har haftay ke alag lafz hain. Pehli baar mastery ka chart aur category filters baqi hain. |
 | UC-26 | Mood map | Session-wise expression percentages aur timeline baqi. |
 | UC-27 | PDF banana | Online export hai. Parent ki section selection aur empty-period handling baqi. |
 | UC-28 | Data jama karna | Period aggregates hain. Word detail, baseline change aur mood history ki kami hai. |
@@ -357,20 +365,20 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-10 se BR-13 | Objects, Colours aur Sounds par dono naam hain. UC-12 ki alag touch practice mein pehli sahi choice par aik dafa reward milta hai. Do misses par madad milti hai. |
 | BR-14 se BR-16 | Umar aur level ke mutabiq prompts milte hain. Set khatam hone se pehle repeat nahi hota. Mastery aur 3 lagataar sahi jawab par agla level round ke baad khulta hai. Phonetic scoring ki tasdeeq baqi hai. |
 | BR-17 se BR-19 | Per-child rewards, report disclaimer aur har lafz ka mastery rule hain. Mustaqil mushkil ki tafseeli observation baqi hai. |
-| BR-20 se BR-23 | Screening mein mic aur selected model local hain. Unclear ka score nahi banta. Games mein Urdu model exception, inconclusive ka zero score, accuracy denominator aur age-based calibration par kaam hai. |
+| BR-20 se BR-23 | Screening aur games mein mic local hai. Ghair wazeh jawab aur khamoshi ke liye score khaali hai. Accuracy ke liye sirf score walay sawal gine jate hain. Urdu classic sounds ki routing aur age-based calibration baqi hain. |
 | BR-24 se BR-27 | Camera opt-in, consent wapas lena aur 4 samples per second ka target hai. Stress ke liye alag valid expression signal aur device par privacy verification baqi hai. |
 | BR-28 se BR-31 | Partial progress, breathing aur easy return ka code hai. Media playback, preview, silent alert, merging aur log ka poora flow baqi. |
 | BR-32 se BR-33 | App locally save karti hai aur HTTPS par server ke jawab ke baad synced mark karti hai. Low battery pause aur interruptions mein data integrity ka proof baqi. |
 | BR-34 se BR-36 | PIN hash, lockout, background lock, account ownership aur gentle alerts hain. Inactivity timeout aur dashboard timestamp baqi. Sync card par last sync alag hai. |
-| BR-37 se BR-38 | Correct prompts ka count unique mastery nahi dikhata. Mood map ke liye consent aur real session data chahiye. |
+| BR-37 se BR-38 | [Shared scoring](../backend/src/shared/speechScoring.js) parent ki madad aur hints ko independent credit se alag rakhta hai. Har haftay ki vocabulary aur pehli baar mastery ki tareekh alag hain. Mood map ke liye consent aur real session data chahiye. |
 | BR-39 se BR-41 | Parent export initiate karta hai. Section controls, mood inclusion ki choice, expiry, file share/print aur channel/time history baqi. |
 | BR-42 se BR-44 | Content publish validation, active word uniqueness, audit log, safe model rollout aur reference audio ka expert review baqi. |
 
 ## 7. Kahan result ghalat samjha ja sakta hai
 
 1. **Camera ke baghair stress** — [visionMonitor.js](../frontend/src/modules/m05_vision_ai/visionMonitor.js) se fixed snapshots aur purani reading ko dobara emit karna hata diya hai. Chehra na milne ya sirf sar ka angle hone par koi stress number nahi banta. Pehle saved records ka source confirm kiye baghair unhein verified measurements na kahein.
-2. **Unclear jawab se accuracy ghat sakti hai** — [round.js](../frontend/src/modules/m03_games/round.js) mein 5 tries ke baad inconclusive bhi practiced mein shamil hai. [practiceStats.js](../frontend/src/modules/m09_dashboard/practiceStats.js) correct ko practiced se divide karta hai. Agar 4 sahi aur 2 unscorable hon to 67% nazar aa sakta hai. BR-22 ke mutabiq 4 scoreable mein se 4 sahi aur 2 alag unscorable dikhayein. Nayi baseline mein unclear alag hain. Game rounds ka hisaab abhi baqi hai.
-3. **Weekly words aur aam game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein ek lafz 5 baar sahi ho to weekly target mein 1 count hota hai. Aam game totals aur accuracy mein repeat jawab bhi rehte hain. Vocabulary growth chart ki purani buckets ko alag lafzon par lana baqi hai.
+2. **Practice aur accuracy** — [Shared rule](../backend/src/shared/speechScoring.js) aik sawal ki retries ko ikatha karta hai. Agar 4 sahi aur 2 unscorable hon to practice 6 aur accuracy 4/4 hai. Parent ki madad se qabool kiya jawab aur baghair attempts ke session totals machine accuracy se bahar hain. Jahan score ka data nahi hai, wahan percentage khaali rehta hai.
+3. **Weekly Words aur game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein app ka pehchana hua lafz haftay mein aik baar gina jata hai. Hint ya retry par bhi Weekly Words ka credit mil sakta hai. [Server ki vocabulary](../backend/src/services/analyticsService.js) mein bina madad ke alag lafz hain. Aam game totals aur accuracy mein repeat sawal reh sakte hain.
 4. **Level aur hint** — [Level rule](../backend/src/shared/levelProgress.js) har poore round mein har target ki pehli koshish dekhta hai, ghair wazeh recording skip hoti hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs profile ki umar aur current level se leta hai. Parent reports mein hint ke saath ki gayi koshishein gini jati hain. Sirf hint dekh kar round chhorne ki tafseel local attempt mein rehti hai.
 5. **Local stars aur report** — Partial round se answer stars milte hain. Touch aur Balloon ke naye reward records se period ke stars milte hain. In ka speech score, minutes aur level par asar nahi. Purane local stars aur bina sync huay records doosre phone par missing ho sakte hain.
 6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
@@ -421,7 +429,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 
 1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
-2. **Speech scoring** — M-04 ka low confidence aur silence alag rakhein. Unclear ko score aur accuracy se alag karein. Urdu routing aur short sounds ko real devices par check karein. Ek hi rule games, levels, dashboard aur PDF mein lagayein.
+2. **Speech aur calibration** — Phase 5 ke Speech check mein consent ke saath dono zabanon ke short sounds, lafz, false accepts, coverage, response delay aur offline sync phone par check karein. [Calibration guide](../frontend/src/modules/m04_speech_ai/AI_TEST_PLAN.md) mein data aur validation ka tareeqa hai.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
 4. **Practice aur rewards** — Star map, hints, unlock, stickers aur Trophy Room ka phone par jaiza lein. Sounds ka expert review aur live sync ki tasdeeq baqi hai.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.

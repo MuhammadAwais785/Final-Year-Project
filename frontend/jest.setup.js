@@ -105,7 +105,7 @@ jest.mock('react-native-blob-util', () => ({
 // No test may use the microphone or the Whisper model (BR-20): games get the mock recogniser.
 // whisperEngine tests build their own recogniser from fakes.
 jest.mock('./src/modules/m04_speech_ai/appRecognizer', () => ({
-  appRecognizer: jest.requireActual('./src/modules/m04_speech_ai/mockRecognizer').speechRecognizer,
+  appRecognizer: jest.requireActual('./test-utils/mockRecognizer').createMockRecognizer(),
 }));
 
 // The shared microphone stream needs the native module: tests get a silent one or inject their own.

@@ -1,5 +1,5 @@
 import { soundKey, scoreImitation } from '../src/modules/m04_speech_ai/ClarityScorer';
-import { resultFromRecording, transcriptConfidence } from '../src/modules/m04_speech_ai/whisperEngine';
+import { evaluateTranscript, transcriptConfidence } from '../src/modules/m04_speech_ai/speechResult';
 import { SOUND_IMITATION } from '../src/modules/m03_games/soundContent';
 
 const passes = (heard, target, level) => scoreImitation(heard, target, level).score >= (level === 1 ? 40 : 50);
@@ -52,7 +52,7 @@ describe('level 1 confidence (BR-16, BR-22)', () => {
     expect(transcriptConfidence('x', { durationMs: 150 }, 3)).toBeLessThan(0.6);
   });
   test('"آہ" over short audio is recognised for آ', () => {
-    const r = resultFromRecording({ raw: 'آہ', stats: { durationMs: 150, avgRms: 0.05, peakRms: 0.1 }, acceptedAnswers: ['آ'], level: 1 });
+    const r = evaluateTranscript({ heard: 'آہ', audioStats: { durationMs: 150, avgRms: 0.05, peakRms: 0.1 }, acceptedAnswers: ['آ'], level: 1 });
     expect(r.status).toBe('recognized');
   });
 });

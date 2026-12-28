@@ -2,6 +2,7 @@ import { doctorFeedback } from '../m02_avatar/doctorFeedback';
 import { heardView } from './clarity';
 import { hintLine, hintText } from './itemShape';
 import { applyResult } from './round';
+import { needsRetry } from '../../../../backend/src/shared/speechScoring';
 
 // The round owns eligibility and rewards. Only the current turn's view holds
 // the spoken line, gesture and transcript. None of those go into the session.
@@ -28,11 +29,11 @@ export function resolveSpeechTurn({ round, result, at, item, language, text, chi
 
   const hint = feedback === 'hint' ? hintLine(clue(state.hintLevel), result.status, text) : null;
   const unclear = feedback === 'unclear';
+  const close = result.status === 'partial';
   const firstRetry = feedback === 'try_again' &&
-    !round.attemptLog.some((a) => !a.outcome && !a.shownHintLevel &&
-      (a.status === 'incorrect' || a.status === 'no_response'));
-  const line = hint || unclear
-    ? { message: hint ?? text.unclear }
+    !round.attemptLog.some((a) => !a.outcome && !a.shownHintLevel && needsRetry(a.status));
+  const line = hint || unclear || close
+    ? { message: hint ?? (close ? text.close : text.unclear) }
     : doctorFeedback('retry', language, firstRetry ? childName : null);
   return {
     state, phase: 'retry',

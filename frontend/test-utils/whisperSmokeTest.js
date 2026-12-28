@@ -1,15 +1,14 @@
 /**
  * M04 — Speech AI: Phase 1 Offline Smoke Test Helper
  *
- * Verifies the Phase 1 acceptance check:
- *   "hears 'apple' and 'سیب' offline and returns recognized text in under ~3 seconds" (FR-13).
+ * Times each complete recognition call, including setup and listening.
+ * FR-13 needs a separate measurement from end of speech to first feedback.
  *
- * Can be called from a temporary dev screen once `whisper.rn` is installed on Android.
  */
 
-export const MAX_LATENCY_MS = 3000;
+const MAX_LATENCY_MS = 3000;
 
-export const SMOKE_PROMPTS = [
+const SMOKE_PROMPTS = [
   { language: 'en', acceptedAnswers: ['apple'] },
   { language: 'ur', acceptedAnswers: ['سیب', 'سيب'] },
 ];
@@ -39,11 +38,12 @@ export async function runWhisperSmokeCheck({ recognizer, childId, listenMs = 400
       listenMs,
     });
     const latencyMs = Math.max(0, now() - startedAt);
-    const ok = res?.status === 'recognized' && latencyMs <= MAX_LATENCY_MS;
+    const failed = !res || Boolean(res.error);
+    const ok = !failed && res.status === 'recognized' && latencyMs <= MAX_LATENCY_MS;
     results.push({
       language: probe.language,
-      status: res?.status ?? 'no_response',
-      score: res?.score ?? 0,
+      status: failed ? 'unavailable' : res.status,
+      score: failed ? null : res.score,
       latencyMs,
       ok,
     });

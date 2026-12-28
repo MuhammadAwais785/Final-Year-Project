@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useChildProfile } from '../context/ChildProfileContext';
 import AccountSettingsScreen from '../modules/m01_onboarding/AccountSettingsScreen';
 import BaselineScreen from '../modules/m01_onboarding/BaselineScreen';
-import ChildConsentGate from '../modules/m01_onboarding/ChildConsentGate';
+import ChildConsentGate, { openParentFromChild } from '../modules/m01_onboarding/ChildConsentGate';
 import GuidedSetupScreen from '../modules/m01_onboarding/GuidedSetupScreen';
 import ManageChildScreen from '../modules/m01_onboarding/ManageChildScreen';
 import useSetupEntry from '../modules/m01_onboarding/useSetupEntry';
@@ -186,6 +186,7 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved,
       startStars={startStars}
       level={easy ? LEVELS[0] : plan.level}
       onSessionSaved={onSessionSaved}
+      onOpenParent={() => openParentFromChild(navigation)}
       onDone={() => navigation.popTo('ChildHome')}
       onExit={() => navigation.popTo('Home')}
     />

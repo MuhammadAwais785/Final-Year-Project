@@ -9,20 +9,13 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { BaselineDashboardCard } from '../m01_onboarding/BaselineComparison';
-import { colourItem } from '../m03_games/colourContent';
-import { objectItem } from '../m03_games/objectNamingContent';
-import { soundItem } from '../m03_games/soundContent';
+import { promptName } from './ClarityDetails';
 import ColourPracticeCard from './ColourPracticeCard';
 import { CurrentGoals, Detail, ProgressStatus } from './ProgressSections';
 import ProgressSummary from './ProgressSummary';
 import { DASHBOARD_TEXT } from './dashboardText';
 import { shortDate } from './practiceText';
 import useDashboardStats from './useDashboardStats';
-
-function promptName(id, language) {
-  const item = objectItem(id) || colourItem(id) || soundItem(id);
-  return item?.[language]?.word || id;
-}
 
 function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
   const t = DASHBOARD_TEXT[language];
@@ -79,7 +72,7 @@ export default function DashboardScreen({ childId, soundFocus, onBack, onOpenRep
   const activeId = childId ?? child?._id;
   const result = useDashboardStats(activeId, offline, child?._id === activeId ? child?.age : undefined);
   return (
-    <DashboardView {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
+    <DashboardView key={activeId} {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />
   );
 }

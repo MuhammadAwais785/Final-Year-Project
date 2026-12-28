@@ -1,4 +1,6 @@
-import { imitationPassThreshold, normaliseTranscript, scoreClarity } from '../m04_speech_ai/ClarityScorer';
+import { normaliseTranscript, scoreClarity } from '../m04_speech_ai/ClarityScorer';
+import { classifyScore, scoringPolicy } from '../m04_speech_ai/speechPolicy';
+import { isScoredStatus } from '../../../../backend/src/shared/speechScoring';
 
 // The ordinary word scorer can accept one word anywhere in a transcript.
 // For imitation, require the whole pattern in order. A single call must not
@@ -10,14 +12,14 @@ function patternScore(heard, target, level) {
   return Math.min(...expected.map((part, index) => scoreClarity(heard[index], part).score));
 }
 
-export function evaluateNatureAnswer(result, item, language) {
-  if (!['recognized', 'incorrect'].includes(result.status)) return result;
+export function evaluateNatureAnswer(result, item, language, policy) {
+  if (!isScoredStatus(result.status)) return result;
   const transcript = typeof result.heard === 'string'
     ? normaliseTranscript(result.heard.replace(/[-–,]/g, ' ')) : '';
-  if (!transcript) return { ...result, status: 'inconclusive', score: 0 };
+  if (!transcript) return { ...result, status: 'inconclusive', score: null };
   const { accepted, roman = [] } = item[language];
   const heard = transcript.split(' ');
   const score = Math.max(...[...accepted, ...roman].map((target) => patternScore(heard, target, item.level)));
-  const status = score >= imitationPassThreshold(item.level) ? 'recognized' : 'incorrect';
+  const status = classifyScore(score, policy ?? scoringPolicy({ language, task: 'nature', level: item.level }));
   return { ...result, status, score };
 }

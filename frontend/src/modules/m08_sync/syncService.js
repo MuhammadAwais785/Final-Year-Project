@@ -1,4 +1,5 @@
 import { getChildGameProgress, getChildGameSessions } from '../../api/games';
+import { attemptScore, PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
 import {
   getChildAvatar,
   getChildBaselines,
@@ -64,7 +65,7 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
       sessionClientId: a.sessionClientId,
       promptId: a.promptId,
       status: a.status,
-      score: a.score ?? null,
+      score: attemptScore(a),
       hintLevel: a.hintLevel ?? 0,
       at: a.at,
     })),
@@ -169,7 +170,10 @@ export async function syncChildSessions(childId, {
     checkActive(isActive);
     const ack = response?.data;
     assertAcknowledgement(ack, batch);
-    if (sessions.length) await sessionStore.markSynced(childId, sessions.map((item) => item.clientId));
+    if (sessions.length) {
+      await sessionStore.markSynced(childId, sessions.map((item) => item.clientId), isActive);
+      checkActive(isActive);
+    }
     if (stressSummaries.length) {
       await stressStore.markStressSynced(childId, stressSummaries.map((item) => item.clientId));
     }
@@ -294,7 +298,7 @@ async function syncBaselines({ childId, baselineStore, api, meta, confirm, isAct
 async function restorePractice(childId, api, sessionStore, isActive) {
   const limit = 200;
   let offset = 0;
-  let lastId;
+  const pageEnds = new Set();
   while (true) {
     const { data } = await api.getChildGameSessions(childId, { limit, offset, includeAttempts: true });
     checkActive(isActive);
@@ -303,11 +307,15 @@ async function restorePractice(childId, api, sessionStore, isActive) {
       throw new Error('Invalid session history');
     }
     const hasAttempts = Array.isArray(data.attempts);
-    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : []);
+    const pageIds = new Set(sessions.map((s) => s.clientId));
+    if (hasAttempts && data.attempts.some((a) => !pageIds.has(a?.sessionClientId) ||
+        !a.promptId || !Number.isFinite(a.at))) throw new Error('Invalid session attempts');
+    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : [], isActive);
+    checkActive(isActive);
     const last = sessions[sessions.length - 1];
-    if (!hasAttempts || !last || !data.pagination?.hasMore) return hasAttempts;
-    if (last.clientId === lastId || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
-    lastId = last.clientId;
+    if (!hasAttempts || !data.pagination?.hasMore) return hasAttempts;
+    if (!last || pageEnds.has(last.clientId) || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
+    pageEnds.add(last.clientId);
     offset += sessions.length;
   }
 }
@@ -423,10 +431,12 @@ async function syncChildDetails(
     }
   }
 
-  // Upgrade phones that previously restored only round totals. Attempts are needed
-  // even when every session already exists locally, e.g. after reinstalling the app.
-  if (!meta.trophyHistoryRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    nextMeta.trophyHistoryRestored = await restorePractice(childId, api, sessionStore, isActive);
+  // Rebuild older compact goal records once from the original attempts.
+  // Only a complete restore earns the checkpoint. A retry merges by record ID.
+  if (meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    if (await restorePractice(childId, api, sessionStore, isActive)) {
+      nextMeta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+    }
   }
 
   checkActive(isActive);

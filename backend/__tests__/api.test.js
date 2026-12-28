@@ -1683,7 +1683,11 @@ describe('Silent Screen Syndrome Backend API', () => {
         minutes: 3,
         practiced: 4,
         correct: 3,
-        accuracyPercent: 75,
+        // Only apple has an attempt history here. The later match replaces its miss.
+        scored: 1,
+        matched: 1,
+        independent: 0,
+        accuracyPercent: 100,
         stars: 6
       });
       expect(dashboard.body.vocabularyGrowth).toHaveLength(8);

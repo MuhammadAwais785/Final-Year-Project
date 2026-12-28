@@ -186,7 +186,7 @@ function ChildReport({ activeId, child, language, offline }) {
     <ProgressStatus phase={phase} language={language} retry={retry} />
     {report && <>
       <PracticeChart line practice={report.practice} language={language} title={t.summaryTitle(report.periodDays)} />
-      <AnswerChart practice={report.practice} language={language} breakdown />
+      <AnswerChart key={period} practice={report.practice} clarity={report.clarity} language={language} breakdown />
       <CurrentGoals items={report.goalProgress} title={t.goalsTitle} language={language} />
       <ParentCard>
         <ActionButton testID="export-pdf" variant="brand" title={exporting ? t.exporting : t.exportPdf}

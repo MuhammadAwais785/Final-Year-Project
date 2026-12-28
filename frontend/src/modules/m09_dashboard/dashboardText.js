@@ -37,7 +37,7 @@ export const DASHBOARD_TEXT = {
     },
     sessionRow: ({ correct, practiced, stars, partial }) => {
       const result = partial ? 'Incomplete' : `${stars} ${stars === 1 ? 'star' : 'stars'}`;
-      return `${correct} of ${practiced} correct · ${result}`;
+      return `${practiced} practised · ${correct} accepted in game · ${result}`;
     },
     hintsHeading: 'Words practised with hints',
     noHints: 'No hints used in recorded attempts.',
@@ -85,7 +85,7 @@ export const DASHBOARD_TEXT = {
     },
     sessionRow: ({ correct, practiced, stars, partial }) => {
       const result = partial ? 'نامکمل' : `${stars} ستارے`;
-      return `${practiced} میں سے ${correct} درست · ${result}`;
+      return `${practiced} کی مشق · کھیل میں ${correct} منظور · ${result}`;
     },
     hintsHeading: 'اشاروں سے مشق کیے گئے الفاظ',
     noHints: 'ابھی تک کسی کوشش میں اشارے کی ضرورت نہیں پڑی۔',

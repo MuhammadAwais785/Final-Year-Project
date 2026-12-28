@@ -24,6 +24,17 @@ describe('heardView', () => {
 });
 
 describe('wordClarity', () => {
+  test('unscored speech and parent help add no meter, while a genuine zero is visible', () => {
+    const promptIds = ['a', 'b', 'c', 'd'];
+    const attemptLog = [
+      { promptId: 'a', status: 'inconclusive', score: 0 },
+      { promptId: 'b', status: 'no_response', score: 0 },
+      { promptId: 'c', status: 'recognized', judgedBy: 'parent', score: 90 },
+      { promptId: 'd', status: 'incorrect', score: 0 },
+    ];
+    expect(wordClarity({ promptIds, attemptLog })).toEqual([{ promptId: 'd', level: 0 }]);
+  });
+
   test('uses the best score per prompt, in round order', () => {
     let s = createRound(['cat', 'dog']);
     s = applyResult(s, { status: 'incorrect', score: 30 }, 1).state;

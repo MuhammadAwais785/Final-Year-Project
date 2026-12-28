@@ -2,15 +2,15 @@
 
 **Owner:** Abdullah (AI lead) · **Used by:** M03 games (Fasih) · **SRS:** FR-10 to FR-13, BR-20 to BR-23, TBD-01, TBD-03
 
-The games call the recogniser through the interface below. Build a **mock** with exactly this shape first, so the games can be built now. The real on-device model then replaces the mock behind the same interface, and the games do not change.
+The games use the on-device recogniser in [appRecognizer.js](appRecognizer.js). Jest substitutes a mock for game tests. See the [Module 4 audit and implementation plan](../../../../docs/module-4-speech.md) for gaps between the current code and the SRS.
 
 ## Interface
 
-`m04_speech_ai/index.js` exports one object, `speechRecognizer`:
+Games import `speechRecognizer` from `m04_speech_ai/index.js`.
 
 ```js
-speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs })
-  // → Promise<{ heard, confidence, score, status }>
+speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, level, policy, screening, onPhase, onSpeechEnd })
+  // → Promise<{ heard, confidence, score, status, error?, responseMs? }>
 speechRecognizer.cancel()
 ```
 
@@ -18,17 +18,23 @@ speechRecognizer.cancel()
 | --- | --- | --- |
 | `childId` | `string` | Active child profile ID for the local consent check. |
 | `acceptedAnswers` | `string[]` | Correct words in the child's language, including synonyms, e.g. `['cat', 'kitty']` or `['بلی', 'بلّی']` |
-| `language` | `'en' \| 'ur'` | The child's language. Load the matching model (BR-21). |
+| `language` | `'en'` or `'ur'` | Profile language for every game and screening level. |
+| `policy` | optional object | Immutable round snapshot from [speechPolicy.js](speechPolicy.js). |
 | `listenMs` | `number` | How long to listen before giving up (BR-21). Games use about 6000. |
+| `level` | optional number | Classic imitation level 1, 2 or 3. Nature sound matching is applied separately in the game. |
+| `screening` | optional boolean | Enable baseline rules including profile language and speech onset timing. |
+| `onPhase` | optional callback | Receive listening and processing state changes. |
+| `onSpeechEnd` | optional callback | Receive the estimated speech endpoint in monotonic milliseconds when the recording passes the voice gate. Used by the development [device check](AI_TEST_PLAN.md#4-device-check-in-a-real-game). |
 
 | Output | Type | Meaning |
 | --- | --- | --- |
 | `heard` | `string \| null` | Best guess of the word said; `null` if no speech |
 | `confidence` | `number` 0–1 | Reliability estimate from the audio and transcript. It is a heuristic, separate from model probability. |
-| `score` | `number` 0–100 | Estimated match with an accepted answer (BR-23) |
-| `status` | see below | The result the game acts on |
+| `score` | number 0–100 or null | Estimated match with an accepted answer (BR-23). Silence, unclear speech, parent decisions and technical failures have no machine score. A clear mismatch can score zero. |
+| `error` | optional string | Check first. The game receives `phoneBlocked`, `consentNeeded`, `readFailed`, `microphone` or `engine`. Screening groups recorder failures under `engine`. |
+| `status` | see below | Only evaluate an answer when `error` is absent. |
 
-`cancel()` stops listening at once. A pending `recognize()` then resolves with `status: 'no_response'`.
+`cancel()` invalidates the current capture and requests a native stop. A pending `recognize()` resolves with `status: 'no_response'`. Use `cancelListening()` in games so a cancelled result never reaches scoring.
 
 ## M01 voice screening
 
@@ -42,36 +48,48 @@ The Urdu model was trained on words. Verify isolated sounds separately on real d
 
 Speech recognition and the balloon game share `micStream.js`. The installed `@fugood/react-native-audio-pcm-stream` package supplies the native `RNLiveAudioStream` recorder on both platforms. Android sends its `data` events through `DeviceEventEmitter`. The iOS recorder uses `NativeEventEmitter` to track subscriptions. Keep the native dependency installed even though the app calls the recorder directly.
 
-Stopping a run immediately blocks its remaining chunks. The stream removes its own subscription when the recorder stops, including after a failed start. The tests in `__tests__/micStream.test.js` use simulated chunks. On a phone, open the balloon game twice and then a speech game to check microphone handoff.
+Pass the handler used for `start(handler)` to `stop(handler)`. The stream drops late chunks and ignores cleanup from an older recording. The tests in `__tests__/micStream.test.js` use simulated chunks. On a phone, open the balloon game twice and then a speech game to check microphone handoff.
+
+[Speech capture](speechCapture.js) requires at least one complete 20 ms frame. Recovery deadlines in [constants](../../utils/constants.js) allow 15 s each for permission and model setup, the listen window plus 4 s for capture and 12 s for transcription. A retry waits up to 4 s for an earlier job on the same model to settle before opening the microphone. If it stays busy the app offers recovery again. Measure normal end-of-speech latency separately for FR-13 and PER-1.
 
 ## Status rule (apply in this order)
 
 | Status | When | Game does |
 | --- | --- | --- |
-| `no_response` | Nothing said within `listenMs` | "Say it again" |
-| `inconclusive` | `confidence` below the minimum (start with 0.6; final value is TBD-03) | Asks again; **never counted as wrong** (BR-22) |
-| `recognized` | `heard` matches an accepted answer **and** `score` ≥ threshold (start with 60; TBD-03) | Praise and stars |
-| `incorrect` | Clear speech, but a different word or `score` below the threshold | Gentle "try again", hint after 2 misses |
+| `inconclusive` with `error` | Permission, recorder, model or timeout failure | Keep the same prompt. Offer retry or exit. No attempt, hint, score or reward. |
+| `no_response` | Recorded silence or too little voiced audio | Keep the existing hint and retry flow. No clarity score. |
+| `inconclusive` without `error` | Low confidence, conflicting colours, a known filler or voiced audio with no usable words | Encourage another try. No score, new hint or stars. |
+| `recognized` | A transcript matches at or above the applicable threshold | Praise and stars |
+| `partial` | Scored effort between the two cutoffs | Encourage a retry, follow the hint ladder and award no stars yet |
+| `incorrect` | Clear mismatch below the partial cutoff | Gentle retry, hint after two misses |
 
 Compare words after normalising: lower case, trimmed, punctuation removed. For Urdu, also unify Arabic and Urdu letter forms (ي → ی, ك → ک, ه → ہ) and remove diacritics, so `سيب` and `سِیب` both match `سیب`.
+
+## Accuracy and practice
+
+[Shared scoring](../../../../backend/src/shared/speechScoring.js) counts each completed question once. A later match replaces earlier misses for that question. An unresolved partial or incorrect answer stays in the scored total. The best partial counts as close if no full answer followed. A parent acceptance closes the question without an AI judgement. Repeating the same target after a match or after the attempt limit starts a new question.
+
+The dashboard and reports divide `matched` by `scored`. `practiced` and `correct` remain game totals, including accepted help. Missing attempt history contributes practice only. No scored questions means a null percentage, shown as a dash or N/A in the ASCII PDF. A real zero remains 0%. This measures game answers and cannot establish model accuracy.
+
+Phase 3 adds a separate count of correct answers without help. The current rule requires a score of at least 60, with no hint, wrong answer or silent turn on the question. An unclear recording alone is neutral. Weekly words can include scored retries. A scheduled skill needs the same target answered independently in two completed rounds. [Progress and restore rules](../../../../docs/module-4-speech.md) describe how these counts differ from game rewards and level changes.
 
 ## Rules
 
 - **Privacy (BR-20, SEC-1):** audio is processed on the phone only. Never save, log or upload audio or transcripts of it. Return only the fields above.
-- **Permission** — Call `checkChildMicrophone(childId)` before each listen. Only a saved grant for that child and current OS permission allow capture. Return `inconclusive` on denial (BR-22). The PIN-protected parent form handles system prompts.
+- Call `checkChildMicrophone(childId)` before every listen, including retries. Only saved consent for that child and current OS permission allow capture. The PIN-protected parent form handles system prompts. Opening it exits the game and saves any earlier attempts as a partial session.
 - **Offline:** recognition must work without internet (OE-5).
-- Thresholds go in `src/utils/constants.js`, not hard-coded in the model code.
+- [Scoring policy](speechPolicy.js) snapshots thresholds by language, task, age band and level. A score of 50 starts the provisional partial range. Full matches start at 60 for naming and colours and 70 for imitation and nature. [Calibration procedure](AI_TEST_PLAN.md) covers validation before changing these defaults.
 
-## The mock (first task)
+## Mock recogniser
 
-The mock follows the same interface. It waits `listenMs`, then returns `recognized`, unless a test or the dev screen gallery calls `simulate()` first:
+Jest injects the [scripted recogniser](../../../test-utils/mockRecognizer.js) through `jest.setup.js`. Game tests can queue statuses. A single simulation takes precedence over the queue. All simulations keep the same cancel behaviour. Neither this mock nor the [whole-call smoke helper](../../../test-utils/whisperSmokeTest.js) is exported by the app.
 
 ```js
-mockRecognizer.simulate('correct' | 'wrong' | 'unclear' | 'silence');
-// correct → recognized, wrong → incorrect, unclear → inconclusive, silence → no_response
+mockRecognizer.simulate('correct' | 'close' | 'wrong' | 'unclear' | 'silence');
+// correct → recognized, close → partial, wrong → incorrect, unclear → inconclusive, silence → no_response
 ```
 
-Add unit tests for the status rule (SRS Appendix B.2: TD-07 to TD-11).
+Use the [Appendix B.2 mapping](AI_TEST_PLAN.md) for TD-07 through TD-12. A cancelled capture is a separate lifecycle case.
 
 ## Related AI contracts (M05–M07)
 
@@ -84,13 +102,13 @@ Add unit tests for the status rule (SRS Appendix B.2: TD-07 to TD-11).
 
 ## Real recogniser (on device)
 
-`appRecognizer.js` is the real recogniser the app uses. `whisperEngine.js` holds its logic:
+[appRecognizer.js](appRecognizer.js) connects the native microphone and language models. [whisperEngine.js](whisperEngine.js) manages cancellation, deadlines and native jobs. [speechResult.js](speechResult.js) handles confidence and calls [ClarityScorer.js](ClarityScorer.js).
 
-- **Models:** `whisper.rn` with two bundled tiny models (~31 MB each), one per language. Single sounds and syllables use the English one in both languages (`modelLanguage()`).
+- **Models** use two bundled Whisper tiny models (~31 MB each). All levels use the profile language. Accepted answers are compared after decoding and never included in the Whisper request.
 - **Audio:** PCM is streamed into memory and never written to a file (`wavFile: ''`), logged or uploaded (BR-20).
-- **End of speech:** the recording stops after about 800 ms of quiet that follows the child's speech. `listenMs` is the hard cap: the recording always ends by then.
+- **End of speech** uses about 800 ms of quiet after sustained speech. The listening timer starts once the recorder has started. It does not bound model loading or the current transcription job.
 - **Tuning:** the microphone levels and the timing live in `SPEECH_AUDIO` in `src/utils/constants.js`. They were measured on one phone, so re-check them on the demo phone.
-- **Tests:** Jest uses the mock recogniser (`mockRecognizer.js`) through `jest.setup.js`, so no test touches the microphone or the model. The `whisperEngine` tests build the engine from fakes.
+- Jest uses simulated PCM, microphone events and model responses. See the [device procedure](AI_TEST_PLAN.md#4-device-check-in-a-real-game) for separate measurements.
 
 ## Speech models and data
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
+import { attemptKey } from '../../../../backend/src/shared/practiceHistory';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { getColourMatches } from '../m03_games/colourMatchStore';
@@ -11,23 +12,25 @@ import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
 
 async function readLocal(childId, includeDetails) {
-  const [rewards, { sessions, attempts, earlier, levelArchive, trophyArchive }, stressSummaries, breakEvents, goals, colourMatches, playRewards] = await Promise.all([
+  const [rewards, history, stressSummaries, breakEvents, goals, colourMatches, playRewards] = await Promise.all([
     getRewards(childId), getPracticeHistory(childId),
     includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
     includeDetails ? getColourMatches(childId).catch(() => ({ unavailable: true })) : null,
     getPlayRewards(childId).catch(() => null),
   ]);
-  return { childId, rewards, sessions, attempts, earlier, levelArchive, trophyArchive, playRewards, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
+  return { childId, rewards, ...history, playRewards, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
 }
 
 // Local entries win when an upload appears in both sources.
 function combine(local, remote = {}) {
+  const pending = new Set(local.sessions.filter((s) => s.synced === false).map((s) => s.clientId));
   function merge(field, keyOf = (entry) => entry.clientId) {
     const entries = new Map();
     for (const list of [remote[field], local[field]]) {
       if (!Array.isArray(list)) continue;
       for (const item of list) {
         if (!item || (item.childId && item.childId !== local.childId)) continue;
+        if (field === 'attempts' && list === remote.attempts && pending.has(item.sessionClientId)) continue;
         const key = keyOf(item);
         if (key) entries.set(key, item);
       }
@@ -36,8 +39,7 @@ function combine(local, remote = {}) {
   }
   const sessions = merge('sessions');
   const ids = new Set(sessions.map((s) => s.clientId));
-  const attempts = merge('attempts', (a) => ids.has(a.sessionClientId)
-    ? `${a.sessionClientId}::${a.promptId}::${a.at}` : null);
+  const attempts = merge('attempts', (a) => ids.has(a.sessionClientId) ? attemptKey(a) : null);
   return {
     ...local, sessions, attempts, playRewards: local.playRewards ? merge('playRewards') : null,
     stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),

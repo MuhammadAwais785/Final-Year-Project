@@ -14,11 +14,6 @@ export function cleanTranscript(raw) {
     .trim();
 }
 
-/** True when Whisper returned something, but only noise tokens (no words). */
-export function isNoiseOnly(raw) {
-  return typeof raw === 'string' && raw.trim() !== '' && cleanTranscript(raw) === '';
-}
-
 // Phrases Whisper invents from silence, clicks and room noise (subtitle-style endings). Never a child's answer.
 const HALLUCINATION = new RegExp([
   '^(?:thank you|thanks|thank you very much|thank you for watching|thanks for watching|bye|bye bye|you)$',
@@ -28,8 +23,13 @@ const HALLUCINATION = new RegExp([
   '\\u0646\\u0627\\u0638\\u0631\\u06CC\\u0646', // ناظرین
 ].join('|'), 'i');
 
-/** True when the text is a known Whisper hallucination or only noise tokens: nothing worth showing the child. */
+// The model and the feedback card need both the cleaned text and the same
+// noise decision. The unmodified model output must never go to the card.
+export function inspectTranscript(raw) {
+  const text = cleanTranscript(raw);
+  return { text, unusable: !text || HALLUCINATION.test(text) };
+}
+
 export function isHallucination(raw) {
-  const text = cleanTranscript(raw).toLowerCase();
-  return text === '' || HALLUCINATION.test(text);
+  return inspectTranscript(raw).unusable;
 }

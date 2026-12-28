@@ -23,6 +23,12 @@ const sessions = [
   session('five', now - day * 20, 6, 2, 3),
 ];
 
+const attempts = sessions.flatMap(({ clientId, practiced, correct, endedAt }) =>
+  Array.from({ length: practiced }, (_, index) => ({
+    sessionClientId: clientId, promptId: `item-${index}`, at: endedAt - practiced + index,
+    status: index < correct ? 'recognized' : 'incorrect', score: index < correct ? 90 : 0,
+  })));
+
 let tree;
 async function render(element) {
   await act(async () => { tree = ReactTestRenderer.create(element); });
@@ -38,8 +44,8 @@ const tap = async (id, locationX) => act(async () => get(id).onPress({ nativeEve
 const texts = () => tree.root.findAllByType(Text).map((node) => node.props.children);
 
 test('both screens use the same session totals, date buckets and weighted answer accuracy', () => {
-  const dashboard = computeDashboardStats({ sessions, now });
-  const { practice } = buildWeeklyReport({ sessions, now });
+  const dashboard = computeDashboardStats({ sessions, attempts, now });
+  const { practice } = buildWeeklyReport({ sessions, attempts, now });
   expect(practice).toEqual(dashboard.practice);
   expect(practice.sessions).toBe(3);
   expect(practice.activeDays).toBe(2);
@@ -73,7 +79,7 @@ test('keeps a partial first date in the chart and excludes future or out-of-wind
 });
 
 test('bar chart supports metric switches, date taps, buttons and screen reader adjustments', async () => {
-  const { practice } = practicePeriod(sessions, 7, now);
+  const { practice } = practicePeriod(sessions, 7, now, [], { attempts });
   await render(<PracticeChart practice={practice} language="en" />);
   await measure('practice-bars');
   expect(get('practice-point').children).toBe('25 Nov · 1 session');
@@ -82,7 +88,7 @@ test('bar chart supports metric switches, date taps, buttons and screen reader a
   expect(get('practice-point').children).toBe('25 Nov · 30 sec');
   await tap('practice-bars', 155);
   expect(get('practice-point').children).toBe('23 Nov · 5 min');
-  await press('metric-correct');
+  await press('metric-matched');
   expect(get('practice-point').children).toBe('23 Nov · 3 correct');
   await press('previous-point');
   expect(get('practice-point').children).toBe('22 Nov · 0 correct');
@@ -109,11 +115,55 @@ test('zero accuracy is valid and missing answers are unscored', async () => {
   expect(texts()).toContain('No practice recorded for these dates.');
   expect(get('accuracy-percent').children).toBe('—');
   expect(texts()).not.toContain('0%');
-  const missed = practicePeriod([session('a', now, 1, 0, 2)], 7, now).practice;
+  const misses = ['apple', 'ball'].map((promptId, at) => ({
+    sessionClientId: 'a', promptId, at, status: 'incorrect', score: 0,
+  }));
+  const missed = practicePeriod([session('a', now, 1, 0, 2)], 7, now, [], { attempts: misses }).practice;
   await act(async () => tree.update(<AnswerChart practice={missed} language="en" breakdown />));
   expect(get('accuracy-percent').children).toBe('0%');
   expect(texts()).toContain('0/2 (0%)');
   expect(texts()).not.toContain('0/0 (0%)');
+});
+
+test('clarity, help and silence stay separate from accuracy in all reporting windows', async () => {
+  const history = [session('a', now, 1, 5, 8)];
+  const rows = [
+    ['apple', 'incorrect', 0], ['apple', 'recognized', 100],
+    ['ball', 'recognized', 85], ['cat', 'recognized', 70], ['dog', 'recognized', 100],
+    ['hat', 'incorrect', 0], ['car', 'inconclusive', 0],
+    ['cup', 'no_response', 0], ['shoe', 'recognized', null],
+  ].map(([promptId, status, score], i) => ({ sessionClientId: 'a', promptId, status, score, hintLevel: 0, at: now - 50 + i }));
+  for (const periodDays of [7, 14, 30]) {
+    const report = buildWeeklyReport({ sessions: history, attempts: rows, periodDays, now });
+    expect(report).toMatchObject({ practiced: 8, correct: 5, matched: 4, independent: 3, scored: 5, accuracyPercent: 80 });
+  }
+  const { practice } = computeDashboardStats({ sessions: history, attempts: rows, now });
+  await render(<AnswerChart practice={practice} language="en" breakdown />);
+  expect(texts()).toContain('4/5 (80%)');
+  expect(texts()).toContain('3 questions counted as practice only.');
+  expect(texts()).toContain('3 correct without help.');
+});
+
+test('scored partials appear separately and a later full answer supersedes the earlier partial', async () => {
+  const rows = [
+    { sessionClientId: 'a', promptId: 'ball', at: now - 3, status: 'partial', score: 50, hintLevel: 0 },
+    { sessionClientId: 'a', promptId: 'milk', at: now - 2, status: 'partial', score: 50, hintLevel: 0 },
+    { sessionClientId: 'a', promptId: 'milk', at: now - 1, status: 'recognized', score: 100, hintLevel: 0 },
+  ];
+  const report = buildWeeklyReport({ sessions: [session('a', now, 1, 1, 2)], now, attempts: [...rows, rows[0]] });
+  expect(report).toMatchObject({ accuracyPercent: 50, scored: 2, matched: 1, partialMatches: 1, independent: 0 });
+  expect(report.clarity.map((row) => row.score)).toEqual([100, 50, 50]);
+  await render(<AnswerChart practice={report.practice} clarity={report.clarity} language="en" />);
+  expect(texts()).toContain('1 scored answer was close.');
+  expect(get('clarity-details').accessibilityState.expanded).toBe(false);
+  await press('clarity-details');
+  expect(get('clarity-details').accessibilityState.expanded).toBe(true);
+  expect(texts()).toContain('Hide scores');
+});
+
+test('totals without attempt evidence retain practice and stars but yield no percentage', () => {
+  const report = buildWeeklyReport({ sessions: [sessions[0]], now });
+  expect(report).toMatchObject({ practiced: 2, starsEarned: 1, scored: 0, accuracyPercent: null });
 });
 
 test('a small time value stays visible and scales always start at zero', () => {

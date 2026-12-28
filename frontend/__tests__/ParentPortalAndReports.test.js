@@ -217,7 +217,9 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
           correct: 3,
           partial: false,
         }],
-        attempts: [],
+        attempts: ['apple', 'ball', 'cat'].map((promptId, i) => ({
+          sessionClientId: 'remote-s1', promptId, status: 'recognized', score: 90, at: Date.now() - 3000 + i,
+        })),
       },
     });
     const exportSpy = jest.spyOn(reportsApi, 'exportReport').mockResolvedValue({

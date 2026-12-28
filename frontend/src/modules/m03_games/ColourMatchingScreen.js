@@ -14,6 +14,7 @@ const CONTENT = {
   text: COLOUR_TEXT,
   activity: ACTIVITIES.COLOUR_MATCHING,
   showTranslation: true,
+  speechTask: 'colour',
   evaluateAnswer: evaluateColourAnswer,
 };
 

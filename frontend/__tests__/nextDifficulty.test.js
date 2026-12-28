@@ -128,7 +128,7 @@ describe('progressive levels (FR-9, BR-14, BR-18)', () => {
 
 describe('wordsToReview (FR-17)', () => {
   const S = (clientId, activity = ACTIVITY) => ({ clientId, activity });
-  const A = (sessionClientId, promptId, status) => ({ sessionClientId, promptId, status });
+  const A = (sessionClientId, promptId, status) => ({ sessionClientId, promptId, status, score: status === 'recognized' ? 90 : 0 });
   const ids = ['cat', 'dog', 'sun', 'egg'];
   test('missed words of recent rounds come back, newest first, at most two', () => {
     const sessions = [S('s2'), S('s1')];
@@ -140,10 +140,16 @@ describe('wordsToReview (FR-17)', () => {
     const attempts = [A('s1', 'cat', 'incorrect'), A('s2', 'cat', 'recognized'), A('s2', 'dog', 'incorrect'), A('s2', 'dog', 'recognized')];
     expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual([]);
   });
+  test('unclear answers and parent decisions neither erase a miss nor add one', () => {
+    const sessions = [{ ...S('partial'), partial: true }, S('later'), S('first')];
+    const attempts = [A('first', 'cat', 'incorrect'), A('later', 'sun', 'inconclusive'),
+      { ...A('later', 'cat', 'recognized'), score: null }, A('partial', 'dog', 'incorrect')];
+    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual(['cat']);
+  });
   test('only this game and only words of the current level', () => {
     const sessions = [S('x', ACTIVITIES.COLOUR_MATCHING), S('s1')];
     const attempts = [A('x', 'cat', 'incorrect'), A('s1', 'ball', 'incorrect'), A('s1', 'sun', 'inconclusive')];
-    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual(['sun']);
+    expect(wordsToReview(sessions, attempts, ACTIVITY, ids)).toEqual([]);
     expect(wordsToReview(undefined, undefined, ACTIVITY, ids)).toEqual([]);
   });
 });

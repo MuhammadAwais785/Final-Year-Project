@@ -1,6 +1,6 @@
 import { base64ToBytes, computeAudioStats, concatChunks, createEndOfSpeech, trimToVoiced } from '../src/modules/m04_speech_ai/audioPcm';
 import { SPEECH_AUDIO } from '../src/utils/constants';
-import { cleanTranscript, isNoiseOnly } from '../src/modules/m04_speech_ai/transcript';
+import { cleanTranscript, isHallucination } from '../src/modules/m04_speech_ai/transcript';
 
 /** PCM of `ms` milliseconds at constant amplitude (0-1), as bytes. */
 function tone(ms, amp) {
@@ -29,6 +29,8 @@ describe('computeAudioStats', () => {
   test('silence has no voiced time', () => {
     const s = computeAudioStats(tone(1000, 0));
     expect(s.durationMs).toBe(0);
+    expect(s.firstVoicedMs).toBeNull();
+    expect(s.lastVoicedMs).toBeNull();
     expect(s.totalMs).toBe(1000);
   });
   test('measures voiced duration and loudness', () => {
@@ -51,10 +53,9 @@ describe('cleanTranscript', () => {
     expect(cleanTranscript('سیب۔')).toBe('سیب');
     expect(cleanTranscript(undefined)).toBe('');
   });
-  test('isNoiseOnly', () => {
-    expect(isNoiseOnly('[BLANK_AUDIO]')).toBe(true);
-    expect(isNoiseOnly('')).toBe(false);
-    expect(isNoiseOnly('apple')).toBe(false);
+  test('noise tokens, empty output and common filler phrases are unscorable', () => {
+    for (const text of ['[BLANK_AUDIO]', '', 'Thank you.']) expect(isHallucination(text)).toBe(true);
+    expect(isHallucination('apple')).toBe(false);
   });
 });
 
@@ -94,6 +95,13 @@ describe('createEndOfSpeech', () => {
 
 describe('trimToVoiced', () => {
   const clip = (...parts) => concatChunks(parts);
+  test('one set of boundaries preserves pauses, first-frame onset and incomplete tails', () => {
+    const pcm = clip(tone(300, 0.2), tone(560, 0), tone(260, 0.1), tone(813, 0));
+    const stats = computeAudioStats(pcm);
+    expect(stats).toMatchObject({ firstVoicedMs: 0, lastVoicedMs: 1120, durationMs: 560, totalMs: 1933 });
+    expect(trimToVoiced(pcm, { stats }).length / 32).toBe(1370);
+    expect(trimToVoiced(pcm, { stats }).every((byte, i) => byte === pcm[i])).toBe(true);
+  });
   test('keeps the voiced span plus 250 ms each side', () => {
     const out = trimToVoiced(clip(tone(2000, 0), tone(1000, 0.1), tone(2000, 0)));
     expect(out.length / 32).toBeCloseTo(1500, -1);

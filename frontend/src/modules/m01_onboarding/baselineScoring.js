@@ -19,7 +19,8 @@ export function scoreAttempt(record, outcome, now = Date.now()) {
   let result = 'inconclusive';
   if (skip) result = 'skipped';
   else if (correct) result = 'said';
-  else if (reliable && outcome.status === 'incorrect') result = 'incorrect';
+  // The screening checklist stores a binary result plus the measured clarity.
+  else if (reliable && (outcome.status === 'incorrect' || outcome.status === 'partial')) result = 'incorrect';
   const answer = { taskId, result, attempts: record.attempts };
   if (isScored(answer)) {
     answer.clarity = Math.round(outcome.score);

@@ -5,7 +5,7 @@ import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import { PRACTICE_TEXT, pointLabel } from './practiceText';
 import TrendPlot from './TrendPlot';
 
-const METRICS = ['sessions', 'minutes', 'correct'];
+const METRICS = ['sessions', 'minutes', 'matched'];
 
 function DayButton({ previous = false, language, disabled, onPress, line }) {
   const t = PRACTICE_TEXT[language];

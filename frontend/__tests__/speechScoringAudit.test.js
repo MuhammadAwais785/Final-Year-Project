@@ -6,8 +6,10 @@ import { OBJECT_NAMING } from '../src/modules/m03_games/objectNamingContent';
 import { SOUND_IMITATION, soundItem } from '../src/modules/m03_games/soundContent';
 import { BLOW_TEXT } from '../src/modules/m03_games/blowText';
 
-const L1_PASS = 40;
-const L2_PASS = 50;
+import { IMITATION } from '../src/modules/m04_speech_ai/speechPolicy';
+
+const L1_PASS = IMITATION.PHONEME_PASS;
+const L2_PASS = IMITATION.SYLLABLE_PASS;
 const fails = (heard, targets, level) => scoreImitation(heard, targets, level).score < (level === 1 ? L1_PASS : L2_PASS);
 const passes = (heard, targets, level) => !fails(heard, targets, level);
 
@@ -186,5 +188,5 @@ describe('آم and words that sound exactly like it', () => {
 
 describe('level 2 allows one o/u slip when both consonants are right', () => {
   test.each(['tota', 'تاتو'])('%s passes for ta-ta', (heard) => expect(scoreImitation(heard, ['ta-ta', 'tata', 'تاتا'], 2).score).toBe(70));
-  test.each(['toto', 'pata', 'dada', 'ta', 'tati'])('%s does not', (heard) => expect(scoreImitation(heard, ['ta-ta', 'tata', 'تاتا'], 2).score).toBeLessThan(50));
+  test.each(['toto', 'pata', 'dada', 'ta', 'tati'])('%s does not', (heard) => expect(scoreImitation(heard, ['ta-ta', 'tata', 'تاتا'], 2).score).toBeLessThan(L2_PASS));
 });

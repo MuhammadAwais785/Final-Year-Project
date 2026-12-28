@@ -23,7 +23,7 @@ export default function useSpeechSession({
       activity: content.activity,
       ...(content.focused ? { focused: true } : {}),
       ...(level !== undefined ? { level } : {}),
-      ...(adaptive ? { contentBand: contentBand(child.age) } : {}),
+      ...(adaptive ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),
       startedAt: startedAt.current,
       endedAt: pausedAt.current ?? now(),
       partial: !state.finished,

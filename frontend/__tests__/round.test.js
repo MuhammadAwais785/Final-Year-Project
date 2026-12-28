@@ -237,10 +237,10 @@ describe('attempt log (Table 4.2)', () => {
     const { state } = play(createRound(['a', 'b']), [bad, unclear, bad, ok, silent]);
     expect(state.attemptLog).toEqual([
       { promptId: 'a', status: 'incorrect', score: 20, hintLevel: 0, at: 1000 },
-      { promptId: 'a', status: 'inconclusive', score: 40, hintLevel: 0, at: 1001 },
+      { promptId: 'a', status: 'inconclusive', score: null, hintLevel: 0, at: 1001 },
       { promptId: 'a', status: 'incorrect', score: 20, hintLevel: 0, shownHintLevel: 1, at: 1002 },
       { promptId: 'a', status: 'recognized', score: 90, hintLevel: 1, at: 1003 },
-      { promptId: 'b', status: 'no_response', score: 0, hintLevel: 0, at: 1004 },
+      { promptId: 'b', status: 'no_response', score: null, hintLevel: 0, at: 1004 },
     ]);
   });
   it('does not mutate the previous state', () => {
