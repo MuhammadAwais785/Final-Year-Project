@@ -14,7 +14,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { BaselineDashboardCard } from '../m01_onboarding/BaselineComparison';
-import { promptName } from './ClarityDetails';
+import { promptName } from './progressLabels';
 import ColourPracticeCard from './ColourPracticeCard';
 import { CurrentGoals, Detail, ProgressStatus } from './ProgressSections';
 import ProgressSummary from './ProgressSummary';

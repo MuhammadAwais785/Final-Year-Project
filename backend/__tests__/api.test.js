@@ -1816,6 +1816,14 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(summary.status).toBe(200);
       expect(summary.body.formattedText).toContain('پیش رفت کی رپورٹ');
+      expect(summary.headers['cache-control']).toContain('no-store');
+      for (const field of ['clarity', 'stressOverview', 'breaksCount']) {
+        expect(summary.body).not.toHaveProperty(field);
+      }
+      const mobile = await request(app)
+        .get(`/api/reports?childId=${childId}&report=true`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(mobile.body).toMatchObject({ childId, observationsAllowed: false, stressSummaries: [], breakEvents: [] });
 
       const customSummary = await request(app)
         .get(`/api/reports/summary/${childId}?period=custom&from=${now - 86400000}&to=${now + 60000}`)
@@ -2097,6 +2105,10 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(htmlRes.text).toContain('lang="ur"');
       expect(htmlRes.text).toContain('dir="rtl"');
       expect(htmlRes.text).toContain('عائشہ');
+      const revoked = await request(app)
+        .get(`/api/reports?childId=${childId}&report=true&insights=true`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(revoked.body).toMatchObject({ observationsAllowed: false, stressSummaries: [], breakEvents: [] });
       expect(htmlRes.text).toContain('طبی تشخیص نہیں ہے');
     });
   });

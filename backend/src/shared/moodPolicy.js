@@ -38,7 +38,7 @@ function moodTimeline({ childId, history, playRewards = [], summaries = [], brea
     sessions.set(row.clientId, {
       id: row.clientId, at: row.endedAt, game: row.mode || row.activity,
       duration: row.mode ? row.durationMs : sessionDurationMs(row), counts: newCounts(),
-      breaks: 0, elevated: false, alert: false,
+      breaks: 0, stressBreaks: 0, episodes: 0,
     });
   }
   for (const sample of childRounds(summaries, childId)) {
@@ -53,10 +53,11 @@ function moodTimeline({ childId, history, playRewards = [], summaries = [], brea
     const row = sessions.get(event.sessionClientId);
     if (!row) continue;
     row.breaks++;
-    if (event.triggerType === 'sustained_stress') row.elevated = true;
-    if (isEpisode(event)) row.alert = true;
+    if (event.triggerType === 'sustained_stress') row.stressBreaks++;
+    if (isEpisode(event)) row.episodes++;
   }
-  const rows = [...sessions.values()].map((row) => ({ ...row, shares: percentages(row.counts) }))
+  const rows = [...sessions.values()].map((row) => ({ ...row, shares: percentages(row.counts),
+    elevated: row.stressBreaks > 0, alert: row.episodes > 0 }))
     .sort((a, b) => b.at - a.at);
   return { rows, shares: percentages(totals), monitored: rows.filter((row) => row.shares).length,
     breaks: rows.reduce((sum, row) => sum + row.breaks, 0) };

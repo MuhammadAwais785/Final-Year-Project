@@ -1,11 +1,10 @@
 import React from 'react';
-import { AppState, DeviceEventEmitter, PermissionsAndroid, Platform, Share } from 'react-native';
+import { AppState, DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform, Share } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fs, open } from 'react-native-blob-util';
+import { fs } from 'react-native-blob-util';
 import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
 import { api } from '../src/api/client';
-import * as reports from '../src/api/reports';
 import PrimaryButton from '../src/components/PrimaryButton';
 import { LANGUAGE_KEY } from '../src/context/LanguageContext';
 import PinScreen from '../src/modules/m01_onboarding/PinScreen';
@@ -21,6 +20,7 @@ jest.mock('../src/utils/permissions', () => ({
 const { act } = ReactTestRenderer;
 const originalOS = Platform.OS;
 const originalState = AppState.currentState;
+const originalReports = NativeModules.ReportFiles;
 const guardian = { id: 'g1', hasPin: true, pinVersion: 'v1', language: 'en' };
 const listeners = new Set();
 let tree;
@@ -73,6 +73,7 @@ afterEach(async () => {
   tree = null;
   Platform.OS = originalOS;
   AppState.currentState = originalState;
+  NativeModules.ReportFiles = originalReports;
   listeners.clear();
   jest.restoreAllMocks();
   jest.clearAllTimers();
@@ -222,24 +223,25 @@ test('a completed baseline stays readable from the portal and dashboard, then lo
   expect(find('pin-key-1')).toBeTruthy();
 });
 
-test('report requests completed after lock cannot open a share sheet or PDF viewer', async () => {
-  let resolveSummary;
+test('a late native PDF is removed after PIN lock without displaying the report', async () => {
   let resolvePdf;
-  jest.spyOn(reports, 'fetchReportSummary').mockImplementation(() => new Promise((resolve) => { resolveSummary = resolve; }));
-  jest.spyOn(reports, 'exportReport').mockImplementation(() => new Promise((resolve) => { resolvePdf = resolve; }));
+  storage['@silent_screen/sessions/c1'] = JSON.stringify({ sessions: [{
+    childId: 'c1', clientId: 'a', startedAt: Date.now() - 60000, endedAt: Date.now(),
+    stars: 1, practiced: 1, activity: 'object_naming',
+  }] });
+  const render = jest.fn(() => new Promise((resolve) => { resolvePdf = resolve; }));
+  NativeModules.ReportFiles = { render, preview: jest.fn(), present: jest.fn() };
   const share = jest.spyOn(Share, 'share').mockResolvedValue({});
   await unlock();
   await press('nav-reports');
-  await press('share-report');
   await press('export-pdf');
+  expect(render).toHaveBeenCalledTimes(1);
   await change('background', 'active');
-  await act(async () => {
-    resolveSummary({ data: { formattedText: 'summary' } });
-    resolvePdf({ data: [1, 2, 3] });
-  });
+  await act(async () => { resolvePdf(render.mock.calls[0][0]); });
   expect(share).not.toHaveBeenCalled();
-  expect(fs.writeFile).not.toHaveBeenCalled();
-  expect(open.file).not.toHaveBeenCalled();
+  expect(fs.unlink).toHaveBeenCalledWith('/mock/cache/ss-reports/' + render.mock.calls[0][0]);
+  expect(NativeModules.ReportFiles.preview).not.toHaveBeenCalled();
+  expect(NativeModules.ReportFiles.present).not.toHaveBeenCalled();
   absent('share-report');
   expect(find('pin-key-1')).toBeTruthy();
 });

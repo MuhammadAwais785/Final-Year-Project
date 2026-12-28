@@ -381,6 +381,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Reports">
               {({ navigation }) => (
                 <ReportsScreen
+                  onOpenConsent={() => navigation.navigate('Consent')}
                   offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
                 />

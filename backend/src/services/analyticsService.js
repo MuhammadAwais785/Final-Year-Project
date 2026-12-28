@@ -236,7 +236,7 @@ function formatReportText(report, lang = 'en') {
       `نئے الفاظ: ${report.summary.newWords}`,
       `درست جواب کے قریب: ${report.summary.partialMatches}`,
       `حاصل کردہ ستارے: ${report.summary.starsEarned} (کل: ${report.summary.totalStars})`,
-      `پُرسکون وقفے: ${report.breaksCount}`,
+      ...(report.breaksCount == null ? [] : [`پُرسکون وقفے: ${report.breaksCount}`]),
       '',
       NON_DIAGNOSTIC_DISCLAIMER.ur
     ].join('\n');
@@ -252,7 +252,7 @@ function formatReportText(report, lang = 'en') {
     `New words: ${report.summary.newWords}`,
     `Close answers: ${report.summary.partialMatches}`,
     `Stars earned: ${report.summary.starsEarned} (Total: ${report.summary.totalStars})`,
-    `Calming breaks: ${report.breaksCount}`,
+    ...(report.breaksCount == null ? [] : [`Calming breaks: ${report.breaksCount}`]),
     '',
     NON_DIAGNOSTIC_DISCLAIMER.en
   ].join('\n');
@@ -263,6 +263,8 @@ function formatReportText(report, lang = 'en') {
  */
 function buildPeriodReport({
   child,
+  observations = true,
+  includeAttempts = true,
   sessions: history = [],
   playRewards: receipts = [],
   attempts = [],
@@ -319,6 +321,7 @@ function buildPeriodReport({
     },
     summary: {
       sessionsCount: inRange.length,
+      playSessions: playRewards.filter((r) => r.endedAt >= range.startAt && r.endedAt <= range.endAt).length,
       completedSessions: inRange.filter((s) => !s.partial).length,
       minutes,
       ...answers,
@@ -332,9 +335,11 @@ function buildPeriodReport({
     activityBreakdown: activityProgress,
     goalProgress: evaluateGoalsProgress({ goals, sessions, attempts, now, tzOffsetMinutes }),
     topHintedPrompts: summarizeHintHotspots(rangeAttempts),
-    clarity: clarityAttempts(inRange, rangeAttempts),
-    stressOverview: summarizeStressEvents(rangeStress, range.startAt),
-    breaksCount: rangeBreaks.length,
+    ...(includeAttempts ? { clarity: clarityAttempts(inRange, rangeAttempts) } : {}),
+    ...(observations ? {
+      stressOverview: summarizeStressEvents(rangeStress, range.startAt),
+      breaksCount: rangeBreaks.length
+    } : {}),
     disclaimer: NON_DIAGNOSTIC_DISCLAIMER
   };
 

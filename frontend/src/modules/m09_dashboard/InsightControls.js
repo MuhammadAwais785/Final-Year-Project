@@ -2,22 +2,9 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { INSIGHTS } from './insightText';
-import { PRACTICE_TEXT, shortDate, shortTime } from './practiceText';
 import { Detail } from './ProgressSections';
 
-export function dateLabel(at, language) {
-  return shortDate(at, language) + ' ' + new Date(at).getFullYear();
-}
-
-export function stamp(at, language) {
-  return dateLabel(at, language) + ' · ' + shortTime(at);
-}
-
-export function duration(ms, language) {
-  if (!Number.isFinite(ms)) return INSIGHTS[language].untimed;
-  const seconds = Math.round(ms / 1000);
-  return PRACTICE_TEXT[language].duration(Math.floor(seconds / 60), seconds % 60);
-}
+export { dateLabel, stamp, duration } from './progressLabels';
 
 export function Caption({ language, children, strong }) {
   return <Text style={[textStyle(strong ? 'label' : 'labelSm', language), strong ? styles.ink : styles.body]}>

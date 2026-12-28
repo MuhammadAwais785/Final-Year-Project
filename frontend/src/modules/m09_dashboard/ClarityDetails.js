@@ -1,29 +1,22 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, spacing, textStyle, touch } from '../../theme';
-import { colourItem } from '../m03_games/colourContent';
-import { objectItem } from '../m03_games/objectNamingContent';
-import { soundItem } from '../m03_games/soundContent';
+import { promptName } from './progressLabels';
 import { shortDate, shortTime } from './practiceText';
 
 const PAGE_SIZE = 5;
 const COPY = {
   en: {
-    title: 'Clarity scores', hide: 'Hide scores', previous: 'Previous', next: 'Next', unknown: 'Practice item',
+    title: 'Clarity scores', hide: 'Hide scores', previous: 'Previous', next: 'Next',
     note: 'Each available scored try is listed separately, newest first. These scores estimate how closely the answer matched the target.',
     recognized: 'Correct', partial: 'Close', incorrect: 'Try again',
   },
   ur: {
-    title: 'آواز کی وضاحت کے اسکور', hide: 'اسکور چھپائیں', previous: 'پچھلے', next: 'اگلے', unknown: 'مشق',
+    title: 'آواز کی وضاحت کے اسکور', hide: 'اسکور چھپائیں', previous: 'پچھلے', next: 'اگلے',
     note: 'ہر دستیاب کوشش کا الگ اسکور ہے۔ تازہ ترین کوشش پہلے ہے۔ اسکور اندازہ ہے کہ جواب ہدف سے کتنا ملتا ہے۔',
     recognized: 'درست', partial: 'قریب', incorrect: 'مزید مشق',
   },
 };
-
-export function promptName(id, language) {
-  const item = id && (objectItem(id) || colourItem(id) || soundItem(id));
-  return item?.[language]?.word || id || COPY[language].unknown;
-}
 
 export default function ClarityDetails({ rows, language }) {
   const [page, setPage] = useState(null);

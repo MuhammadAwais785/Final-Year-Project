@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatAccuracy } from '../../../../backend/src/shared/speechScoring';
-import { promptName } from './ClarityDetails';
+import { promptName } from './progressLabels';
 import { Pages } from './InsightControls';
 import { INSIGHTS } from './insightText';
 import { Detail } from './ProgressSections';

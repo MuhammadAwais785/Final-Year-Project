@@ -39,13 +39,15 @@ export function activityStats({ history, receipts, now }, days, game) {
   const byDay = new Map();
   const byGame = new Map();
   const completed = [];
+  const selected = [];
   let total = null;
   for (const row of rows) {
     if (days && row.at < now - days * DAY_MS) break;
+    selected.push(row);
     if (row.complete) completed.push(row);
     if (Number.isFinite(row.duration)) total = (total ?? 0) + row.duration;
     addTime(byDay, new Date(row.at).setHours(0, 0, 0, 0), row.duration);
     addTime(byGame, row.game, row.duration);
   }
-  return { comparisons, completed, total, daily: [...byDay], games: [...byGame] };
+  return { comparisons, completed, rows: selected, total, daily: [...byDay], games: [...byGame] };
 }

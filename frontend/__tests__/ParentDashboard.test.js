@@ -79,7 +79,7 @@ test('a just-created child stays visible while profiles refresh, with all parent
     onNavigate={onNavigate} onLanguageChange={onLanguageChange} />);
   expect(byId('option-b').props.accessibilityState.selected).toBe(true);
   expect(texts()).toContain('ثنا');
-  expect(texts()).toContain('ہفتہ وار رپورٹس');
+  expect(texts()).toContain('پیش رفت کی رپورٹس');
   await press('option-a');
   expect(onSelect).toHaveBeenCalledWith(ali);
   await press('lang-en');

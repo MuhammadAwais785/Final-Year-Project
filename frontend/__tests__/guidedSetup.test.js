@@ -121,8 +121,8 @@ test('a rejected PIN keeps all data, then confirmed deletion cleans only the sel
   const key = '@silent_screen/goals/';
   storage[key + child._id] = '[]';
   storage[key + 'other'] = '[]';
-  fs.ls.mockResolvedValueOnce(['progress-report-new_week.pdf', 'progress-report-other_week.pdf']);
   await openEditor();
+  fs.ls.mockResolvedValueOnce(['progress-report-new_week.pdf', 'progress-report-other_week.pdf']);
   await press('review-child-delete');
   await press('confirm-child-delete');
   expect(remove).not.toHaveBeenCalled();

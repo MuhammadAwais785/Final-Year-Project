@@ -26,7 +26,10 @@ function learningHistory({ childId, sessions = [], attempts = [], reportArchive 
     if (!topics.has(session.activity + '/' + id)) return;
     if (!prompts.has(session.clientId)) prompts.set(session.clientId, new Map());
     const group = prompts.get(session.clientId);
-    const outcome = group.get(id) || { id, matched: 0, scored: 0, mastered: false, supported: false };
+    const outcome = group.get(id) || { id, matched: 0, scored: 0, mastered: false, supported: false,
+      clarityTotal: 0, clarityCount: 0 };
+    outcome.clarityTotal += answer.clarityTotal;
+    outcome.clarityCount += answer.clarityCount;
     if (answer.scored) outcome.scored++;
     if (answer.matched) outcome.matched++;
     if (answer.mastered) outcome.mastered = true;

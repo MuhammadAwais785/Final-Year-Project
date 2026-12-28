@@ -60,12 +60,19 @@ function countPrompts(session, rows, onPrompt) {
   let missed = false;
   let close = false;
   let supported = false;
+  let clarityTotal = 0;
+  let clarityCount = 0;
   rows.sort((a, b) => a.at - b.at);
   for (let i = 0; i < rows.length && completed < session.practiced; i++) {
     const answer = rows[i];
     const accepted = answer.status === 'recognized';
-    if (answer.status === 'partial' && attemptScore(answer) !== null) close = true;
-    if (answer.status === 'incorrect' && attemptScore(answer) !== null) missed = true;
+    const score = attemptScore(answer);
+    if (score !== null) {
+      clarityTotal += score;
+      clarityCount++;
+      if (answer.status === 'partial') close = true;
+      if (answer.status === 'incorrect') missed = true;
+    }
     if (neededSupport(answer)) supported = true;
     tries++;
     const next = rows[i + 1];
@@ -87,9 +94,11 @@ function countPrompts(session, rows, onPrompt) {
       // from the stricter evidence used to unlock a new level.
       const mastered = matched && answer.score >= MIN_INDEPENDENT_SCORE &&
         (answer.hintLevel === 0 || answer.hintLevel === 1);
-      onPrompt(session, answer.promptId, { scored, matched, mastered, supported });
+      onPrompt(session, answer.promptId, { scored, matched, mastered, supported, clarityTotal, clarityCount });
     }
     completed++;
+    clarityTotal = 0;
+    clarityCount = 0;
     tries = 0;
     missed = false;
     close = false;

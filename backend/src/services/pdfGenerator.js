@@ -106,7 +106,7 @@ function buildReportPdfBuffer(report) {
     { font: 'F1', size: 11, text: `New words: ${report.summary.newWords ?? 0}` },
     { font: 'F1', size: 11, text: `Close answers: ${report.summary.partialMatches}` },
     { font: 'F1', size: 11, text: `Stars Earned in Period: ${report.summary.starsEarned}   |   Lifetime Stars: ${report.summary.totalStars}` },
-    { font: 'F1', size: 11, text: `Calming Breaks Recorded: ${report.breaksCount}` },
+    ...(report.breaksCount == null ? [] : [{ font: 'F1', size: 11, text: `Calming Breaks Recorded: ${report.breaksCount}` }]),
     { font: 'F1', size: 10, text: ' ' },
     { font: 'F2', size: 13, text: 'Game Activity Breakdown' }
   ];

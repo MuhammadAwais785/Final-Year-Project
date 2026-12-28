@@ -1,5 +1,7 @@
 # Silent Screen | SRS aur maujooda app
 
+**28 December 2026 · M-10 Progress reports** — [Flow aur release guide](module-10-reports.md) mein PDF, Urdu, section selection, permissions, history aur cleanup ka zikr hai. Android aur iOS ka code likha aur parh kar review kiya hai. Automated tests, build, API deploy aur asal phone par tasdeeq baqi hain.
+
 **28 December 2026 · M-09 Parent Dashboard** — [Flow aur release guide](module-9-dashboard.md) mein filters, goal badges, history aur permissions ka zikr hai. Code ka review hua hai. Tests aur build nahi chalaye. [M-09 SQL](../backend/supabase/module-9-dashboard.sql), API deployment aur phone par tasdeeq baqi hain. Mood ke live results ke liye M-05 ka expression model abhi baqi hai.
 
 **28 December 2026 · M-08 offline practice aur sync** — [Flow, faislay aur release ka order](module-8-sync.md) dekhein. Phone ki storage, game recovery, do phones ki edits, pending upload ki tasdeeq, battery pause aur Parent Portal ki history ka code update hua hai. Sirf source review hua hai. Tests aur native builds nahi chalaye. [SQL migration](../backend/supabase/module-8-sync.sql), API deploy aur asli phones par tasdeeq baqi hai.
@@ -83,7 +85,7 @@ Ye **29 functional requirements** ka hisaab hai. 32 use cases mein admin ke 3 al
 5. **Parent Portal → Baseline screening** — Bachay ke saath neeche wala pehla jaiza le. Baad mein isi option se result ya adhoora jaiza dobara khulta hai.
 6. **Learning goals** — Haftay ke alag alfaaz, roz ka waqt aur 1 se 3 topics chunein. Har goal par **Edit schedule** se muddat aur har haftay ki practice set karein. **Doctor customisation** se naam, background, kapray aur accessories badal sakte hain.
 7. **Home → Child Mode** — Agar ek se zyada profiles hain to sahi bachay ko chune. Pehli dafa saath baith kar ek chhota round karwaye. Har game ek hi sitting mein karwana zaroori nahi.
-8. **Parent Portal → Progress dashboard → Weekly reports** — Date, minutes, sahi jawab, hints aur goals dekhe. Sync status check kare. PDF server ke paas pohanch chuke records se banti hai. Offline ya pending data ki wajah se screen aur PDF alag ho sakti hain.
+8. **Parent Portal → Progress reports** — Bachay ki profile, 7, 14 ya 30 din aur sections chunein. Generate PDF Report dabayen. Preview mein har safha dekh kar Save PDF, WhatsApp, Email, Print ya Share PDF chunein. Adhoori history ki warning aaye to sync ke baad nayi report banayen.
 
 ### 27 December · Guided setup ka naya flow
 
@@ -274,7 +276,7 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 | --- | --- | --- | --- | --- |
 | FR-10 H | Private voice | Bunyadi | Consent, OS grant, memory mein PCM aur offline Whisper ka code hai. Screening aur games permission, missing frames aur model ki kharabi par attempt nahi lagatin. | Phone par permission wapas lene, mic handoff, noise filtering, offline use aur raw audio ke baghair storage aur network ki tasdeeq baqi hai. |
 | FR-11 H | Urdu / English recognition | Adhoora | Profile ka model tamam games aur screening mein. Model ko jawab ka prompt nahi milta. Roman Urdu variants scoring ke liye hain. | Confidence andazay se hai. Dono zabanon mein target bachon par kam az kam 85% aur target 90% ki tasdeeq baqi hai. |
-| FR-12 H | Clarity score | Adhoora | Har scored koshish ka 0–100 score, close answer ka status, retry aur parent dashboard aur PDF mein individual attempts. Khamoshi aur unclear ka score null hai. | Reference audio se pronunciation ka muqabla, validated thresholds aur phone evidence baqi hain. |
+| FR-12 H | Clarity score | Adhoora | Dashboard par scored koshishon ka 0–100 score aur close answer ka status hai. BR-39 ke mutabiq mobile PDF mein har lafz ki average clarity hai. Khamoshi aur unclear ka score null hai. | Reference audio se pronunciation ka muqabla, validated thresholds aur phone evidence baqi hain. |
 | FR-13 H | Foran feedback | Bunyadi | Listening waveform, silence par no-response aur visual/spoken feedback. Speech check mein aakhri voiced frame se feedback frame tak andaza hai. | Phone par asal display aur awaaz ki tasdeeq baqi hai. FR-13 aur PER-1 ki limits section 8 mein hain. |
 
 **Maujooda speech evidence** — [M-04 README](../frontend/src/modules/m04_speech_ai/README.md) ke purane laptop results mein Urdu game words ke 75 clips par 85.3% aur English game words ke 447 zyada tar adult clips par 88.8% sahi lafz accept huay. Bachon ke English numbers par 82.7% tha. Ye mukhtalif sets par sahi jawab accept karne ki rates hain. Galat pronunciation bhi kabhi pass hui. Urdu bolne walay bachon ka in-game phone evaluation abhi documented nahi.
@@ -339,11 +341,11 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-27 H | PDF banana | Adhoora | 7, 14 aur 30 din ki screen, online PDF export, phone par file save/open aur failure message. | Empty period par doosra period suggest karna, storage error ki wazeh wajah, cleanup, saare synced sessions aur 5 seconds ka proposed target check karna. |
-| FR-28 H | Report ka content | Adhoora | Period summary, minutes, accuracy, stars, per-game results, goals, hints, breaks count, kuch stress numbers aur disclaimer. | Dono zabanon mein bolay aur mushkil lafz, numeric Day 1 improvement, full mood trends, episode details, proper Urdu PDF aur selectable sections. 30-day summary ka hissa maujood hai. |
-| FR-29 M | PDF share karna | Adhoora | Share Summary se native sheet mein text jata hai. Export se PDF viewer khulta hai. | App se PDF attachment WhatsApp/email ko dena, print, unavailable channel ka alternate, share history aur temporary file expiry baqi. |
+| FR-27 H | PDF banana | Code tayyar | 7, 14, 30 din, on-device generation, preview, regeneration, missing data, storage error aur retry. Purani synced history aur local practice milti hain. | Asal database se har session milana, 5 seconds ka proposed target, interrupted write aur storage full ki tasdeeq. |
+| FR-28 H | Report ka content | Code tayyar | A4 par logo, charts, goals, monthly summary, session log, Urdu aur English lafz, accuracy, average clarity, Day 1 levels aur comparable screenings. Optional mood aur stress breaks. | Urdu aur lambi tables ka device aur print review. Asli mood values ke liye M-05 model abhi baqi hai. |
+| FR-29 M | PDF share karna | Code tayyar | Preview se WhatsApp, email, print, save aur general file share. Per-child action history aur unavailable option ka alternate. | Doosray phone par PDF, chooser cancellation, printer aur PIN relock verify karein. Handoff delivery ka saboot nahi. |
 
-**PDF ke liye khas baat** — Backend ke HTML export mein Urdu support hai. PDF generator ASCII conversion karta hai, is liye Urdu naam ya lafz ghayab ho sakte hain. Viewer mein share ka option kisi phone par mil sakta hai. App ke apne Share Summary button se PDF attach nahi hoti.
+**PDF ka rasta** — Mobile app apna PDF phone par banati hai. Purana server PDF renderer ASCII tak mehdood hai aur mobile preview mein use nahi hota. Server par printable Urdu HTML ab bhi alag endpoint par hai.
 
 ## 5. Chapter 3 ke 32 use cases
 
@@ -377,9 +379,9 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-24 | Dashboard dekhna | Profile badalna, local data, refresh aur last sync ka waqt, empty state aur baseline ka rasta shamil hain. |
 | UC-25 | Vocabulary chart | 30 din se shuru hota hai. 7, 30, 90 din ya sari history mein har bar ki tafseel aur kam data ka paigham hai. |
 | UC-26 | Mood map | Range, percentages, session ka waqt, break aur alert ki tafseel ka code hai. Live readings model ke baad milengi. |
-| UC-27 | PDF banana | Online export hai. Parent ki section selection aur empty-period handling baqi. |
-| UC-28 | Data jama karna | Period aggregates hain. Word detail, baseline change aur mood history ki kami hai. |
-| UC-29 | Report bhejna | Summary text share hota hai. Attached PDF aur direct print baqi. |
+| UC-27 | PDF banana | Period, sections, storage aur empty state, actual PDF preview, edit aur nayi copy. |
+| UC-28 | Data jama karna | Selected profile, merged history, invalid row exclusion, gap warning, summary, goals, vocabulary, comparison aur optional mood. |
+| UC-29 | Report bhejna | Parent ki choice par PDF attachment, save, print aur sharing history. Summary text ka alag option. |
 | UC-30 | Admin game content | Static catalogue aur read APIs hain. Protected admin UI, add/edit/retire, validate, publish aur audit history baqi. |
 | UC-31 | Admin word database | Words aur synonyms code mein hain. Search, dono languages ki mapping, reference audio aur versioned updates baqi. |
 | UC-32 | Admin AI models | Speech models app mein bundled hain. Validation, version registry, staged rollout aur rollback wala admin flow baqi. |
@@ -405,7 +407,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-32 se BR-33 | Local encrypted save, HTTPS, har batch ki receipt aur kam battery par pause ka code hai. Interrupted uploads aur privacy ki phone par tasdeeq baqi hai. |
 | BR-34 se BR-36 | PIN, lockout, background aur inactivity lock, profile ki ownership, waqt aur narm alfaaz. Last sync aur last updated alag hain. |
 | BR-37 se BR-38 | [Mushtarka calculation](../backend/src/shared/learningHistory.js) mein pehli baar kam ya baghair madad sahi bolay lafz dashboard aur reports mein gine jate hain. Mood mein sirf ijazat aur readings wale sessions ka hissa gina jata hai. |
-| BR-39 se BR-41 | Parent export initiate karta hai. Section controls, mood inclusion ki choice, expiry, file share/print aur channel/time history baqi. |
+| BR-39 se BR-41 | Per-child summary, mood opt-in aur consent check, parent-initiated share/print, time aur channel ki local history. Temporary copy ki default expiry 24 ghantay hai. |
 | BR-42 se BR-44 | Content publish validation, active word uniqueness, audit log, safe model rollout aur reference audio ka expert review baqi. |
 
 ## 7. Kahan result ghalat samjha ja sakta hai
@@ -467,7 +469,7 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
 4. **Practice aur rewards** — Star map, hints, unlock, stickers aur Trophy Room ka phone par jaiza lein. Sounds ka expert review aur live sync ki tasdeeq baqi hai.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
-6. **Sync, dashboard aur reports** — Do devices ka data, offline recovery, vocabulary chart ke alag lafz, Day 1, mood aur per-goal badges. Phir Urdu PDF, section selection, file sharing, print aur expiry.
+6. **Sync, dashboard aur reports** — Do devices ka data milayen. 200 se zyada sessions, offline recovery, Word list, Day 1, consent withdrawal, Urdu PDF, file sharing, print aur expiry ko phone par verify karein.
 7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.
 
 ### Demo aur acceptance checklist

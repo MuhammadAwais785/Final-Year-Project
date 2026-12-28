@@ -4,6 +4,7 @@ import { syncChildSessions } from './progressUpload';
 import { checkActive } from './syncGuard';
 import { getPendingCount, readSyncMeta } from './pendingSync';
 import { isNetworkError } from './syncResult';
+import { hasReportHistory } from '../m03_games/reportArchive';
 
 export { toSyncPayload } from './syncPayload';
 export { syncChildSessions };
@@ -30,8 +31,9 @@ export async function syncAllChildren(childIds, deps = {}) {
     const revisions = await deps.readChanges?.(childId);
     checkActive(deps.isActive);
     if (revisions && deps.periodic) {
-      const { cloud, hasLessonArchive } = await readSyncMeta(childId);
-      if (hasLessonArchive && cloud && Object.keys(revisions).every((field) => cloud[field] === revisions[field]) &&
+      const meta = await readSyncMeta(childId);
+      const { cloud } = meta;
+      if (hasReportHistory(meta) && cloud && Object.keys(revisions).every((field) => cloud[field] === revisions[field]) &&
           await getPendingCount(childId) === 0) {
         skipped++;
         continue;

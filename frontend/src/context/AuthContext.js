@@ -19,6 +19,7 @@ import {
 } from '../modules/m01_onboarding/authStore';
 import { clearLocalPin, migrateLocalPin } from '../modules/m01_onboarding/pinStore';
 import { StorageError } from '../storage/StorageGate';
+import { expireReports, watchReportExpiry } from '../modules/m10_reports/reportCache';
 import { stopBackgroundSync } from '../modules/m08_sync/backgroundSync';
 
 const AuthContext = createContext(null);
@@ -106,6 +107,8 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
+  useEffect(watchReportExpiry, []);
+
   const logout = useCallback(({ remote = true, deleted = false } = {}) => {
     const activeToken = tokenRef.current;
     const id = guardianIdRef.current;
@@ -116,6 +119,7 @@ export function AuthProvider({ children }) {
     tokenRef.current = null;
     setAuthToken(null);
     stopBackgroundSync();
+    expireReports(true).catch(() => {});
     setGuardian(null);
     setProfiles([]);
     setProfilesReady(false);
