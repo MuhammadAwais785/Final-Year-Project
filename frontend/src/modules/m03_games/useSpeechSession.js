@@ -7,7 +7,7 @@ import { readLevel } from '../m06_difficulty/nextDifficulty';
 // Save once even if Done, exit and unmount race. Only the completed local
 // write and level read gate the next round. Sync and goal notices can finish later.
 export default function useSpeechSession({
-  sessions, child, content, level, adaptive, round, roundRef, done, startedAt, pausedAt, now, onSessionSaved,
+  sessions, child, content, level, adaptive, round, roundRef, done, startedAt, pausedAt, pausedMs, now, onSessionSaved,
 }) {
   const mounted = useRef(true);
   const saved = useRef(null);
@@ -26,6 +26,7 @@ export default function useSpeechSession({
       ...(adaptive ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),
       startedAt: startedAt.current,
       endedAt: pausedAt.current ?? now(),
+      ...(pausedMs?.current ? { pausedMs: pausedMs.current } : {}),
       partial: !state.finished,
       round: state,
     };

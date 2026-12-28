@@ -31,6 +31,11 @@ RCT_EXPORT_MODULE()
 
 - (void)releaseSession {
   self.sessionToken = nil;
+  for (AVCaptureOutput *output in self.session.outputs) {
+    if ([output isKindOfClass:AVCaptureVideoDataOutput.class]) {
+      [(AVCaptureVideoDataOutput *)output setSampleBufferDelegate:nil queue:NULL];
+    }
+  }
   [self.session stopRunning];
   self.session = nil;
 }
@@ -117,8 +122,18 @@ RCT_EXPORT_METHOD(start:(NSString *)token sampleMs:(double)sampleMs) {
     if (![handler performRequests:@[request] error:nil]) { [self unavailable:token]; return; }
     VNFaceObservation *face = request.results.count == 1 ? request.results.firstObject : nil;
     NSMutableDictionary *event = [@{@"token": token, @"at": @(at)} mutableCopy];
-    if (face.yaw && face.confidence >= 0.6 && face.boundingBox.size.width >= 0.18) {
+    if (request.results.count == 0) {
+      event[@"faceState"] = @"missing";
+    } else if (request.results.count > 1) {
+      event[@"faceState"] = @"multiple";
+    } else if (face.yaw && face.confidence >= 0.6 && face.boundingBox.size.width >= 0.18) {
+      event[@"faceState"] = @"single";
       event[@"yaw"] = @(face.yaw.doubleValue * 180.0 / M_PI);
+      if (face.pitch) event[@"pitch"] = @(face.pitch.doubleValue * 180.0 / M_PI);
+      if (face.roll) event[@"roll"] = @(face.roll.doubleValue * 180.0 / M_PI);
+      // Vision supplies angles in radians. It has no ML Kit smile or eye-open probabilities.
+    } else {
+      event[@"faceState"] = @"unclear";
     }
     dispatch_async(dispatch_get_main_queue(), ^{
       if ([self.owner isEqualToString:token]) [self sendEventWithName:@"SilentScreenHeadPose" body:event];

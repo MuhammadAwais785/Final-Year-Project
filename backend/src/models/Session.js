@@ -12,6 +12,7 @@ const ALLOWED_SESSION_KEYS = new Set([
   'contentBand',
   'startedAt',
   'endedAt',
+  'pausedMs',
   'stars',
   'practiced',
   'correct',
@@ -77,6 +78,10 @@ function validateSessionRecord(record) {
     throw badRequest('Session endedAt cannot be before startedAt');
   }
 
+  const pausedMs = record.pausedMs === undefined ? 0 : toNonNegativeInt(record.pausedMs, 'pausedMs');
+  if (!Number.isSafeInteger(pausedMs) || pausedMs > Date.parse(endedAt) - Date.parse(startedAt)) {
+    throw badRequest('Pause time cannot exceed session duration');
+  }
   const practiced = toNonNegativeInt(record.practiced, 'practiced');
   const correct = toNonNegativeInt(record.correct, 'correct');
   if (correct > practiced) {
@@ -91,6 +96,7 @@ function validateSessionRecord(record) {
     ...(record.contentBand !== undefined ? { content_band: record.contentBand } : {}),
     started_at: startedAt,
     ended_at: endedAt,
+    ...(pausedMs ? { paused_ms: pausedMs } : {}),
     stars: toNonNegativeInt(record.stars, 'stars'),
     practiced,
     correct,
@@ -113,6 +119,7 @@ function toResponse(row) {
     ...(BANDS.includes(row.content_band) ? { contentBand: row.content_band } : {}),
     startedAt: Date.parse(row.started_at),
     endedAt: Date.parse(row.ended_at),
+    ...(row.paused_ms > 0 ? { pausedMs: Number(row.paused_ms) } : {}),
     stars: row.stars,
     practiced: row.practiced,
     correct: row.correct,
@@ -149,6 +156,7 @@ async function upsertMissing(guardianId, preparedRows) {
     .from('sessions')
     .upsert(preparedRows, {
       onConflict: 'guardian_id,client_id',
+      defaultToNull: false,
       ignoreDuplicates: true
     })
     .select('id');

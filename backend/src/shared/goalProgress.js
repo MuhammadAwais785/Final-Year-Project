@@ -1,4 +1,5 @@
 const { DAY_MS, PLAN, dayNumber, deadline, activityOf } = require('./goalPolicy');
+const { sessionDurationMs } = require('./practiceHistory');
 const { neededSupport, isScoredMatch, PROGRESS_HISTORY_VERSION } = require('./speechScoring');
 
 // A spoken word and its picture share one vocabulary entry. Short sounds
@@ -22,7 +23,7 @@ function createProgressTracker(catalog) {
     for (const s of sessions) {
       if (!s?.clientId || (childId && s.childId !== childId) || s.partial || s.practiced === 0 || !activities.has(s.activity) ||
           !Number.isFinite(s.endedAt) || s.endedAt > now || rounds.has(s.clientId)) continue;
-      const duration = Number.isFinite(s.startedAt) ? Math.max(0, s.endedAt - s.startedAt) : 0;
+      const duration = sessionDurationMs(s);
       rounds.set(s.clientId, { id: s.clientId, activity: s.activity, at: s.endedAt, duration, answers: new Map() });
     }
     for (const a of attempts) {

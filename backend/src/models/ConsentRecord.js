@@ -1,11 +1,13 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest, httpError } = require('../utils/httpError');
+const { attentionMode } = require('../shared/attentionPolicy');
 
 const ALLOWED_KEYS = new Set([
   'childId',
   'audioLocalAllowed',
   'cameraAllowed',
   'derivedSyncAllowed',
+  'attentionMode',
   'version',
   'updatedAt'
 ]);
@@ -35,6 +37,10 @@ function validateConsentInput(input, expectedChildId) {
   if (typeof derivedSyncAllowed !== 'boolean') {
     throw badRequest('derivedSyncAllowed must be a boolean');
   }
+  const mode = attentionMode(input);
+  if (input.attentionMode !== undefined && input.attentionMode !== mode) {
+    throw badRequest('Attention history requires camera and microphone permission and a valid mode');
+  }
 
   let updatedAt = new Date().toISOString();
   if (input.updatedAt !== undefined) {
@@ -57,6 +63,7 @@ function validateConsentInput(input, expectedChildId) {
     audio_local_allowed: input.audioLocalAllowed,
     camera_allowed: input.cameraAllowed,
     derived_sync_allowed: derivedSyncAllowed,
+    ...(mode !== 'off' ? { attention_mode: mode } : {}),
     version,
     updated_at: updatedAt
   };
@@ -69,6 +76,7 @@ function toResponse(row) {
     audioLocalAllowed: row.audio_local_allowed,
     cameraAllowed: row.camera_allowed,
     derivedSyncAllowed: row.derived_sync_allowed,
+    ...(['local', 'sync'].includes(row.attention_mode) ? { attentionMode: row.attention_mode } : {}),
     version: row.version,
     updatedAt: row.updated_at
   };
@@ -137,6 +145,7 @@ async function saveForChild(guardianId, childId, input) {
         audio_local_allowed: fields.audio_local_allowed,
         camera_allowed: fields.camera_allowed,
         derived_sync_allowed: fields.derived_sync_allowed,
+        ...(fields.attention_mode ? { attention_mode: fields.attention_mode } : {}),
         version: nextVersion,
         updated_at: fields.updated_at
       })

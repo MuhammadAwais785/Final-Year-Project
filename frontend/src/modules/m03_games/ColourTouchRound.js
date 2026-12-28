@@ -46,9 +46,14 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const message = paused ? null : matchPrompt(round, language, text);
   const doctor = useDoctorLine(message, language, { voice });
   const receptive = () => active.current && current.current === round && waiting;
+  const pause = () => {
+    if (!receptive()) return;
+    doctor.stop();
+    setPaused(true);
+  };
   const attention = useDoctorAttention({
-    child, enabled: !!turn && !paused, receptive: waiting, voice: doctor,
-    canSpeak: receptive, canPause: receptive, onPause: () => setPaused(true),
+    child, roundEnded: !turn, enabled: !paused, receptive: waiting, voice: doctor,
+    canSpeak: receptive, canPause: receptive, onPause: pause, onSessionSaved,
   });
 
   // Commit before awarding. An old tap cannot act on the following turn.
@@ -82,12 +87,13 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     if (commit(start(previous))) { receipt.reset(); newRound(); }
   }
 
-  function exit() {
+  function leave(destination) {
+    if (!active.current) return;
     active.current = false;
     receipt.finish();
     attention.turnOff();
     doctor.stop();
-    onExit?.();
+    destination?.();
   }
 
   const total = round.turns.length;
@@ -96,8 +102,8 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const next = !!round.earned && <ActionButton testID="next" title={text.next} variant="play"
     language={language} onPress={() => commit(advanceMatch(round))} />;
 
-  return <ChildPage language={language} exitLabel={text.exit} onExit={exit}
-    header={!!turn && <CameraControl attention={attention} language={language} />}>
+  return <ChildPage language={language} exitLabel={text.exit} onExit={() => leave(onExit)}
+    header={!!turn && <CameraControl attention={attention} language={language} onPause={waiting ? pause : undefined} />}>
     <View style={[styles.topBar, language === 'ur' && styles.reverse]}>
       <RoundProgress total={total} done={done} language={language} />
       <StarCounter count={startStars + visitStars} language={language} />
@@ -106,7 +112,8 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     {statsFailed && <Text accessibilityLiveRegion="polite" style={[textStyle('labelSm', language), styles.note]}>
       {text.saveFailed}
     </Text>}
-    {paused ? <AttentionPause language={language} onResume={() => setPaused(false)} /> : !turn
+    {paused ? <AttentionPause language={language} voice={voice} onResume={() => setPaused(false)}
+      onChangeGame={onDone && (() => leave(onDone))} /> : !turn
       ? <RoundSummary sticker={receipt.sticker} savingReward={receipt.saving} summary={{ practiced: total, correct: round.firstTry, stars: round.stars }}
           language={language} text={text} milestone={milestone} voice={voice} onPlayAgain={replayRound} onDone={onDone} />
       : <>

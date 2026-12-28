@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchReports } from '../../api/reports';
 import { attemptKey } from '../../../../backend/src/shared/practiceHistory';
+import { subscribeConsent } from '../m01_onboarding/consentStore';
 import { getGoals } from '../m01_onboarding/goalsStore';
 import useBaselineHistory from '../m01_onboarding/useBaselineHistory';
 import { getColourMatches } from '../m03_games/colourMatchStore';
@@ -10,15 +11,18 @@ import { getPracticeHistory } from '../m03_games/sessionStore';
 import { getStressSummaries } from '../m05_vision_ai/stressStore';
 import { getBreakEvents } from '../m07_intervention/breakStore';
 import { computeDashboardStats } from './dashboardStats';
+import { mergeAttention, readAttention } from './attentionStats';
 
 async function readLocal(childId, includeDetails) {
-  const [rewards, history, stressSummaries, breakEvents, goals, colourMatches, playRewards] = await Promise.all([
+  const [rewards, history, stressSummaries, breakEvents, goals, colourMatches, playRewards, attention] = await Promise.all([
     getRewards(childId), getPracticeHistory(childId),
     includeDetails ? getStressSummaries(childId) : [], includeDetails ? getBreakEvents(childId) : [], getGoals(childId),
     includeDetails ? getColourMatches(childId).catch(() => ({ unavailable: true })) : null,
     getPlayRewards(childId).catch(() => null),
+    includeDetails ? readAttention(childId).catch(() => ({ failed: true })) : null,
   ]);
-  return { childId, rewards, ...history, playRewards, stressSummaries, breakEvents, colourMatches, goals: goals || [] };
+  return { childId, rewards, ...history, playRewards, stressSummaries, breakEvents, colourMatches, goals: goals || [],
+    attention };
 }
 
 // Local entries win when an upload appears in both sources.
@@ -42,6 +46,7 @@ function combine(local, remote = {}) {
   const attempts = merge('attempts', (a) => ids.has(a.sessionClientId) ? attemptKey(a) : null);
   return {
     ...local, sessions, attempts, playRewards: local.playRewards ? merge('playRewards') : null,
+    attention: mergeAttention(local.childId, local.attention, remote.attentionSummaries),
     stressSummaries: merge('stressSummaries'), breakEvents: merge('breakEvents'),
   };
 }
@@ -74,11 +79,12 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
       }
       // A new phone may have no local history yet. Wait for the first report
       // before showing zero totals or empty sections for that profile.
-      const hasHistory = records.sessions.length || records.rewards?.totalStars || local.stressSummaries.length || local.breakEvents.length;
+      const hasHistory = records.sessions.length || records.rewards?.totalStars || records.attention?.rows?.length ||
+        local.stressSummaries.length || local.breakEvents.length;
       if (hasHistory) show('refreshing', records);
       else show('loading');
       try {
-        const { data } = await fetchReports(childId);
+        const { data } = local.attention?.mode === 'sync' ? await fetchReports(childId, true) : await fetchReports(childId);
         if (!active) return;
         if (!Array.isArray(data?.sessions) || (data.childId && data.childId !== childId)) {
           show('local', records);
@@ -89,8 +95,18 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
         show('local', records);
       }
     }
+    // A consent change can arrive from another phone during a report fetch.
+    // Invalidate the old response immediately, before the next render.
+    const unsubscribe = includeDetails ? subscribeConsent(childId, () => {
+      active = false;
+      setSnapshot(null);
+      setRequest((n) => n + 1);
+    }) : null;
     refresh();
-    return () => { active = false; };
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [childId, offline, request, includeDetails]);
 
   // Never render the last child's results while the next profile is loading.
@@ -109,5 +125,5 @@ export default function useDashboardStats(childId, offline, age) {
   const { records, phase, retry } = useProgressRecords(childId, offline, true);
   const baseline = useBaselineHistory(childId);
   const stats = useMemo(() => records ? computeDashboardStats({ ...records, age }) : null, [records, age]);
-  return { phase, retry, stats, baseline };
+  return { phase, retry, stats, baseline, attention: records?.attention };
 }

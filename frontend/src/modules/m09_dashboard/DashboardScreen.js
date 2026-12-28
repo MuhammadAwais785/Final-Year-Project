@@ -16,6 +16,7 @@ import ProgressSummary from './ProgressSummary';
 import { DASHBOARD_TEXT } from './dashboardText';
 import { shortDate } from './practiceText';
 import useDashboardStats from './useDashboardStats';
+import AttentionInsights from './AttentionInsights';
 
 function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
   const t = DASHBOARD_TEXT[language];
@@ -54,13 +55,14 @@ function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
           </View>
         ))}
       </ParentCard>
-      <ParentCard icon="heart" iconBackground={colors.welcomeMint} iconColor={colors.onMint} title={t.calmHeading} language={language}>
-        <Text style={body}>
-          {stress.weeklyCount ? t.stressRow(stress.weeklyCount, stress.latestAvgStress, stress.latestPeakStress) : t.noStress}
-        </Text>
-        {stats.weeklyBreaksCount > 0 && <Text style={body}>{t.breaksRow(stats.weeklyBreaksCount)}</Text>}
-        <Text style={[textStyle('labelSm', language), styles.note]}>{t.disclaimer}</Text>
-      </ParentCard>
+      {(stress.weeklyCount > 0 || stats.weeklyBreaksCount > 0) &&
+        <ParentCard icon="heart" iconBackground={colors.welcomeMint} iconColor={colors.onMint} title={t.calmHeading} language={language}>
+          {stress.weeklyCount > 0 && <Text style={body}>
+            {t.stressRow(stress.weeklyCount, stress.latestAvgStress, stress.latestPeakStress)}
+          </Text>}
+          {stats.weeklyBreaksCount > 0 && <Text style={body}>{t.breaksRow(stats.weeklyBreaksCount)}</Text>}
+          <Text style={[textStyle('labelSm', language), styles.note]}>{t.disclaimer}</Text>
+        </ParentCard>}
     </>
   );
 }
@@ -77,12 +79,13 @@ export default function DashboardScreen({ childId, soundFocus, onBack, onOpenRep
   );
 }
 
-export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, onOpenGoals, name, phase, stats, retry, onBack, onOpenReports }) {
+export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, onOpenGoals, name, phase, stats, retry, onBack, onOpenReports, attention }) {
   const t = DASHBOARD_TEXT[language];
   return (
     <ParentPage title={t.title} onBack={onBack} language={language}>
       <ProgressStatus phase={phase} language={language} retry={retry} />
       {stats && <ProgressSummary stats={stats} language={language} name={name} onOpenReports={onOpenReports} />}
+      <AttentionInsights data={attention} language={language} retry={retry} />
       {baseline && <BaselineDashboardCard {...baseline} language={language} onOpen={onOpenBaseline} />}
       {stats && <ProgressDetails stats={stats} retry={retry} soundFocus={soundFocus} onOpenGoals={onOpenGoals} language={language} />}
     </ParentPage>

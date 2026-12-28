@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { fetchReports } from '../src/api/reports';
 import { useChildProfile } from '../src/context/ChildProfileContext';
+import { saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import { ParentPortalView } from '../src/modules/m01_onboarding/ParentPortalScreen';
 import GameLevels from '../src/modules/m09_dashboard/GameLevels';
 import { CurrentGoals } from '../src/modules/m09_dashboard/ProgressSections';
@@ -162,6 +163,48 @@ test('slow cloud refresh leaves local progress available and merges only the sel
   expect(texts()).toContain('3 / 5'); // apple appeared on both devices
   expect(texts()).not.toContain('mango');
   expect(texts()).not.toContain('Checking for updates…');
+});
+
+const cameraConsent = { childId: 'a', version: 1, audioLocalAllowed: true, cameraAllowed: true,
+  derivedSyncAllowed: false, attentionMode: 'sync', updatedAt: new Date(now).toISOString() };
+const segment = { childId: 'a', clientId: 'local', consentVersion: 1, at: now,
+  monitoredMs: 60000, reliableMs: 50000, turns: 1, waves: 1, pauses: 0 };
+
+test('attention bars merge by child and segment, with the same data for daily and weekly views', async () => {
+  storage['@silent_screen/consent/a'] = cameraConsent;
+  storage['@silent_screen/attention/a'] = [segment];
+  fetchReports.mockResolvedValueOnce({ data: { sessions: [], attentionSummaries: [
+    { ...segment, turns: 15 }, { ...segment, clientId: 'remote', turns: 2 },
+    { ...segment, childId: 'b', clientId: 'other' }, { ...segment, clientId: 'bad', reliableMs: 90000 },
+  ] } });
+  await render(<DashboardScreen />);
+  expect(fetchReports).toHaveBeenCalledWith('a', true);
+  const insights = () => byId('attention-insights');
+  const labels = () => insights().findAllByType(Text).map((n) => n.props.children);
+  const bars = () => insights().findAll((n) => n.type === 'View' &&
+    n.props.accessibilityLabel?.includes('Camera time'));
+  expect(labels()).toContain('3');
+  expect(bars()).toHaveLength(7);
+  const tabs = insights().findAll((n) => n.props.accessibilityRole === 'tab' && n.props.onPress);
+  await act(async () => tabs[1].props.onPress());
+  expect(bars()).toHaveLength(4);
+  expect(labels()).toContain('3');
+  expect(fetchReports).toHaveBeenCalledTimes(1);
+});
+
+test('a late cloud response cannot restore disabled insights on an open dashboard', async () => {
+  storage['@silent_screen/consent/a'] = cameraConsent;
+  storage['@silent_screen/attention/a'] = [segment];
+  AsyncStorage.setItem.mockImplementation(async (key, value) => { storage[key] = JSON.parse(value); });
+  let finish;
+  fetchReports.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await render(<DashboardScreen />);
+  expect(texts()).toContain('Head turns');
+  await act(async () => { await saveConsent('a', { ...cameraConsent, attentionMode: 'off' }); });
+  expect(fetchReports).toHaveBeenLastCalledWith('a');
+  await act(async () => finish({ data: { sessions: [], attentionSummaries: [segment] } }));
+  expect(texts()).not.toContain('Head turns');
+  expect(texts()).toContainEqual(expect.stringContaining('turn on Save attention insights'));
 });
 
 test('late report and previous name never replace the selected child', async () => {

@@ -1,5 +1,6 @@
 import { getChildGameProgress, getChildGameSessions } from '../../api/games';
-import { attemptScore, PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
+import { PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
+import { attentionMode } from '../../../../backend/src/shared/attentionPolicy';
 import {
   getChildAvatar,
   getChildBaselines,
@@ -22,6 +23,8 @@ import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
 import * as defaultStressStore from '../m05_vision_ai/stressStore';
 import * as defaultBreakStore from '../m07_intervention/breakStore';
+import { syncAttention } from './attentionSync';
+import { toSyncPayload } from './syncPayload';
 import { fingerprint as keys, pendingCompletions, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
 import { isNetworkError } from './syncResult';
 
@@ -42,68 +45,7 @@ function guardedApi(api, isActive) {
   }]));
 }
 
-/**
- * Strips local-only fields (such as `synced`) so the payload strictly matches
- * the backend BR-20 / BR-25 allowlist (no audio, no transcripts, no camera frames).
- */
-export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], stressSummaries = [], breakEvents = [] }) {
-  const payload = {
-    sessions: sessions.map((s) => ({
-      clientId: s.clientId,
-      childId: s.childId,
-      activity: s.activity,
-      ...(s.contentBand !== undefined ? { contentBand: s.contentBand } : {}),
-      ...(s.level !== undefined ? { level: s.level } : {}),
-      startedAt: s.startedAt,
-      endedAt: s.endedAt,
-      stars: s.stars,
-      practiced: s.practiced,
-      correct: s.correct,
-      partial: Boolean(s.partial),
-    })),
-    attempts: attempts.map((a) => ({
-      sessionClientId: a.sessionClientId,
-      promptId: a.promptId,
-      status: a.status,
-      score: attemptScore(a),
-      hintLevel: a.hintLevel ?? 0,
-      at: a.at,
-    })),
-  };
-
-  if (playRewards.length) {
-    payload.playRewards = playRewards.map(({ childId, clientId, mode, turns, stars, endedAt }) =>
-      ({ childId, clientId, mode, turns, stars, endedAt }));
-  }
-
-  if (stressSummaries.length > 0) {
-    payload.stressSummaries = stressSummaries.map((item) => ({
-      clientId: item.clientId,
-      childId: item.childId,
-      activity: item.activity ?? null,
-      avgStress: item.avgStress,
-      peakStress: item.peakStress,
-      sampleCount: item.sampleCount,
-      at: item.at,
-    }));
-  }
-
-  if (breakEvents.length > 0) {
-    payload.breakEvents = breakEvents.map((item) => ({
-      clientId: item.clientId,
-      childId: item.childId,
-      activity: item.activity ?? null,
-      triggerType: item.triggerType || 'sustained_stress',
-      ...(item.avgStress !== undefined && item.avgStress !== null ? { avgStress: item.avgStress } : {}),
-      ...(item.peakStress !== undefined && item.peakStress !== null ? { peakStress: item.peakStress } : {}),
-      startedAt: item.startedAt,
-      ...(item.endedAt !== undefined && item.endedAt !== null ? { endedAt: item.endedAt } : {}),
-      completed: item.completed !== undefined ? Boolean(item.completed) : true,
-    }));
-  }
-
-  return payload;
-}
+export { toSyncPayload };
 
 // Keep attempts with their sessions. The API limits each collection independently.
 function nextBatch({ sessions, attempts, stressSummaries, breakEvents, playRewards }) {
@@ -190,12 +132,21 @@ export async function syncChildSessions(childId, {
     totals.syncedAttempts += ack.syncedAttempts ?? 0;
     totals.syncedStressSummaries += ack.syncedStressSummaries ?? 0;
   } while (more);
+  // Send these separately so a stale camera permission cannot reject a
+  // completed speech round. Re-read permission before each bounded batch.
+  checkActive(isActive);
+  const attentionCount = await syncAttention(childId, guardedApi({ postSync }, isActive).postSync);
+  if (attentionCount) {
+    totals.skipped = false;
+    totals.acknowledgedAttention = attentionCount;
+  }
   return totals.skipped ? { synced: 0, skipped: true } : totals;
 }
 
 const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
   saved.version === record.version && saved.audioLocalAllowed === record.audioLocalAllowed &&
-  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed;
+  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed &&
+  attentionMode(saved) === attentionMode(record);
 
 // Reconcile choices before sending any camera-derived data. A response to a retried
 // version can contain an earlier save from a different phone.

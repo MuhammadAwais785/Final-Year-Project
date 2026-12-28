@@ -32,18 +32,16 @@ import { getPracticeHistory } from '../modules/m03_games/sessionStore';
 import useChildGames from '../modules/m03_games/useChildGames';
 import useSoundFocus from '../modules/m03_games/useSoundFocus';
 import SoundImitationScreen from '../modules/m03_games/SoundImitationScreen';
-import { buildStressSummary, subscribeIndicators } from '../modules/m05_vision_ai';
-import { saveStressSummary } from '../modules/m05_vision_ai/stressStore';
+import { GameVisionProvider, useGameIndicators } from '../modules/m05_vision_ai';
 import GameLevelGate from '../modules/m06_difficulty/GameLevelGate';
 import { summarizeActivityLevels } from '../modules/m06_difficulty/nextDifficulty';
 import { pickActivityAfterBreak } from '../modules/m07_intervention/afterBreak';
 import { saveBreakEvent } from '../modules/m07_intervention/breakStore';
 import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
-import { shouldStartBreak } from '../modules/m07_intervention/shouldStartBreak';
 import useOfflineSync from '../modules/m08_sync/useOfflineSync';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
-import { ACTIVITIES, BREAK, LEVELS } from '../utils/constants';
+import { ACTIVITIES, LEVELS } from '../utils/constants';
 import useParentAutoLock from './useParentAutoLock';
 
 const Stack = createNativeStackNavigator();
@@ -125,71 +123,26 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved,
   const { afterBreak, focusSkills, reviewIds, startStars = 0 } = route.params || {};
   const easy = afterBreak === true ? easyRoundFor(activity) : null;
 
-  const indicatorsRef = useRef([]);
-  const flushedRef = useRef(false);
-  const triggeredBreakRef = useRef(false);
-
-  const flushStressSummary = useCallback(async () => {
-    if (flushedRef.current || !childId || indicatorsRef.current.length === 0) return null;
-    flushedRef.current = true;
-    const summary = await buildStressSummary({
-      childId,
-      activity,
-      indicators: indicatorsRef.current,
-    }).catch(() => null);
-    if (summary) {
-      await saveStressSummary(childId, summary).catch(() => {});
-      onSessionSaved?.();
-    }
-    return summary;
-  }, [childId, activity, onSessionSaved]);
-
-  // Consent-gated M-05 vision monitoring + M-07 sustained-stress break trigger (BR-24, BR-27).
-  useEffect(() => {
-    if (!childId) return undefined;
-
-    const unsubscribe = subscribeIndicators(childId, (snapshot) => {
-      if (triggeredBreakRef.current) return;
-      const cutoff = snapshot.at - BREAK.WINDOW_MS;
-      indicatorsRef.current = [...indicatorsRef.current, snapshot].filter((r) => r.at >= cutoff);
-
-      const { startBreak, stressedActivity } = shouldStartBreak(indicatorsRef.current, activity);
-      if (startBreak) {
-        triggeredBreakRef.current = true;
-        unsubscribe();
-        flushStressSummary().then((summary) => {
-          navigation.replace('CalmingBreak', {
-            stressedActivity,
-            startedAt: Date.now(),
-            avgStress: summary?.avgStress ?? null,
-            peakStress: summary?.peakStress ?? null,
-          });
-        });
-      }
-    });
-
-    return () => {
-      unsubscribe();
-      flushStressSummary();
-    };
-  }, [childId, activity, flushStressSummary, navigation]);
+  const openBreak = useCallback((params) => navigation.replace('CalmingBreak', params), [navigation]);
+  const onIndicators = useGameIndicators(childId, activity, openBreak, onSessionSaved);
 
   return (
-    <Screen
-      key={childId}
-      itemIds={easy?.itemIds}
-      levelPlan={easy ? undefined : plan}
-      focusSkills={focusSkills}
-      soundFocus={soundFocus}
-      reviewIds={reviewIds}
-      roundSize={easy?.roundSize}
-      startStars={startStars}
-      level={easy ? LEVELS[0] : plan.level}
-      onSessionSaved={onSessionSaved}
-      onOpenParent={() => openParentFromChild(navigation)}
-      onDone={() => navigation.popTo('ChildHome')}
-      onExit={() => navigation.popTo('Home')}
-    />
+    <GameVisionProvider key={childId} childId={childId} onIndicators={onIndicators}>
+      <Screen
+        itemIds={easy?.itemIds}
+        levelPlan={easy ? undefined : plan}
+        focusSkills={focusSkills}
+        soundFocus={soundFocus}
+        reviewIds={reviewIds}
+        roundSize={easy?.roundSize}
+        startStars={startStars}
+        level={easy ? LEVELS[0] : plan.level}
+        onSessionSaved={onSessionSaved}
+        onOpenParent={() => openParentFromChild(navigation)}
+        onDone={() => navigation.popTo('ChildHome')}
+        onExit={() => navigation.popTo('Home')}
+      />
+    </GameVisionProvider>
   );
 }
 

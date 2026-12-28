@@ -88,6 +88,9 @@ export default function SpeechGameScreen({
   const roundRef = useRef(round);
   const startedAtRef = useRef(now()); // when the current round began (UC-5 POST-1)
   const pausedAt = useRef(null);
+  const pausedMs = useRef(0);
+  const processing = useRef(false);
+  const currentTrial = useRef(null);
   const phaseRef = useRef(phase); // guards against a double tap before React re-renders
   const exitedRef = useRef(false); // once the child leaves, the mic never opens again
   const item = shownId ? content.itemById(shownId) : null;
@@ -105,7 +108,10 @@ export default function SpeechGameScreen({
 
   const setPhase = useCallback((next) => {
     feedbackRequest.current = null;
-    if (next === 'listening') setCapturePhase('preparing');
+    if (next === 'listening') {
+      processing.current = false;
+      setCapturePhase('preparing');
+    }
     if (next === 'listening' || next === 'paused' || next === 'done') setView(null);
     phaseRef.current = next;
     setPhaseState(next);
@@ -132,16 +138,28 @@ export default function SpeechGameScreen({
   // A real answer always finishes processing. Only an unanswered invitation
   // can lead to a rest, between attempts and without changing the round.
   const betweenAttempts = () => !exitedRef.current && ['ready', 'retry'].includes(phaseRef.current);
+  // Only an explicit pause may cancel a pending recording. A completed
+  // capture always finishes scoring before the game offers another action.
+  const canRest = () => betweenAttempts() || (!exitedRef.current &&
+    phaseRef.current === 'listening' && !processing.current);
+  const pause = () => {
+    if (!canRest()) return;
+    const recording = phaseRef.current === 'listening';
+    pausedAt.current = now();
+    setPhase('paused');
+    if (recording) {
+      currentTrial.current?.interrupted();
+      cancelListening(recognizer);
+    }
+    stop();
+  };
   const invitedDuringTurn = useRef(false);
   const attention = useDoctorAttention({
-    child, voice: doctor, enabled: !round.finished && phase !== 'paused' && phase !== 'blocked',
+    child, voice: doctor, roundEnded: round.finished, enabled: phase !== 'paused' && phase !== 'blocked',
     receptive: ['listening', 'ready', 'retry'].includes(phase),
     onCue: () => { if (phaseRef.current === 'listening') invitedDuringTurn.current = true; },
     canSpeak: betweenAttempts, canPause: betweenAttempts,
-    onPause: () => {
-      pausedAt.current = now();
-      setPhase('paused');
-    },
+    onPause: pause, onSessionSaved,
   });
   const dismissInvitation = attention.dismiss;
 
@@ -155,6 +173,7 @@ export default function SpeechGameScreen({
     if (phase !== 'listening' || !item) return undefined;
     const line = pendingLineRef.current;
     const trial = speechCheck?.begin(round.policy);
+    currentTrial.current = trial;
     invitedDuringTurn.current = false;
     return startPromptCapture({
       recognizer, item, language, line, say, stop, inFront, childId: child?._id,
@@ -162,7 +181,10 @@ export default function SpeechGameScreen({
       level: round.policy.task === 'imitation' ? item.level : undefined,
       // A replay replaces the line immediately, even before effect cleanup.
       isCurrent: () => !exitedRef.current && phaseRef.current === 'listening' && pendingLineRef.current === line,
-      onStage: setCapturePhase,
+      onStage: (stage) => {
+        processing.current = stage === 'processing';
+        setCapturePhase(stage);
+      },
       onSpeechEnd: trial?.onSpeechEnd,
       onInterrupt: () => {
         trial?.interrupted();
@@ -196,7 +218,7 @@ export default function SpeechGameScreen({
 
   const session = useSpeechSession({
     sessions, child, content, level: activePlan?.level ?? level, adaptive, round, roundRef, done: phase === 'done',
-    startedAt: startedAtRef, pausedAt, now, onSessionSaved,
+    startedAt: startedAtRef, pausedAt, pausedMs, now, onSessionSaved,
   });
 
   // A late answer must never reach a screen that is gone (BR-20: nothing is kept either).
@@ -211,7 +233,11 @@ export default function SpeechGameScreen({
 
   const resume = () => {
     if (exitedRef.current || !inFront || !['paused', 'blocked'].includes(phaseRef.current)) return;
-    if (!roundRef.current.attemptLog.length) startedAtRef.current = now();
+    const at = now();
+    if (!roundRef.current.attemptLog.length) {
+      startedAtRef.current = at;
+      pausedMs.current = 0;
+    } else if (pausedAt.current != null) pausedMs.current += Math.max(0, at - pausedAt.current);
     pausedAt.current = null;
     pendingLineRef.current = askLine(item);
     setPhase('listening');
@@ -244,6 +270,7 @@ export default function SpeechGameScreen({
     setActivePlan(nextPlan);
     roundRef.current = fresh;
     startedAtRef.current = now();
+    pausedMs.current = 0;
     setRound(fresh);
     const id = currentPromptId(fresh);
     stop();
@@ -318,7 +345,8 @@ export default function SpeechGameScreen({
       leading={<ParentIcon name="speaker" />} onPress={() => replay(true)} />;
 
   return <ChildPage language={language} exitLabel={text.exit} onExit={() => leave(onExit)}
-    header={phase !== 'done' && phase !== 'blocked' && <CameraControl attention={attention} language={language} />}>
+    header={phase !== 'done' && phase !== 'blocked' && <CameraControl attention={attention} language={language}
+      onPause={canRest() ? pause : undefined} />}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
       <RoundProgress total={total} done={phase === 'done' ? total : summary.practiced} language={language} />
       <StarCounter count={stars} language={language} />
@@ -331,7 +359,8 @@ export default function SpeechGameScreen({
     {phase === 'blocked' ?
       <SpeechRecovery reason={view?.error} language={language} onRetry={resume}
         onOpenParent={onOpenParent && (() => leave(onOpenParent))} onBack={onDone && (() => leave(onDone))} />
-    : phase === 'paused' ? <AttentionPause language={language} onResume={resume} /> : phase === 'done'
+    : phase === 'paused' ? <AttentionPause language={language} voice={voice} onResume={resume}
+        onChangeGame={onDone && (() => leave(onDone))} /> : phase === 'done'
       ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone}
           goalReached={session.goalReached} levelPlan={activePlan} progress={session} voice={voice} onPlayAgain={onPlayAgain ? () => onPlayAgain(stars) : playAgain}
           onDone={onDone} />

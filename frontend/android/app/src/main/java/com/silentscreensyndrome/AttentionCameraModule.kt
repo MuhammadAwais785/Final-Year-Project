@@ -19,6 +19,7 @@ import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
@@ -85,6 +86,7 @@ class AttentionCameraModule(private val context: ReactApplicationContext) :
             val options = FaceDetectorOptions.Builder()
               .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
               .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+              .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
               .build()
             val model = FaceDetection.getClient(options)
             detector = model
@@ -113,7 +115,7 @@ class AttentionCameraModule(private val context: ReactApplicationContext) :
       val image = frame.image
       if (image == null) {
         frame.close()
-        emit(id, at, null)
+        emit(id, at, "unclear")
         return
       }
       val input = InputImage.fromMediaImage(image, frame.imageInfo.rotationDegrees)
@@ -123,8 +125,15 @@ class AttentionCameraModule(private val context: ReactApplicationContext) :
           if (token == id) {
             if (!task.isSuccessful) unavailable(id)
             else {
-              val face = task.result.singleOrNull()?.takeIf { it.boundingBox.width() >= 100 }
-              emit(id, at, face?.headEulerAngleY?.toDouble())
+              val faces = task.result
+              val face = faces.singleOrNull()
+              when {
+                faces.isEmpty() -> emit(id, at, "missing")
+                face == null -> emit(id, at, "multiple")
+                face.boundingBox.width() < 100 || face.boundingBox.height() < 100 ->
+                  emit(id, at, "unclear")
+                else -> emit(id, at, "single", face)
+              }
             }
           }
         } finally { frame.close() }
@@ -135,19 +144,28 @@ class AttentionCameraModule(private val context: ReactApplicationContext) :
     }
   }
 
-  private fun emit(id: String, at: Double, yaw: Double?, failed: Boolean = false) {
+  private fun emit(id: String, at: Double, state: String, face: Face? = null) {
     if (token != id || !context.hasActiveReactInstance()) return
     context.emitDeviceEvent("SilentScreenHeadPose", Arguments.createMap().apply {
       putString("token", id)
       putDouble("at", at)
-      if (yaw != null) putDouble("yaw", yaw)
-      if (failed) putBoolean("unavailable", true)
+      putString("faceState", state)
+      if (state == "unavailable") putBoolean("unavailable", true)
+      if (face != null) {
+        putDouble("yaw", face.headEulerAngleY.toDouble())
+        putDouble("pitch", face.headEulerAngleX.toDouble())
+        putDouble("roll", face.headEulerAngleZ.toDouble())
+        // ML Kit returns nullable probabilities. No image, landmark coordinates or IDs.
+        face.smilingProbability?.let { putDouble("smile", it.toDouble()) }
+        face.leftEyeOpenProbability?.let { putDouble("leftEyeOpen", it.toDouble()) }
+        face.rightEyeOpenProbability?.let { putDouble("rightEyeOpen", it.toDouble()) }
+      }
     })
   }
 
   private fun unavailable(id: String) {
     if (token != id) return
-    emit(id, System.currentTimeMillis().toDouble(), null, true)
+    emit(id, System.currentTimeMillis().toDouble(), "unavailable")
     release()
   }
 

@@ -5,6 +5,7 @@ const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const PlayReward = require('../models/PlayReward');
+const AttentionSummary = require('../models/AttentionSummary');
 const Session = require('../models/Session');
 const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
@@ -72,7 +73,11 @@ router.get('/', requireAuth, async (req, res) => {
     sessions.map((s) => s.clientId)
   );
 
-  return res.json({ sessions, attempts, stressSummaries, breakEvents, playRewards });
+  const result = { sessions, attempts, stressSummaries, breakEvents, playRewards };
+  if (childId && req.query.attention === 'true') {
+    result.attentionSummaries = await AttentionSummary.findRecent(req.guardianId, childId);
+  }
+  return res.json(result);
 });
 
 /**

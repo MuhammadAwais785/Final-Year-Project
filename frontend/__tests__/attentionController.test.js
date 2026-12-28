@@ -7,6 +7,14 @@ const samples = (controller, yaw, start, end, safe = true) => {
 };
 
 describe('Doctor attention (FR-4, UC-9)', () => {
+  test('a turn must stay on the same side before a wave or pause', () => {
+    const c = createAttentionController(900);
+    samples(c, 35, 0, 2250);
+    expect(c.observe(-35, 2500)).toBe('away');
+    expect(samples(c, -35, 2750, 5000)).toContain('wave');
+    expect(samples(c, 35, 5250, 14500)).not.toContain('pause');
+  });
+
   test('ignores a glance, missing faces, stale samples and ambiguous directions', () => {
     for (const invalid of [null, undefined, NaN, 91, 22, 0]) {
       const c = createAttentionController(900);

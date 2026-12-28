@@ -1,6 +1,6 @@
 import { validPlayReward } from '../../../../backend/src/shared/trophyPolicy';
 import { addSpeechScores, emptySpeechScores, indexSpeechScores } from '../../../../backend/src/shared/speechScoring';
-import { childRounds, clarityAttempts } from '../../../../backend/src/shared/practiceHistory';
+import { childRounds, clarityAttempts, sessionDurationMs } from '../../../../backend/src/shared/practiceHistory';
 import { ACTIVITIES } from '../../utils/constants';
 export { accuracy } from '../../../../backend/src/shared/speechScoring';
 
@@ -10,12 +10,6 @@ function startOfLocalDay(at) {
   const date = new Date(at);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
-}
-
-function sessionDurationMs(session) {
-  const start = Number(session.startedAt);
-  const end = Number(session.endedAt);
-  return session.startedAt != null && Number.isFinite(start) && Number.isFinite(end) && end > start ? end - start : 0;
 }
 
 function blank() {

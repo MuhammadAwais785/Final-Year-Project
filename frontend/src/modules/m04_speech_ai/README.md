@@ -95,7 +95,7 @@ Use the [Appendix B.2 mapping](AI_TEST_PLAN.md) for TD-07 through TD-12. A cance
 
 | Module | Owner | Interface | Rules |
 | --- | --- | --- | --- |
-| M05 Vision | Abdullah | `subscribeIndicators(callback)` returns `unsubscribe`; callback receives `{ stress, frustration, boredom, confidence, at }`, each 0–1 | Start only if the child's consent has `cameraAllowed: true` (`m01_onboarding/consentStore.js`, BR-24). Stop at once when it is turned off. Never store or upload frames (BR-25). |
+| M05 Vision | Abdullah | [One game camera](../m05_vision_ai/README.md) gives the Doctor head direction and capture time. Expression scores await an evaluated model. | Require parent consent and device permission. Stop at once when turned off (BR-24). Never store or upload frames (BR-25). |
 | M06 Difficulty | Abdullah | `summarizeActivityLevels(history)` | [Shared level rules](../../../../docs/module-3-levels.md) require mastery per target and three consecutive correct answers. Only full regular rounds can change the level. |
 | M07 Trigger | Abdullah | `shouldStartBreak(recentIndicators)` → `{ startBreak, stressedActivity }` | Only when stress stays above the threshold for a sustained time, not one spike (BR-27). |
 | M07 Screens | Fasih | Calming break screens | Already designed in `docs/design/screens/calming_break_*`. |

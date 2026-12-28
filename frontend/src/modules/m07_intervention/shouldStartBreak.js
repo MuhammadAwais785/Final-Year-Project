@@ -18,8 +18,7 @@
  *   if (startBreak) navigate('CalmingBreak', { stressedActivity });
  *
  * @param {object[]} recentIndicators
- *   Array of indicator snapshots from subscribeIndicators() (M05).
- *   Each: { stress: 0–1, frustration: 0–1, boredom: 0–1, confidence: 0–1, at: number }
+ *   One uninterrupted M05 window of { stress, confidence, at } snapshots.
  *   Must be sorted oldest-first. Pass the last N seconds only (see BREAK.WINDOW_MS).
  *
  * @param {string} currentActivity

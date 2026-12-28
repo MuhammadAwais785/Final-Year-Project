@@ -42,4 +42,13 @@ function clarityAttempts(sessions, attempts) {
   return rows.sort((a, b) => b.at - a.at);
 }
 
-module.exports = { childRounds, attemptKey, clarityAttempts };
+// Use the same active time in goals, local reports and cloud analytics.
+// Attempt timestamps still refer to the original, unshifted session clock.
+function sessionDurationMs(session) {
+  if (session?.startedAt == null || session.endedAt == null) return 0;
+  const elapsed = Number(session.endedAt) - Number(session.startedAt);
+  const paused = Number.isSafeInteger(session.pausedMs) ? Math.max(0, session.pausedMs) : 0;
+  return Number.isFinite(elapsed) ? Math.max(0, elapsed - paused) : 0;
+}
+
+module.exports = { childRounds, attemptKey, clarityAttempts, sessionDurationMs };

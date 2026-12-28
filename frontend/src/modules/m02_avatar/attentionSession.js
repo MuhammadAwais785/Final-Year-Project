@@ -65,7 +65,7 @@ export function createAttentionSession({ controller, childId, line, personalized
     if (action === 'pause') {
       clearPresentation();
       game.onPause();
-      return;
+      return action;
     }
     if (action === 'wave') {
       clearPresentation();
@@ -73,6 +73,7 @@ export function createAttentionSession({ controller, childId, line, personalized
       showGesture('attention');
     }
     if (action === 'wave' || action === 'away') speakIfSafe(game);
+    return action;
   }
 
   function interrupt() {

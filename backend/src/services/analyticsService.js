@@ -1,5 +1,5 @@
 const GameProgress = require('../models/GameProgress');
-const { clarityAttempts } = require('../shared/practiceHistory');
+const { clarityAttempts, sessionDurationMs } = require('../shared/practiceHistory');
 const { emptySpeechScores, addSpeechScores, accuracy, formatAccuracy } = require('../shared/speechScoring');
 const { createProgressTracker } = require('../shared/goalProgress');
 const { evaluate: evaluateGoalsProgress, vocabularyByRound } = createProgressTracker(require('../models/skillPrompts'));
@@ -18,13 +18,6 @@ const NON_DIAGNOSTIC_DISCLAIMER = {
   en: 'This summary shows practice progress and derived mood indicators only. It is not a medical diagnosis.',
   ur: 'یہ خلاصہ صرف مشق کی پیش رفت اور موڈ کے اشارے دکھاتا ہے۔ یہ طبی تشخیص نہیں ہے۔'
 };
-
-function sessionDurationMs(session) {
-  const start = Number(session?.startedAt);
-  const end = Number(session?.endedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return 0;
-  return end - start;
-}
 
 function parseTimestampParam(value) {
   if (typeof value === 'number') return value;

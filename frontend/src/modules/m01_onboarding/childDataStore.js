@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { forgetAvatar } from '../m02_avatar/avatarStore';
 import { removeColourMatches } from '../m03_games/colourMatchStore';
 import { removeReports } from '../m10_reports/reportCache';
+import { removeAttentionHistory } from '../m05_vision_ai/attentionStore';
 
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
 // parent preferences, and every other child's records must remain untouched.
@@ -19,6 +20,7 @@ export async function removeChildData(id) {
   await AsyncStorage.setItem(marker, '1').catch(() => {});
   await forgetAvatar(id);
   await Promise.all([AsyncStorage.removeMany(keys), removeReports(id), removeColourMatches(id)]);
+  await removeAttentionHistory(id);
   await AsyncStorage.removeItem(marker);
 }
 

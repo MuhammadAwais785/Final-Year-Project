@@ -14,6 +14,7 @@ jest.mock('../src/config/db', () => {
     sessions: [],
     attempts: [],
     stress_summaries: [],
+    attention_summaries: [],
     break_events: [],
     play_rewards: [],
     nextId: 1,
@@ -25,6 +26,7 @@ jest.mock('../src/config/db', () => {
     const query = {
       _op: 'select',
       _filters: [],
+      _minimums: [],
       _inFilters: [],
       _payload: null,
       _upsertOpts: null,
@@ -59,6 +61,10 @@ jest.mock('../src/config/db', () => {
       },
       eq(col, val) {
         query._filters.push([col, val]);
+        return query;
+      },
+      gte(col, val) {
+        query._minimums.push([col, val]);
         return query;
       },
       is(col, val) {
@@ -97,6 +103,7 @@ jest.mock('../src/config/db', () => {
         const table = state[tableName];
         const matches = (row) =>
           query._filters.every(([c, v]) => (row[c] ?? null) === v) &&
+          query._minimums.every(([c, v]) => row[c] >= v) &&
           query._inFilters.every(([c, set]) => set.has(row[c]));
 
         if (query._op === 'insert') {
@@ -165,7 +172,7 @@ jest.mock('../src/config/db', () => {
             const sessions = state.sessions.filter((s) => ids.has(s.child_id));
             state.attempts = state.attempts.filter((a) => !sessions.some((s) =>
               s.guardian_id === a.guardian_id && s.client_id === a.session_client_id));
-            for (const table of ['sessions', 'child_goals', 'baselines', 'consent_records', 'stress_summaries', 'break_events', 'play_rewards']) {
+            for (const table of ['sessions', 'child_goals', 'baselines', 'consent_records', 'stress_summaries', 'attention_summaries', 'break_events', 'play_rewards']) {
               state[table] = state[table].filter((r) => !ids.has(r.child_id));
             }
           }
@@ -205,6 +212,7 @@ jest.mock('../src/config/db', () => {
       state.sessions = [];
       state.attempts = [];
       state.stress_summaries = [];
+      state.attention_summaries = [];
       state.break_events = [];
       state.play_rewards = [];
       state.nextId = 1;
@@ -1165,6 +1173,75 @@ describe('Silent Screen Syndrome Backend API', () => {
         .get('/api/games/content?activity=unknown')
         .set('Authorization', `Bearer ${token}`);
       expect(badActivity.status).toBe(400);
+    });
+
+    test('attention totals need a current, separate opt-in and cannot upload frame data', async () => {
+      const auth = 'Bearer ' + token;
+      const row = { clientId: 'attention-1', childId, monitoredMs: 12000, reliableMs: 10500,
+        turns: 2, waves: 1, pauses: 0, consentVersion: 1, at: Date.now() };
+      const send = (item) => request(app).post('/api/sync').set('Authorization', auth)
+        .send({ sessions: [], attempts: [], attentionSummaries: [item] });
+      const consent = (version, attentionMode) => request(app).post('/api/profiles/' + childId + '/consent')
+        .set('Authorization', auth).send({ version, audioLocalAllowed: true, cameraAllowed: true,
+          derivedSyncAllowed: true, attentionMode });
+      await consent(1, 'local').expect(201);
+      await send(row).expect(403);
+      await consent(2, 'sync').expect(201);
+      await send(row).expect(403);
+      const allowed = { ...row, consentVersion: 2 };
+      await send({ ...allowed, childId: 'another-child' }).expect(400);
+      await send({ ...allowed, frame: 'private' }).expect(400);
+      await send({ ...allowed, reliableMs: 13000 }).expect(400);
+      expect((await send(allowed)).body.syncedAttentionSummaries).toBe(1);
+      expect((await send(allowed)).body.syncedAttentionSummaries).toBe(0);
+      const report = () => request(app).get('/api/reports').query({ childId, attention: 'true' })
+        .set('Authorization', auth);
+      expect((await report()).body.attentionSummaries).toEqual([allowed]);
+      await consent(3, 'off').expect(201);
+      await send(allowed).expect(403);
+      expect((await report()).body.attentionSummaries).toEqual([]);
+      await request(app).delete('/api/profiles/' + childId + '/consent/derived-data')
+        .set('Authorization', auth).expect(200);
+      expect(db.__state.attention_summaries).toHaveLength(0);
+    });
+
+    test('sync validates pauses and both report views count active minutes on replay', async () => {
+      const auth = 'Bearer ' + token;
+      const end = Date.now() - 1000;
+      const session = { childId, clientId: 'active-round', activity: 'object_naming', startedAt: end - 180000,
+        endedAt: end, stars: 2, practiced: 1, correct: 1, partial: false };
+      const send = (pausedMs) => request(app).post('/api/sync').set('Authorization', auth)
+        .send({ sessions: [{ ...session, pausedMs }], attempts: [] });
+      for (const invalid of [-1, 0.5, 180001, '60000']) await send(invalid).expect(400);
+      expect((await send(60000)).body.synced).toBe(1);
+      expect((await send(60000)).body.synced).toBe(0);
+      const report = (path) => request(app).get('/api/reports/' + path + childId)
+        .set('Authorization', auth).expect(200);
+      const dashboard = await report('dashboard/');
+      expect(dashboard.body.recentSessions[0]).toMatchObject({ pausedMs: 60000 });
+      expect(dashboard.body.weekly).toMatchObject({ minutes: 2, sessionsCount: 1, stars: 2 });
+      expect((await report('summary/')).body.summary).toMatchObject({ minutes: 2, sessionsCount: 1 });
+    });
+
+    test('mixed permissions reject the entire batch before any progress is written', async () => {
+      const auth = 'Bearer ' + token;
+      await request(app).post('/api/profiles/' + childId + '/consent').set('Authorization', auth)
+        .send({ version: 2, audioLocalAllowed: true, cameraAllowed: true, derivedSyncAllowed: false,
+          attentionMode: 'sync' }).expect(201);
+      const row = { clientId: 'current', childId, monitoredMs: 5000, reliableMs: 5000,
+        turns: 1, waves: 1, pauses: 0, consentVersion: 2, at: Date.now() };
+      const post = (attentionSummaries) => request(app).post('/api/sync').set('Authorization', auth)
+        .send({ attentionSummaries, attempts: [], sessions: [], playRewards: [
+          { childId, clientId: 'reward', mode: 'blow_balloon', stars: 2, turns: 1, endedAt: row.at }
+        ] });
+      await post([row, { ...row, clientId: 'stale', consentVersion: 1 }]).expect(403);
+      await post([row, row]).expect(400);
+      await post(Array.from({ length: 251 }, (_, i) => ({ ...row, clientId: String(i) }))).expect(400);
+      expect(db.__state.attention_summaries).toHaveLength(0);
+      expect(db.__state.play_rewards).toHaveLength(0);
+      await post([row]).expect(200);
+      const report = await request(app).get('/api/reports').query({ childId }).set('Authorization', auth);
+      expect(report.body).not.toHaveProperty('attentionSummaries');
     });
 
     test('sync restores play awards once without adding speech sessions', async () => {
