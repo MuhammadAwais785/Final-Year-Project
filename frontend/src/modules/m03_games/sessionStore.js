@@ -5,9 +5,9 @@ import { createClientId } from '../../utils/helpers';
 import { retainGoalHistory } from '../m01_onboarding/goalHistory';
 import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
 import { compactLevelRounds } from '../../../../backend/src/shared/levelProgress';
+import { scoredResponse } from '../../../../backend/src/shared/difficultyPolicy';
 import { BANDS } from '../../../../backend/src/shared/practiceCatalog';
 import { speechReceipt } from '../../../../backend/src/shared/trophyPolicy';
-import { attemptScore } from '../../../../backend/src/shared/speechScoring';
 import { attemptKey } from '../../../../backend/src/shared/practiceHistory';
 import { summarize } from './round';
 import { retainReportHistory } from './reportArchive';
@@ -21,7 +21,7 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // The child's local total keeps earned stars even when play stops mid-round (BR-28).
-const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, partial, round, focused, contentBand }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, partial, round, focused, contentBand, manualLevel }) => {
   const { stars, practiced, correct } = summarize(round);
   const id = createClientId();
   return {
@@ -33,6 +33,7 @@ const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, par
     startedAt,
     endedAt,
     ...(pausedMs > 0 ? { pausedMs } : {}),
+    ...(manualLevel === true ? { manualLevel: true } : {}),
     stars,
     practiced,
     correct,
@@ -41,7 +42,7 @@ const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, par
   };
 };
 const toAttempt = (sessionClientId, a) => ({
-  sessionClientId, promptId: a.promptId, status: a.status, score: attemptScore(a), hintLevel: a.hintLevel, at: a.at,
+  sessionClientId, promptId: a.promptId, status: a.status, ...scoredResponse(a), hintLevel: a.hintLevel, at: a.at,
   // Local feedback metadata. The sync allowlist still sends only the level used to answer.
   ...(Number.isInteger(a.shownHintLevel) ? { shownHintLevel: a.shownHintLevel } : {}),
   ...(a.outcome === 'completed_with_support' ? { outcome: a.outcome } : {}),
@@ -184,6 +185,7 @@ export function mergeSyncedSessions(childId, remoteSessions = [], remoteAttempts
         startedAt: Number(s.startedAt) || 0,
         endedAt: Number(s.endedAt) || 0,
         ...(Number.isSafeInteger(s.pausedMs) && s.pausedMs > 0 ? { pausedMs: s.pausedMs } : {}),
+        ...(s.manualLevel === true ? { manualLevel: true } : {}),
         stars: Number(s.stars) || 0,
         practiced: Number(s.practiced) || 0,
         correct: Number(s.correct) || 0,

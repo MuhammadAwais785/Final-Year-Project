@@ -24,9 +24,9 @@ export function createDoctorVoice(speech = deviceSpeech, { clips = urduClips, pl
     await stopEngine();
   };
 
-  const play = async (request, text, language, { soft, personalized, reference, slow }) => {
+  const play = async (request, text, language, { soft, personalized, reference, slow, playbackRate = 1 }) => {
     const volume = soft ? VOICE.SOFT_VOLUME : 1;
-    const rate = slow ? VOICE.SLOW_RATE : 1;
+    const rate = slow ? VOICE.SLOW_RATE : playbackRate;
     // The reference and spoken model share cancellation, so a replay or
     // background transition cannot leave a second voice playing over the mic.
     if (reference != null) {

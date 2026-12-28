@@ -17,12 +17,12 @@ import useGoalEditor from './useGoalEditor';
  * Both onboarding and the Parent Portal edit the same three parts of the child's plan (FR-3, BR-7).
  * `language` ('en' or 'ur') wins when given, otherwise the shared parent language (UI-8).
  */
-export default function GoalsScreen({ childId, language: languageProp, onSaved, onBack, progress }) {
+export default function GoalsScreen({ childId, language: languageProp, onSaved, onBack, progress, reviewSkill }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const id = childId ?? child?._id;
   return <GoalEditor key={id} id={id} child={id === child?._id ? child : null}
-    language={language} onSaved={onSaved} onBack={onBack} progress={progress} />;
+    language={language} onSaved={onSaved} onBack={onBack} progress={progress} reviewSkill={reviewSkill} />;
 }
 
 function ScreeningReview({ draft, language, disabled, onReview }) {
@@ -39,7 +39,7 @@ function ScreeningReview({ draft, language, disabled, onReview }) {
   </ParentCard>;
 }
 
-function GoalEditor({ id, child, language, onSaved, onBack, progress }) {
+function GoalEditor({ id, child, language, onSaved, onBack, progress, reviewSkill }) {
   const t = GOALS_TEXT[language];
   const copy = SCHEDULE_TEXT[language];
   const editor = useGoalEditor(id, child?.age, child?.language, onSaved);
@@ -67,7 +67,7 @@ function GoalEditor({ id, child, language, onSaved, onBack, progress }) {
     <ScreeningReview draft={draft} language={language} disabled={blocked} onReview={editor.review} />
     {cards(false)}
     <PracticeSkillPicker skills={skills} suggestions={draft.suggestions} language={language} disabled={blocked}
-      onToggle={editor.toggle} />
+      reviewSkill={reviewSkill} onToggle={editor.toggle} />
     {cards(true)}
     <FieldError language={language}>{saveError === 'stale' ? copy.stale : saveError && t.saveFailed}</FieldError>
     {saveError === 'stale' && <ActionButton variant="soft" title={copy.reload} language={language} onPress={editor.reload} />}

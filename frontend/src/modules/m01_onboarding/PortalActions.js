@@ -6,6 +6,7 @@ import { PORTAL_TEXT } from './portalText';
 
 const settings = [
   { key: 'goals', to: 'Goals', icon: 'target', color: colors.brand, background: colors.welcomeSky },
+  { key: 'difficulty', to: 'Difficulty', icon: 'chart', color: colors.onMint, background: colors.welcomeMint },
   { key: 'baseline', to: 'Baseline', icon: 'clipboard', color: colors.portalViolet, background: colors.portalLilac },
   { key: 'consent', to: 'Consent', icon: 'consent', color: colors.onMint, background: colors.welcomeMint },
   { key: 'avatar', to: 'AvatarSettings', icon: 'doctor', color: colors.portalGold, background: colors.welcomeApricot },

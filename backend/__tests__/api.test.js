@@ -1205,6 +1205,35 @@ describe('Silent Screen Syndrome Backend API', () => {
       expect(db.__state.attention_summaries).toHaveLength(0);
     });
 
+    test('difficulty sync restores response times and distinguishes manual practice from unlocking', async () => {
+      const auth = 'Bearer ' + token;
+      const now = Date.now();
+      const session = { childId, clientId: 'timed-speech', activity: 'sound_imitation', level: 1, contentBand: 5,
+        startedAt: now - 60000, endedAt: now, stars: 12, practiced: 6, correct: 6, partial: false, manualLevel: true };
+      const answers = ['aa', 'ee', 'oo', 'ma', 'ba', 'pa'].map((promptId, index) => ({
+        sessionClientId: session.clientId, promptId, status: 'recognized', score: 100, hintLevel: 0,
+        responseMs: index === 0 ? 0 : 4200, at: now - 6000 + index * 1000
+      }));
+      const upload = (round, attempts) => request(app).post('/api/sync').set('Authorization', auth)
+        .send({ sessions: [round], attempts });
+      await upload({ ...session, manualLevel: 'false' }, answers).expect(400);
+      for (const responseMs of [-1, 10001, '15', 1.2]) {
+        await upload(session, [{ ...answers[0], responseMs }]).expect(400);
+      }
+      await upload(session, [{ ...answers[0], status: 'no_response', score: null }]).expect(400);
+      await upload(session, [{ ...answers[0], heard: 'private' }]).expect(400);
+      expect((await upload(session, answers)).body).toMatchObject({ synced: 1, syncedAttempts: 6 });
+      expect((await upload(session, answers)).body).toMatchObject({ synced: 0, syncedAttempts: 0 });
+      const restored = await request(app).get('/api/games/sessions/' + childId)
+        .query({ includeAttempts: 'true' }).set('Authorization', auth).expect(200);
+      expect(restored.body.sessions[0]).toMatchObject({ manualLevel: true });
+      expect(restored.body.attempts.map((a) => a.responseMs)).toEqual([0, 4200, 4200, 4200, 4200, 4200]);
+      const result = await request(app).get('/api/games/levels/' + childId).set('Authorization', auth).expect(200);
+      expect(result.body.levels.sound_imitation).toMatchObject({
+        level: 1, mastered: 0, streak: 0, recent: { timed: 6, responseMs: 3500, pace: 'gentle' }
+      });
+    });
+
     test('sync validates pauses and both report views count active minutes on replay', async () => {
       const auth = 'Bearer ' + token;
       const end = Date.now() - 1000;

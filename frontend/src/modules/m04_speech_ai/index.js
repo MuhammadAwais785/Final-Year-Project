@@ -5,7 +5,7 @@
  * Jest swaps the native adapter for a scripted recogniser in test-utils.
  *
  * Contract:
- *   speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, onPhase?, onSpeechEnd? })
+ *   speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, onPhase?, onSpeechEnd?, measureResponse? })
  *     onPhase('listening') when the mic opens, onPhase('processing') once capture stops.
  *     onSpeechEnd(ms) reports the estimated speech endpoint on the performance.now() clock.
  *     → Promise<{ heard, confidence, score, status, error?, responseMs? }>

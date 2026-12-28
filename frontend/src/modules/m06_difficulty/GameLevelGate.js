@@ -20,13 +20,14 @@ export default function GameLevelGate({ activity, route, navigation, children })
   useEffect(() => {
     if (!id) return undefined;
     let live = true;
-    readLevel(getPracticeHistory, { _id: id, age }, activity).then((plan) => {
-      if (live) setResult({ id, age, activity, plan });
-    }).catch(() => { if (live) setResult({ id, age, activity }); });
+    readLevel(getPracticeHistory, { _id: id, age, language }, activity).then((plan) => {
+      if (live) setResult({ id, age, language, activity, plan });
+    }).catch(() => { if (live) setResult({ id, age, language, activity }); });
     return () => { live = false; };
-  }, [id, age, activity]);
+  }, [id, age, activity, language]);
 
-  const ready = result && result.id === id && result.age === age && result.activity === activity;
+  const ready = result && result.id === id && result.age === age && result.activity === activity &&
+    result.language === language;
   const requested = route.params?.level;
   const plan = ready && result.plan;
   const locked = plan && requested !== undefined && !plan.unlocked.includes(requested);

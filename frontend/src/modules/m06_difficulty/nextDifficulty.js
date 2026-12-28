@@ -1,33 +1,42 @@
 import { DIFFICULTY } from '../../utils/constants';
-import { summarizeActivityLevels } from '../../../../backend/src/shared/levelProgress';
+import { RECENT_ROUNDS } from '../../../../backend/src/shared/difficultyPolicy';
+import { isSoundFocus } from '../../../../backend/src/shared/soundSessions';
+import { screeningReview } from '../m03_games/practiceFocus';
+import { learningSnapshot } from './learningSnapshot';
+import { repeatedMiss } from './learningPath';
 import { practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 import { isScoredMatch, needsRetry } from '../../../../backend/src/shared/speechScoring';
 
-export { summarizeActivityLevels };
+export { summarizeActivityLevels } from '../../../../backend/src/shared/levelProgress';
 
-/**
- * Words to practise again (FR-17): prompts of this activity that the child did not get right in a recent round,
- * and has not got right since. Most recent first, at most `max`. Uses only saved metadata (BR-20).
- * @param {object[]} sessions - newest-first sessions from sessionStore.getSessions(childId)
- * @param {object[]} attempts - attempts from the same getPracticeHistory snapshot
- * @param {string}   activity - ACTIVITIES id
- * @param {string[]} candidates - prompt ids that may be used in the new round (the current level's items)
- */
-export function wordsToReview(sessions = [], attempts = [], activity, candidates = [], max = DIFFICULTY.REVIEW_WORDS) {
+// FR-17. Sessions are newest first. A scored retry resolves the word for
+// that round. Help and unclear audio leave earlier misses untouched.
+export function wordsToReview(sessions, attempts, activity, candidates = [], max = DIFFICULTY.REVIEW_WORDS) {
   const pool = new Set(candidates);
-  const recent = (sessions || []).filter((s) => s && !s.partial && s.activity === activity).slice(0, 5);
-  const done = new Set(); // got right in a newer round, or already chosen
+  const rounds = new Map();
+  for (const session of sessions ?? []) {
+    if (!session || session.partial || isSoundFocus(session) || session.activity !== activity) continue;
+    rounds.set(session.clientId, new Map());
+    if (rounds.size === RECENT_ROUNDS) break;
+  }
+  if (!rounds.size || !pool.size || max <= 0) return [];
+  for (const answer of attempts ?? []) {
+    const round = rounds.get(answer?.sessionClientId);
+    if (!round || !pool.has(answer?.promptId)) continue;
+    const id = answer.promptId;
+    if (isScoredMatch(answer)) round.set(id, true);
+    else if (needsRetry(answer.status) && !round.has(id)) round.set(id, false);
+  }
+
+  const seen = new Set();
   const review = [];
-  for (const s of recent) {
-    const own = (attempts || []).filter((a) => a && a.sessionClientId === s.clientId && pool.has(a.promptId));
-    const right = new Set(own.filter(isScoredMatch).map((a) => a.promptId));
-    for (const a of own) {
-      // Help and unclear audio neither introduce a miss nor erase a previous one.
-      if (!needsRetry(a.status)) continue;
-      if (!right.has(a.promptId) && !done.has(a.promptId) && review.length < max) review.push(a.promptId);
-      done.add(a.promptId);
+  for (const round of rounds.values()) {
+    for (const [id, correct] of round) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (!correct) review.push(id);
+      if (review.length >= max) return review;
     }
-    right.forEach((id) => done.add(id));
   }
   return review;
 }
@@ -35,14 +44,18 @@ export function wordsToReview(sessions = [], attempts = [], activity, candidates
 // Read the two collections together, after any pending local save. The
 // launcher and Play again share this check and never wait for cloud sync.
 export async function readLevel(getPracticeHistory, child, activity) {
-  const childId = child._id;
-  const history = await getPracticeHistory(childId);
-  const entry = summarizeActivityLevels({ ...history, childId, age: child.age })
-    .find((row) => row.activity === activity);
+  const history = await getPracticeHistory(child._id);
+  const { path, sessions, baseline } = await learningSnapshot(child, history);
+  const entry = path.plans[activity];
   if (!entry) throw new Error('Unknown game');
   const pool = practiceIds(activity, entry.level, child.age);
-  const review = wordsToReview(history.sessions.filter((s) => s.childId === childId), history.attempts, activity, pool);
-  return { ...entry, review };
+  const screening = baseline?.sections && screeningReview(baseline, sessions, history.attempts);
+  const missed = wordsToReview(sessions, history.attempts, activity, pool, pool.length);
+  // A supported success may resolve today's miss without resolving a pattern.
+  const repeated = entry.difficult.filter((item) => repeatedMiss(item) && pool.includes(item.id)).map((item) => item.id);
+  // The child may still choose speech or nature. Apply the limit after that choice.
+  const review = [...new Set([...repeated, ...missed])];
+  return { ...entry, review, screeningIds: screening?.[activity] };
 }
 
 // Keep at least two of the usual six slots for a child's missing targets.

@@ -1,36 +1,25 @@
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
-import { loadLastCompleted } from '../m01_onboarding/baselineStore';
-import { getGoals } from '../m01_onboarding/goalsStore';
-import { speechMap } from '../m01_onboarding/speechMap';
-import { summarizeActivityLevels } from '../m06_difficulty/nextDifficulty';
+import { learningSnapshot } from '../m06_difficulty/learningSnapshot';
 import { getPlayRewards } from './playRewardStore';
-import { practiceFocus, screeningReview } from './practiceFocus';
 import { getRewards } from './rewardStore';
 import { getPracticeHistory } from './sessionStore';
 
 async function loadChildGames(childId, age, language) {
-  const [rewards, history, goals, baseline, playRewards] = await Promise.all([
+  const [rewards, history, playRewards] = await Promise.all([
     getRewards(childId).catch(() => null),
     getPracticeHistory(childId).catch(() => null),
-    getGoals(childId).catch(() => null),
-    loadLastCompleted(childId).catch(() => null),
     getPlayRewards(childId).catch(() => null),
   ]);
-  const { sessions = [], attempts = [], earlier, levelArchive, trophyArchive } = history ?? {};
+  const { sessions = [], trophyArchive } = history ?? {};
   // A failed read must not look like an empty trophy room.
   const trophies = history && playRewards ? trophySummary({
     childId, sessions, trophyArchive, playRewards, tzOffsetMinutes: -new Date().getTimezoneOffset(),
   }) : null;
-  const map = speechMap(baseline);
-  const review = screeningReview(map?.language === language ? map : null, sessions, attempts);
-  const levels = {};
-  for (const entry of summarizeActivityLevels({ childId, age, sessions, attempts, levelArchive })) {
-    levels[entry.activity] = entry;
-  }
-  const focus = practiceFocus(goals, { childId, sessions, attempts, earlier });
-  return { childId, rewards, trophies, levels, focus, sessions, review };
+  const learning = history && await learningSnapshot({ _id: childId, age, language }, history).catch(() => null);
+  return { childId, rewards, trophies, sessions, levels: learning?.path.plans ?? {},
+    recommended: learning?.path.recommended };
 }
 
 export default function useChildGames(child) {

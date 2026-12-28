@@ -7,7 +7,8 @@ import { activityOf, evaluateGoalsProgress, pictureArea } from '../m01_onboardin
 
 export function practiceFocus(goals, history = {}) {
   const focus = {};
-  const items = evaluateGoalsProgress({ ...history, goals: goals || [] });
+  if (!goals?.length) return focus;
+  const items = evaluateGoalsProgress({ ...history, goals });
   for (const { goal, status } of items) {
     if (status && status !== 'active') continue;
     if (goal.type !== GOAL_TYPES.SKILL || !SKILLS.includes(goal.skill)) continue;

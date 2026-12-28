@@ -14,6 +14,7 @@ import ManageChildScreen from '../modules/m01_onboarding/ManageChildScreen';
 import useSetupEntry from '../modules/m01_onboarding/useSetupEntry';
 import ConsentScreen from '../modules/m01_onboarding/ConsentScreen';
 import GoalsScreen from '../modules/m01_onboarding/GoalsScreen';
+import DifficultyScreen from '../modules/m06_difficulty/DifficultyScreen';
 import HomeScreen from '../modules/m01_onboarding/HomeScreen';
 import LoginScreen from '../modules/m01_onboarding/LoginScreen';
 import WelcomeScreen from '../modules/m01_onboarding/WelcomeScreen';
@@ -78,15 +79,13 @@ function ChildHomeContent({ navigation, onSessionSaved }) {
   if (!snapshot) {
     return <View style={styles.bootScreen}><ActivityIndicator color={colors.brand} /></View>;
   }
-  const { childId, rewards, levels, focus, sessions, review } = snapshot;
+  const { childId, rewards, levels, sessions } = snapshot;
   const selectGame = (activityId, startStars) => {
     const routeName = screenForActivity(activityId);
     if (!routeName) return;
     navigation.navigate(routeName, {
       startStars,
       level: levels?.[activityId]?.level ?? LEVELS[0],
-      focusSkills: focus[activityId],
-      reviewIds: review[activityId],
     });
   };
 
@@ -100,7 +99,7 @@ function ChildHomeContent({ navigation, onSessionSaved }) {
       starsUnavailable={!rewards}
       onRefreshStars={refresh}
       levels={levels}
-      focus={focus}
+      recommended={snapshot.recommended}
       sessions={sessions}
       onSelectGame={selectGame}
       onExit={() => navigation.popTo('Home')}
@@ -120,7 +119,7 @@ function ChildGameRoute(props) {
 function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved, soundFocus, plan }) {
   const { child } = useChildProfile();
   const childId = child?._id;
-  const { afterBreak, focusSkills, reviewIds, startStars = 0 } = route.params || {};
+  const { afterBreak, startStars = 0 } = route.params || {};
   const easy = afterBreak === true ? easyRoundFor(activity) : null;
 
   const openBreak = useCallback((params) => navigation.replace('CalmingBreak', params), [navigation]);
@@ -131,9 +130,7 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved,
       <Screen
         itemIds={easy?.itemIds}
         levelPlan={easy ? undefined : plan}
-        focusSkills={focusSkills}
         soundFocus={soundFocus}
-        reviewIds={reviewIds}
         roundSize={easy?.roundSize}
         startStars={startStars}
         level={easy ? LEVELS[0] : plan.level}
@@ -357,6 +354,13 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
+            <Stack.Screen name="Difficulty">
+              {({ navigation }) => (
+                <DifficultyScreen pinStore={pinStore} onBack={() => navigation.goBack()}
+                  onGoals={(skill) => navigation.navigate('Goals', { reviewSkill: skill, childId: child?._id })} />
+              )}
+            </Stack.Screen>
+
             <Stack.Screen name="Dashboard">
               {({ navigation }) => (
                 <DashboardScreen
@@ -366,6 +370,7 @@ export default function AppNavigator() {
                   onOpenReports={() => navigation.navigate('Reports')}
                   onOpenBaseline={() => navigation.navigate('Baseline')}
                   onOpenGoals={() => navigation.navigate('Goals')}
+                  onOpenDifficulty={() => navigation.navigate('Difficulty')}
                 />
               )}
             </Stack.Screen>
@@ -434,8 +439,9 @@ export default function AppNavigator() {
             </Stack.Screen>
 
             <Stack.Screen name="Goals">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <GoalsScreen
+                  reviewSkill={route.params?.childId === child?._id ? route.params?.reviewSkill : undefined}
                   onBack={() => navigation.goBack()}
                   onSaved={() => finishChildEdit(navigation, 'goals')}
                 />

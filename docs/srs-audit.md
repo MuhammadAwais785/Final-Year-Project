@@ -1,5 +1,9 @@
 # Silent Screen | SRS aur maujooda app
 
+**28 December 2026 · M-06 refactor** — Game kholte waqt aur dobara khelte waqt goals, screening aur mushkil lafz usi bachay ke tazah record se liye jate hain. Home se purani list bhejna hata diya. Phone, sync aur API aik hi rule se score aur response time lete hain. Level aur round history mein jawabon ki ginti mushtarka hai. Code parh kar review kiya. Is refactor ke baad tests aur build nahi chalaye.
+
+**28 December 2026 · M-06 ki local implementation** — [Module 6 ka flow aur release](module-6-difficulty.md) dekhein. Har bachay ke game levels, Doctor ki raftaar, mushkil targets ki practice, Parent PIN se fixed level aur round history ka code jor diya hai. FR-17 aur BR-14 ko [mastery](module-3-levels.md) ki shart ke saath lagaya hai. Level round ke baad badalta hai. Goal ka faisla parent ka hai. Code parh kar review kiya hai. Naye tests likhe hain. Tests, build, [SQL migration](../backend/supabase/module-6-difficulty.sql), live deploy aur phone ki tasdeeq baqi hain.
+
 **26 December 2026** · Local branch `awais` · Base commit `536a5bd` · Working tree ke changes bhi dekhe gaye.
 
 **28 December 2026 · M-05 ki local testing** — Branch `awais` par `61ccc6d` ke baad ke local changes ke saath poore frontend ke 114 suites mein 1,876 aur backend ke 3 suites mein 66 tests pass hue. 48 badli hui frontend JS files par ESLint mein koi warning ya error nahi aaya. Backend ki 12 JS files ke syntax checks pass hue. [M-05 ki tafseel](../frontend/src/modules/m05_vision_ai/README.md) mein camera aur API ke simulated cases aur PGlite par migration ka check darj hai. Live Supabase, native build aur asli phone ki tasdeeq baqi hai.
@@ -295,8 +299,8 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-17 H | Difficulty badalna | Adhoora | [Shared rule](../backend/src/shared/levelProgress.js) har target ki mastery aur 3 lagataar sahi jawab par aik level upar, 2 kamzor rounds par aik neeche karta hai. Khulay levels ki list mehfooz rehti hai. | Response time ke mutabiq Doctor ki speed aur mukammal evaluation log baqi hain. |
-| FR-18 M | Personal learning path | Adhoora | Goals aur screening se practice ko tarjeeh milti hai. Aam Object Naming round mein pichlay 5 rounds se zyada se zyada 2 mushkil lafz current level aur umar ki list se wapas aa sakte hain. | Baqi targets ko practice mein jagah milti hai. Mustaqil mushkil ko goals mein khud shamil karna baqi hai. |
+| FR-17 H | Difficulty badalna | Local code | [Shared rule](../backend/src/shared/levelProgress.js) mastery aur 3 lagataar sahi jawabon ke baad aik level upar, 2 kamzor rounds par aik neeche karta hai. Hints, review aur [Doctor ki raftaar](../backend/src/shared/difficultyPolicy.js) practice ke mutabiq hain. | BR-14 par level sirf rounds ke darmiyan badalta hai. Phone par timing aur thresholds ki tasdeeq baqi hai. |
+| FR-18 M | Personal learning path | Local code | [Learning path](../frontend/src/modules/m06_difficulty/learningPath.js) 5 skills mein screening, active goals aur haal ki practice dekhta hai. Kamzor topic ko tarjeeh, baqi topics ko jagah aur parent ko review ka mashwara milta hai. | Bacha apni game chun sakta hai. Asli sessions mein tarjeeh aur variety ki tasdeeq baqi hai. |
 
 ### M-07 · Break aur parent alert
 
@@ -352,7 +356,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-13 | Sound imitation | 36 targets, dheemi replay, dobara koshish ke baad match, 7 din ka hisaab aur aik awaaz ki practice local code mein hain. Teen mukammal rounds ki had design ka faisla hai. Expert review, phoneme ki asal jaanch, admin se naya content aur device par tasdeeq baqi hain. |
 | UC-14 | Reward lena | Pehli koshish par 3 lagataar sahi speech jawab ka bonus, daily badge animation, game badges aur parent dashboard par history shamil hain. Admin se reward rules badalna aur us ka error log baqi hai. |
 | UC-15 | Hint lena | Do misses se shuru hone wali teen hints, phir poori madad aur dobara koshish ka record. Missing clue par hosla milta hai. Admin CMS mein missing asset ki report baqi hai. |
-| UC-16 | Level adjust karna | Har game ka alag level aur latest evaluation, 10 recent tabdeeliyan aur top level mastery saved jawabon se nikalte hain. Kam data par faisla rukta hai. Response time, manual override aur har evaluation ka mustaqil record baqi hain. |
+| UC-16 | Level adjust karna | [Learning & difficulty](module-6-difficulty.md) mein har game ki accuracy, hint wale prompts, response time aur saved rounds se har dastiyab faisla aur wajah nazar aati hai. Kam data par level nahi badalta. Parent PIN se isi phone par khula level fix kar sakta hai. Fixed round ka marker sync hota hai. |
 | UC-17 | Break shuru karna | Signal se screen tak route hai. Real stress par trigger verify nahi. |
 | UC-18 | Guided breathing | Animation, voice, skip aur exit hain. Real interruption ke baad recovery check baqi. |
 | UC-19 | Soothing media | Selection UI hai. Media bajana aur parent preview baqi. |

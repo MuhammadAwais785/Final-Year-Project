@@ -1,5 +1,6 @@
 import { LEVELS } from '../../utils/constants';
-import { attemptScore, isScoredStatus, SPEECH_STATUSES } from '../../../../backend/src/shared/speechScoring';
+import { scoredResponse } from '../../../../backend/src/shared/difficultyPolicy';
+import { isScoredStatus, SPEECH_STATUSES } from '../../../../backend/src/shared/speechScoring';
 import { isHallucination } from '../m04_speech_ai/transcript';
 
 // Bridges a game item to the recogniser and back to round.applyResult (FR-11, FR-12).
@@ -30,6 +31,7 @@ export async function listenForPrompt(recognizer, item, language, listenMs, {
     acceptedAnswers: language === 'ur' ? [...item.ur.accepted, ...(item.ur.roman ?? [])] : item[language].accepted,
     language,
     listenMs,
+    ...(policy ? { measureResponse: true } : {}),
     ...(onPhase ? { onPhase: currentOnly(onPhase) } : {}),
     ...(onSpeechEnd ? { onSpeechEnd: currentOnly(onSpeechEnd) } : {}),
     ...(childId ? { childId } : {}),
@@ -41,11 +43,11 @@ export async function listenForPrompt(recognizer, item, language, listenMs, {
   if (!SPEECH_STATUSES.includes(result?.status)) return { error: 'engine' };
   // `heard` is for the on-screen card only; callers must not store it (BR-20).
   const { status, heard } = result;
-  const score = attemptScore(result);
-  if (isScoredStatus(status) && (score === null || isHallucination(heard))) {
+  const response = scoredResponse(result);
+  if (isScoredStatus(status) && (response.score === null || isHallucination(heard))) {
     return { status: 'inconclusive', score: null, heard: null };
   }
-  return { status, score, heard };
+  return { status, heard, ...response };
 }
 
 // Use this instead of recognizer.cancel() so a late result is ignored.

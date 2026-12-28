@@ -10,7 +10,8 @@ export default function LevelResult({ progress, current, language }) {
   if (failed) message = t.failed;
   else if (saving && current) message = t.saving;
   else if (nextPlan && current) {
-    if (!current.unlocked.includes(nextPlan.level)) message = t.unlocked(nextPlan.level);
+    if (nextPlan.manualLevel) message = t.next(nextPlan.level);
+    else if (!current.unlocked.includes(nextPlan.level)) message = t.unlocked(nextPlan.level);
     else if (nextPlan.level !== current.level) message = t.next(nextPlan.level);
     else if (nextPlan.lastEvaluation?.reason === 'mastered') message = t.mastered;
     else if (progress.tip) message = progress.tip;

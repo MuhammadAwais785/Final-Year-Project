@@ -17,6 +17,8 @@ import { DASHBOARD_TEXT } from './dashboardText';
 import { shortDate } from './practiceText';
 import useDashboardStats from './useDashboardStats';
 import AttentionInsights from './AttentionInsights';
+import ActionButton from '../../components/ActionButton';
+import { PORTAL_TEXT } from '../m01_onboarding/portalText';
 
 function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
   const t = DASHBOARD_TEXT[language];
@@ -68,23 +70,26 @@ function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
 }
 
 /** Parent progress dashboard for the selected child only (BR-19). */
-export default function DashboardScreen({ childId, soundFocus, onBack, onOpenReports, onOpenBaseline, onOpenGoals, offline = false, language: languageProp }) {
+export default function DashboardScreen({ childId, soundFocus, onBack, onOpenReports, onOpenBaseline, onOpenGoals, onOpenDifficulty, offline = false, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
   const result = useDashboardStats(activeId, offline, child?._id === activeId ? child?.age : undefined);
   return (
     <DashboardView key={activeId} {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
+      onOpenDifficulty={child?._id === activeId ? onOpenDifficulty : undefined}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />
   );
 }
 
-export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, onOpenGoals, name, phase, stats, retry, onBack, onOpenReports, attention }) {
+export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, onOpenGoals, onOpenDifficulty, name, phase, stats, retry, onBack, onOpenReports, attention }) {
   const t = DASHBOARD_TEXT[language];
   return (
     <ParentPage title={t.title} onBack={onBack} language={language}>
       <ProgressStatus phase={phase} language={language} retry={retry} />
       {stats && <ProgressSummary stats={stats} language={language} name={name} onOpenReports={onOpenReports} />}
+      {stats && onOpenDifficulty && <ActionButton language={language} variant="soft"
+        title={PORTAL_TEXT[language].difficulty} onPress={onOpenDifficulty} />}
       <AttentionInsights data={attention} language={language} retry={retry} />
       {baseline && <BaselineDashboardCard {...baseline} language={language} onOpen={onOpenBaseline} />}
       {stats && <ProgressDetails stats={stats} retry={retry} soundFocus={soundFocus} onOpenGoals={onOpenGoals} language={language} />}

@@ -7,6 +7,7 @@ import ParentIcon from '../../components/ParentIcon';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
+import { PACES } from '../../../../backend/src/shared/difficultyPolicy';
 import { colors, spacing } from '../../theme';
 import useSpeechSession from './useSpeechSession';
 import { captureGesture } from '../m02_avatar/doctorMotion';
@@ -53,7 +54,7 @@ export default function SpeechGameScreen({
   voice,
   itemIds,
   orderPrompts,
-  reviewIds,
+  focusSkills,
   levelPlan,
   level,
   roundSize = GAME.ROUND_SIZE,
@@ -73,10 +74,9 @@ export default function SpeechGameScreen({
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const text = content.text[language];
   // The active plan stays fixed until the child explicitly starts another round.
-  const adaptive = !itemIds && Boolean(levelPlan);
-  const [activePlan, setActivePlan] = useState(adaptive ? levelPlan : null);
+  const [activePlan, setActivePlan] = useState(itemIds ? null : levelPlan);
   const newRound = (plan, avoid) => createPracticeRound({
-    content, level, language, age: child?.age, itemIds, roundSize, plan, orderPrompts, reviewIds, avoid,
+    content, level, language, age: child?.age, itemIds, roundSize, plan, orderPrompts, focusSkills, avoid,
   });
   const [round, setRound] = useState(() => newRound(activePlan));
   const [shownId, setShownId] = useState(() => currentPromptId(round));
@@ -94,7 +94,11 @@ export default function SpeechGameScreen({
   const phaseRef = useRef(phase); // guards against a double tap before React re-renders
   const exitedRef = useRef(false); // once the child leaves, the mic never opens again
   const item = shownId ? content.itemById(shownId) : null;
-  const doctor = useDoctorVoice(language, voice);
+  const pace = PACES[activePlan?.pace] ?? PACES.normal;
+  const previousAnswer = round.attemptLog[round.attemptLog.length - 1];
+  const retrySilence = round.attempts > 0 && previousAnswer?.status === 'no_response';
+  const listenMs = retrySilence ? Math.max(pace.listenMs, PACES.gentle.listenMs) : pace.listenMs;
+  const doctor = useDoctorVoice(language, voice, pace.rate);
   const { speaking, say, stop, inFront } = doctor;
   const askLine = (it, slow = false) => ({
     text: content.promptLine ? content.promptLine(it, language, text, roundRef.current.index) : text.ask,
@@ -177,7 +181,7 @@ export default function SpeechGameScreen({
     invitedDuringTurn.current = false;
     return startPromptCapture({
       recognizer, item, language, line, say, stop, inFront, childId: child?._id,
-      policy: round.policy,
+      policy: round.policy, listenMs,
       level: round.policy.task === 'imitation' ? item.level : undefined,
       // A replay replaces the line immediately, even before effect cleanup.
       isCurrent: () => !exitedRef.current && phaseRef.current === 'listening' && pendingLineRef.current === line,
@@ -207,7 +211,7 @@ export default function SpeechGameScreen({
       },
     });
   }, [phase, round.policy, item, language, inFront, recognizer, say, stop, listenKey, content, child?._id,
-    dismissInvitation, finishTurn, setPhase, now, speechCheck]);
+    dismissInvitation, finishTurn, setPhase, now, speechCheck, listenMs]);
 
   const childIdForHelper = child?._id;
   useEffect(() => {
@@ -217,7 +221,8 @@ export default function SpeechGameScreen({
   }, [helper, childIdForHelper]);
 
   const session = useSpeechSession({
-    sessions, child, content, level: activePlan?.level ?? level, adaptive, round, roundRef, done: phase === 'done',
+    sessions, child, content, level, plan: activePlan,
+    round, roundRef, done: phase === 'done',
     startedAt: startedAtRef, pausedAt, pausedMs, now, onSessionSaved,
   });
 
@@ -227,7 +232,7 @@ export default function SpeechGameScreen({
   const listenAgain = () => {
     if (!betweenAttempts()) return;
     attention.dismiss();
-    pendingLineRef.current = null; // the mic button goes straight to the child's turn
+    pendingLineRef.current = retrySilence && !view?.hint ? askLine(item) : null;
     setPhase('listening');
   };
 

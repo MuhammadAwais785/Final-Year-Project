@@ -387,6 +387,25 @@ describe('listening control', () => {
 });
 
 describe('flow rules (reviewer)', () => {
+  test.each([['normal', 6000, 1], ['gentle', 8000, 0.9], ['slow', 10000, 0.8]])(
+    'the %s plan coordinates Doctor playback and the next listen after silence', async (pace, listenMs, rate) => {
+      const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+      const recognizer = {
+        recognize: jest.fn().mockResolvedValueOnce({ status: 'no_response', score: null })
+          .mockImplementation(() => new Promise(() => {})),
+        cancel: jest.fn(),
+      };
+      await render([], { itemIds: undefined, age: 5, levelPlan: { level: 1, pace }, recognizer, voice });
+      const [question, , options] = voice.speakLine.mock.calls[0];
+      expect(options.playbackRate ?? 1).toBe(rate);
+      expect(recognizer.recognize.mock.calls[0][0]).toMatchObject({ listenMs, measureResponse: true });
+      expect(recognizer.recognize).toHaveBeenCalledTimes(1);
+      await press('listen-button');
+      expect(voice.speakLine.mock.calls.filter(([line]) => line === question)).toHaveLength(2);
+      expect(recognizer.recognize.mock.calls[1][0].listenMs).toBe(Math.max(8000, listenMs));
+    },
+  );
+
   test('after a miss it waits for a tap: no listen loop when the child stays silent', async () => {
     const rec = await render(['no_response', 'no_response']);
     await wait();

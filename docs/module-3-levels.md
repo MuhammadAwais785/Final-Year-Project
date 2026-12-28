@@ -37,4 +37,4 @@ Pehle achhi baseline se Sounds ka Level 2 khul sakta tha. Ab FR-9 ke mutabiq us 
 - Teeno games mein offline unlock, Play again, dobara app kholna, do kamzor rounds aur dobara upar jana.
 - Android aur iOS par Urdu aur English, khamoshi, microphone ka masla, Helper Mode, storage failure aur profile switch.
 - Migration ke baad cloud restore par phone, games API aur dashboard ki aik hi history se levels milana. Purane account aur 200 se zyada rounds wala case bhi dekhein.
-- Response time ka asar, settings se parent ka manual override aur har evaluation ka alag durable log M-06 mein baqi hain. FR-8 ke stickers aur Trophy Room ka [Phase 5](module-3-rewards.md) local code mein shamil hai.
+- [Module 6](module-6-difficulty.md) mein Doctor ki raftaar, parent ka chuna hua level aur saved jawabon se round history banane ka code shamil hai. In tabdeeliyon ke tests aur phone ki tasdeeq baqi hain.
