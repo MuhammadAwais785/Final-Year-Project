@@ -1,4 +1,5 @@
 const router = require('express').Router();
+const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const Attempt = require('../models/Attempt');
 const Baseline = require('../models/Baseline');
 const BreakEvent = require('../models/BreakEvent');
@@ -61,6 +62,10 @@ router.post('/', requireAuth, async (req, res) => {
     ...breakRows.map((b) => b.child_id)
   ]);
 
+  const needsReceipt = req.get('X-Sync-Receipt') === '1';
+  if (needsReceipt && referencedChildIds.size !== 1) {
+    throw httpError(400, 'A receipt requires exactly one child');
+  }
   if (referencedChildIds.size > 0) {
     const ownedProfiles = await ChildProfile.findByGuardian(req.guardianId);
     const ownedIds = new Set(ownedProfiles.map((p) => p.id));
@@ -115,12 +120,33 @@ router.post('/', requireAuth, async (req, res) => {
   if (body.breakEvents !== undefined) {
     response.syncedBreakEvents = syncedBreakEvents;
   }
+  if (needsReceipt) {
+    const [childId] = referencedChildIds;
+    const rows = [
+      ...sessionRows.map(({ client_id, stars, practiced }) => ({ kind: 'session', client_id, stars, practiced })),
+      ...attemptRows.map(({ session_client_id, prompt_id, at }) => ({ kind: 'attempt', session_client_id, prompt_id, at })),
+      ...rewardRows.map(({ client_id, stars }) => ({ kind: 'reward', client_id, stars })),
+      ...breakRows.map(({ client_id, acknowledged_at }) => ({ kind: 'break', client_id, dismissed: !!acknowledged_at })),
+      ...stressRows.map(({ client_id }) => ({ kind: 'stress', client_id })),
+      ...attentionRows.map(({ client_id }) => ({ kind: 'attention', client_id })),
+    ];
+    const { data, error } = await getSupabase().rpc('sync_receipt', {
+      p_guardian_id: req.guardianId, p_child_id: childId, p_rows: rows,
+    });
+    throwIfSupabaseError(error);
+    if (data !== true) throw httpError(409, 'Could not confirm the whole batch');
+    response.receipt = { childId, count: rows.length };
+  }
   res.json(response);
 });
 
-/**
- * Returns server-side sync status & counts for Parent Portal / Sync screen.
- */
+router.get('/changes', requireAuth, async (req, res) => {
+  const { data, error } = await getSupabase().rpc('sync_changes', { p_guardian_id: req.guardianId });
+  throwIfSupabaseError(error);
+  if (!Array.isArray(data)) throw httpError(503, 'Sync versions unavailable');
+  res.set('Cache-Control', 'no-store').json({ children: data });
+});
+
 router.get('/status', requireAuth, async (req, res) => {
   const childId = req.query.childId ? String(req.query.childId) : undefined;
   const profiles = await ChildProfile.findByGuardian(req.guardianId);

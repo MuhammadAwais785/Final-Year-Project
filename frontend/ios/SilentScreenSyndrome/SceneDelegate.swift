@@ -4,9 +4,8 @@ import ReactAppDependencyProvider
 import UIKit
 import UserNotifications
 
-class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate {
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
-  var reactNativeFactory: RCTReactNativeFactory?
   private var privacyCover: UIView?
 
   // UIKit can take the switcher snapshot before JavaScript handles backgrounding.
@@ -35,26 +34,12 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
     }
 
     if let response = connectionOptions.notificationResponse { AppDelegate.capture(response) }
-    dependencyProvider = RCTAppDependencyProvider()
-    reactNativeFactory = RCTReactNativeFactory(delegate: self)
     window = UIWindow(windowScene: windowScene)
-    
-    #if DEBUG
-    let devMenuConfiguration = RCTDevMenuConfiguration(
-      devMenuEnabled: true,
-      shakeGestureEnabled: true,
-      keyboardShortcutsEnabled: true
-    )
-    reactNativeFactory?.devMenuConfiguration = devMenuConfiguration
-    #endif
-    
-    reactNativeFactory?.startReactNative(
+    SilentHost.factory.startReactNative(
       withModuleName: "SilentScreenSyndrome",
       in: window,
       connectionOptions: connectionOptions
     )
-
-   
   }
 
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -64,6 +49,21 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
     RCTLinkingManager.scene(scene, continue: userActivity)
   }
+
+}
+
+final class SilentHost: RCTDefaultReactNativeFactoryDelegate {
+  private static let delegate = SilentHost()
+  static let factory: RCTReactNativeFactory = {
+    delegate.dependencyProvider = RCTAppDependencyProvider()
+    let factory = RCTReactNativeFactory(delegate: delegate)
+    #if DEBUG
+    factory.devMenuConfiguration = RCTDevMenuConfiguration(
+      devMenuEnabled: true, shakeGestureEnabled: true, keyboardShortcutsEnabled: true
+    )
+    #endif
+    return factory
+  }()
 
   override func bundleURL() -> URL? {
     #if DEBUG

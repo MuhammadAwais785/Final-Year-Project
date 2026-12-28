@@ -18,6 +18,8 @@ import {
   saveCachedProfiles,
 } from '../modules/m01_onboarding/authStore';
 import { clearLocalPin, migrateLocalPin } from '../modules/m01_onboarding/pinStore';
+import { StorageError } from '../storage/StorageGate';
+import { stopBackgroundSync } from '../modules/m08_sync/backgroundSync';
 
 const AuthContext = createContext(null);
 
@@ -29,6 +31,7 @@ export function AuthProvider({ children }) {
   const [profilesReady, setProfilesReady] = useState(false);
   const profileRevision = useRef(0);
   const [initializing, setInitializing] = useState(true);
+  const [storageFailed, setStorageFailed] = useState(false);
   const tokenRef = useRef(null);
   const guardianIdRef = useRef(null);
 
@@ -112,6 +115,7 @@ export function AuthProvider({ children }) {
     }
     tokenRef.current = null;
     setAuthToken(null);
+    stopBackgroundSync();
     setGuardian(null);
     setProfiles([]);
     setProfilesReady(false);
@@ -124,8 +128,9 @@ export function AuthProvider({ children }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  // Restore the saved session on launch. Offline errors keep the cached session.
+  // Publish the owner only after the encrypted profile cache and PIN are available.
   useEffect(() => {
+    if (storageFailed) return undefined;
     let active = true;
     (async () => {
       try {
@@ -134,13 +139,12 @@ export function AuthProvider({ children }) {
         if (!active || !saved) return;
 
         await migrateLocalPin(saved.guardian);
+        const cached = await loadCachedProfiles();
         if (!active) return;
         guardianIdRef.current = saved.guardian.id;
         tokenRef.current = saved.token;
         setAuthToken(saved.token);
         setGuardian(saved.guardian);
-        const cached = await loadCachedProfiles();
-        if (!active || tokenRef.current !== saved.token) return;
         const owned = cached.filter((p) => p?._id && (!p.guardian || p.guardian === saved.guardian.id));
         if (owned.length > 0) setProfiles(owned);
 
@@ -157,12 +161,14 @@ export function AuthProvider({ children }) {
         } catch {
           // The API client handles an invalid session for the active token.
         }
+      } catch {
+        if (active) setStorageFailed(true);
       } finally {
         if (active) setInitializing(false);
       }
     })();
     return () => { active = false; };
-  }, [refreshProfiles, setProfiles]);
+  }, [refreshProfiles, setProfiles, storageFailed]);
 
   const authenticate = useCallback(async (requestFn, data) => {
     const response = await requestFn(data);
@@ -203,9 +209,18 @@ export function AuthProvider({ children }) {
   }, []);
 
   const deleteAccount = useCallback(async (password) => {
+    const owner = guardianIdRef.current;
+    const profilesToRemove = profilesRef.current;
     await deleteMe(password);
+    if (!owner || guardianIdRef.current !== owner) return;
     logout({ remote: false, deleted: true });
+    await Promise.all(profilesToRemove.map((profile) => removeChildData(profile._id).catch(() => {})));
   }, [logout]);
+
+  if (storageFailed) return <StorageError retry={() => {
+    setInitializing(true);
+    setStorageFailed(false);
+  }} />;
 
   return (
     <AuthContext.Provider

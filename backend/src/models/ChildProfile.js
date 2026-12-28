@@ -127,9 +127,9 @@ async function updateForGuardian(id, guardianId, updates) {
 /**
  * Updates cosmetic Doctor avatar settings for one child (UC-6, BR-9).
  */
-async function updateAvatarForGuardian(id, guardianId, avatarInput) {
+async function updateAvatarForGuardian(id, guardianId, avatarInput, version) {
   const avatar = validateAvatarInput(avatarInput);
-  const { data, error } = await getSupabase()
+  const query = getSupabase()
     .from('child_profiles')
     .update({
       avatar_name: avatar.name,
@@ -143,13 +143,8 @@ async function updateAvatarForGuardian(id, guardianId, avatarInput) {
         avatar_stethoscope: avatar.appearance.stethoscope
       }),
       updated_at: new Date().toISOString()
-    })
-    .eq('id', id)
-    .eq('guardian_id', guardianId)
-    .select('*')
-    .maybeSingle();
-
-  throwIfSupabaseError(error);
+    });
+  const data = await writeOwnedProfile(query, id, guardianId, version, '*');
   return data ? toResponse(data) : null;
 }
 

@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { ACTIVITIES, LEVELS, SESSIONS } from '../../utils/constants';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 import { createClientId } from '../../utils/helpers';
@@ -23,9 +23,9 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 // The child's local total keeps earned stars even when play stops mid-round (BR-28).
 const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, partial, round, focused, contentBand, manualLevel }) => {
   const { stars, practiced, correct } = summarize(round);
-  const id = createClientId();
+  const id = round.clientId ?? createClientId();
   return {
-    clientId: round.clientId ?? (focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id),
+    clientId: !round.clientId && focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id,
     childId,
     activity,
     ...(BANDS.includes(contentBand) ? { contentBand } : {}),
@@ -51,7 +51,7 @@ const toAttempt = (sessionClientId, a) => ({
 
 const EMPTY = { sessions: [], attempts: [], earlier: [], levelArchive: [], trophyArchive: [], reportArchive: [] };
 
-// A damaged record reads as empty, so it can never block saving.
+// Refuse to overwrite a damaged queue with an empty history.
 async function read(childId) {
   const raw = await AsyncStorage.getItem(sessionsKey(childId));
   if (!raw) return EMPTY;
@@ -67,7 +67,7 @@ async function read(childId) {
       earlier: Array.isArray(s?.earlier) ? s.earlier : [],
     };
   } catch {
-    return EMPTY;
+    throw new Error('Invalid practice history');
   }
 }
 
@@ -116,10 +116,22 @@ async function writeHistory(childId, allSessions, attempts, stored, isActive) {
 export function saveSession(childId, input) {
   if (!childId) return Promise.reject(new Error('childId required'));
   if (!Object.values(ACTIVITIES).includes(input?.activity)) return Promise.reject(new Error('known activity required'));
+  return saveRecordedSession(childId, recordedSession(childId, input));
+}
+
+export function recordedSession(childId, input) {
+  const session = toSession(childId, input);
+  const attempts = (input.round.attemptLog ?? []).map((a) => toAttempt(session.clientId, a));
+  return { session, attempts };
+}
+
+export function saveRecordedSession(childId, { session, attempts }) {
+  if (session.childId !== childId || !session.clientId ||
+      attempts.some((row) => row.sessionClientId !== session.clientId)) throw new Error('Invalid round owner');
   return enqueue(childId, async () => {
     const stored = await read(childId);
-    const session = toSession(childId, input);
-    const attempts = (input.round.attemptLog ?? []).map((a) => toAttempt(session.clientId, a));
+    const saved = stored.sessions.find((row) => row.clientId === session.clientId);
+    if (saved || stored.trophyArchive.some(([id]) => id === session.clientId)) return saved || session;
     await writeHistory(childId, [...stored.sessions, session], [...stored.attempts, ...attempts], stored);
     return session;
   });

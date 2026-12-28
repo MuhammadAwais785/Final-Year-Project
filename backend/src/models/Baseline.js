@@ -226,6 +226,13 @@ async function saveForChild(guardianId, childId, input) {
   if (existing && existing.status === 'complete') {
     return toResponse(existing);
   }
+  if (existing && fields.status === 'incomplete') {
+    const answered = existing.responses.length;
+    if (answered > fields.responses.length ||
+        (answered === fields.responses.length && existing.attempts >= fields.attempts)) {
+      return toResponse(existing);
+    }
+  }
 
   if (fields.status === 'complete') {
     const latestCompleted = await findLatestCompleted(guardianId, childId);
@@ -240,10 +247,13 @@ async function saveForChild(guardianId, childId, input) {
       .from('baselines')
       .update({ ...fields, updated_at: new Date().toISOString() })
       .eq('id', existing.id)
+      .eq('status', 'incomplete')
+      .eq('updated_at', existing.updated_at)
       .select('*')
-      .single();
+      .maybeSingle();
 
     throwIfSupabaseError(error);
+    if (!data) throw httpError(409, 'Screening changed on another device');
     return toResponse(data);
   }
 
@@ -253,6 +263,7 @@ async function saveForChild(guardianId, childId, input) {
     .select('*')
     .single();
 
+  if (error?.code === '23505') throw httpError(409, 'Screening changed on another device');
   throwIfSupabaseError(error);
   return toResponse(data);
 }

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../storage/protectedStorage';
 import { LANGUAGES } from '../utils/constants';
 
 export const LANGUAGE_KEY = '@silent_screen/parent_language';

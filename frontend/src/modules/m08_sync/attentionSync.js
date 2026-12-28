@@ -4,7 +4,7 @@ import { toSyncPayload } from './syncPayload';
 
 // Read permission on every batch. The server counts new inserts, so replaying
 // an already delivered batch may legitimately acknowledge zero new rows.
-export async function syncAttention(childId, postSync) {
+export async function syncAttention(childId, postSync, onConfirmed) {
   let acknowledged = 0;
   let previous;
   for (;;) {
@@ -19,6 +19,7 @@ export async function syncAttention(childId, postSync) {
       throw new Error('Invalid attention sync acknowledgement');
     }
     await markAttentionSynced(childId, batch.map((row) => row.clientId));
+    onConfirmed?.(batch.length);
     acknowledged += batch.length;
     if (batch.length === pending.length) return acknowledged;
   }

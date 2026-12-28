@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../../storage/protectedStorage';
 import { NativeModules, Platform } from 'react-native';
 import { readChannel, registerChannel } from '../../../api/interventions';
 import { requestNotifications } from '../../../utils/permissions';

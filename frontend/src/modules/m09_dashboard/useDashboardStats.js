@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { subscribeProgress } from '../m08_sync/syncHistory';
 import { fetchReports } from '../../api/reports';
 import { attemptKey } from '../../../../backend/src/shared/practiceHistory';
 import { subscribeConsent } from '../m01_onboarding/consentStore';
@@ -108,8 +109,12 @@ export function useProgressRecords(childId, offline, includeDetails = false) {
       setSnapshot(null);
       setRequest((n) => n + 1);
     }) : null;
+    const unsubscribeProgress = subscribeProgress(childId, () => {
+      if (active) setRequest((n) => n + 1);
+    });
     refresh();
     return () => {
+      unsubscribeProgress();
       active = false;
       unsubscribe?.();
     };

@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { colourIds } from '../../../../backend/src/shared/colourCatalog';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 

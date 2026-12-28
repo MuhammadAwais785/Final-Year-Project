@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { SESSIONS } from '../../utils/constants';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 import { soundById } from './calmSounds';

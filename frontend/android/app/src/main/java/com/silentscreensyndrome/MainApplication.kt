@@ -17,6 +17,7 @@ class MainApplication : Application(), ReactApplication {
           add(AttentionCameraPackage())
           add(OfflineSpeechPackage())
           add(ParentNotificationsPackage())
+          add(SyncPackage())
         },
     )
   }

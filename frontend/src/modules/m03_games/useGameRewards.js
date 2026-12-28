@@ -17,12 +17,15 @@ export function useGameRewards(childId, activity, store = rewardStore) {
     return () => { mounted.current = false; };
   }, []);
 
-  const award = useCallback((stars, at) => {
-    if (!stars) return;
-    setVisitStars((total) => total + stars);
+  const award = useCallback((stars, at, checkpoint) => {
+    if (!stars && (!checkpoint || store !== rewardStore)) return;
+    if (stars) setVisitStars((total) => total + stars);
     if (!childId) return;
     const current = round.current;
-    store.addStars(childId, stars, at, activity).then((result) => {
+    const saved = store === rewardStore && checkpoint
+      ? store.addStars(childId, stars, at, activity, checkpoint)
+      : store.addStars(childId, stars, at, activity);
+    saved.then((result) => {
       if (mounted.current && current === round.current && result?.milestoneJustReached) setMilestone(true);
     }).catch(() => {
       if (mounted.current) setSaveFailed(true);

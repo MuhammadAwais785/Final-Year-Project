@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { AVATAR, isDefaultAppearance } from '../../../../backend/src/shared/avatarPolicy';
 import { loadCompletedHistory, loadInProgress } from '../m01_onboarding/baselineStore';
 import { loadConsent } from '../m01_onboarding/consentStore';

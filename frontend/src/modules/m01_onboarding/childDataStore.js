@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { forgetAvatar } from '../m02_avatar/avatarStore';
 import { removeColourMatches } from '../m03_games/colourMatchStore';
 import { removeReports } from '../m10_reports/reportCache';
@@ -10,7 +10,7 @@ import { removeBreakHistory } from '../m07_intervention/breakStore';
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
 // parent preferences, and every other child's records must remain untouched.
 const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards', 'play_rewards',
-  'stress', 'onboarding_sync_meta'];
+  'stress', 'onboarding_sync_meta', 'sync_log', 'helper'];
 const pendingPrefix = '@silent_screen/removed_child/';
 
 export async function removeChildData(id) {

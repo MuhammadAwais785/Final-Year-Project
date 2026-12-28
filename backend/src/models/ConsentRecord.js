@@ -121,8 +121,18 @@ async function findByChildAndVersion(guardianId, childId, version) {
  * Saves a versioned consent record for a child (FR-10, FR-16, BR-24).
  * Re-sending an already-stored version is idempotent for offline sync retries.
  */
-async function saveForChild(guardianId, childId, input) {
+async function saveForChild(guardianId, childId, input, expected) {
   const fields = validateConsentInput(input, childId);
+  if (expected !== undefined) {
+    if (!Number.isInteger(expected) || expected < 0 || !fields.version) throw badRequest('Invalid permission version');
+    const { data, error } = await getSupabase().rpc('sync_consent', {
+      p_guardian_id: guardianId, p_child_id: childId, p_expected: expected, p_choice: fields,
+    });
+    if (['PT409', '23505'].includes(error?.code)) throw httpError(409, 'Permissions changed on another device');
+    throwIfSupabaseError(error);
+    if (!data?.[0]) throw httpError(503, 'Permission update unavailable');
+    return toResponse(data[0]);
+  }
 
   for (let attempt = 0; attempt < MAX_VERSION_RETRIES; attempt += 1) {
     const latest = await findLatestByChild(guardianId, childId);

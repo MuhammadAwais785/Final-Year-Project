@@ -81,8 +81,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     attention.dismiss();
     if (next.earned) {
       const at = now();
-      award(next.earned, at);
-      receipt.recordTurn(next.earned, at);
+      receipt.recordTurn(next.earned, at, award);
     }
     if (childId && !round.misses.length) {
       recordColourChoice(childId, turn.target, id).catch(() => {

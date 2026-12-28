@@ -4,9 +4,22 @@ export const API_URL = 'https://final-year-project-bpzf.onrender.com/api';
 export const api = axios.create({ baseURL: API_URL, timeout: 10000 });
 
 let unauthorizedHandler = null;
+let tokenRevision = 0;
 
 export function setAuthToken(token) {
+  tokenRevision++;
   api.defaults.headers.common.Authorization = token ? `Bearer ${token}` : '';
+}
+
+export function acquireBackgroundToken(token) {
+  if (!token || unauthorizedHandler || api.defaults.headers.common.Authorization) return null;
+  setAuthToken(token);
+  const revision = tokenRevision;
+  const current = () => tokenRevision === revision && !unauthorizedHandler;
+  return {
+    current,
+    release() { if (tokenRevision === revision) setAuthToken(null); },
+  };
 }
 
 export function setUnauthorizedHandler(handler) {

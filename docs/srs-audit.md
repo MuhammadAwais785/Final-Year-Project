@@ -1,5 +1,7 @@
 # Silent Screen | SRS aur maujooda app
 
+**28 December 2026 · M-08 offline practice aur sync** — [Flow, faislay aur release ka order](module-8-sync.md) dekhein. Phone ki storage, game recovery, do phones ki edits, pending upload ki tasdeeq, battery pause aur Parent Portal ki history ka code update hua hai. Sirf source review hua hai. Tests aur native builds nahi chalaye. [SQL migration](../backend/supabase/module-8-sync.sql), API deploy aur asli phones par tasdeeq baqi hai.
+
 **28 December 2026 · M-07 recovery, alerts aur history** — [Recovery](../frontend/src/modules/m07_intervention/recovery.js) aur [Parent Portal](../frontend/src/modules/m07_intervention/alerts/ParentAlerts.js) ka code jor diya. [Setup aur verification](module-7-intervention.md) mein SRS ke faislay, SQL aur push settings hain. Sirf code review hua. Live expression model, Supabase migration, API deploy, Android aur iOS ki configuration aur device par tasdeeq baqi hain. Tests ya build nahi chalaye.
 
 **28 December 2026 · M-07 Phase 4** — [Calming sounds](../frontend/src/modules/m07_intervention/settings/CalmingSoundsScreen.js) mein parent har bachay ke liye 3 awaazon ka preview sun kar aik awaaz save kar sakta hai. Preview ki muddat filhaal 8 seconds rakhi hai. [Pasand](../frontend/src/modules/m07_intervention/settings/soundPreference.js) isi phone par rehti hai aur profile delete karne par saaf hoti hai. Break mein awaaz badalne se parent ki setting nahi badalti. Code parh kar review kiya. Tests, build aur phone par playback ki tasdeeq baqi hai.
@@ -320,8 +322,8 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-22 H | Offline play | Adhoora | Pehle se setup profile par local games, bundled speech models, baseline, goals, attempts, stars aur calming audio maujood hain. | Live expression model, airplane mode mein poora flow aur app band ho jane par mid-round recovery baqi hain. |
-| FR-23 H | Automatic sync | Adhoora | NetInfo, app active hone aur save par sync. Batches, retry, server response checks, duplicate IDs, pending count, manual retry aur initial restore. | Database SRS se alag hai. Har device ke edits merge karna, critical battery par pause, app band hone ki surat aur reconnect ke 60 seconds mein sync verify karna baqi. |
+| FR-22 H | Offline play | Adhoora | Setup ke baad local games, bundled speech, baseline, goals aur calming audio. Har save huay speech turn aur touch ya balloon ke earned stars ki [recovery](../frontend/src/modules/m03_games/roundRecovery.js) hai. | Live expression model, airplane mode aur app achanak band hone ke baad phone par recovery ki tasdeeq baqi hai. |
+| FR-23 H | Automatic sync | Adhoora | Save, reconnect, foreground, timer aur native background jobs. Do phones ki versions, server receipts, retry, 10% par battery pause aur per-child history ka [code](../frontend/src/modules/m08_sync) hai. | Supabase aur SRS ka farq, SQL aur deploy, 2 phones, background timing aur 60 seconds ka target verify karna baqi hai. |
 
 ### M-09 · Parent ki progress
 
@@ -367,7 +369,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-18 | Guided breathing | Doctor, circle, repeat, skip aur exit ke saath exercise ka mukammal ya adhoora hona phone par record hota hai. Ye bachay ki saans ka measurement nahi hai. |
 | UC-19 | Soothing media | Parent Portal mein Rain, Birds aur Ocean waves ka preview aur har profile ki apni pasand hai. Default Rain hai. Break mein mute, narm tone ka fallback aur bubbles hain. 10 seconds ki foreground playback ko filhaal mukammal gina hai. Pehle bhi ruk sakte hain. |
 | UC-20 | Parent alert | Sirf break ke dauran dobara musalsal high readings par check-in banta hai. Push mein naam ya readings nahi hotin. PIN ke baad apni profile ka record aur maujood round ki summary khulti hai. Provider ka qabool karna delivery ya read receipt ki tasdeeq nahi hai. |
-| UC-21 | Data sync | Pending upload, retry, initial restore aur sync status hain. Do phones ke conflicting edits baqi. |
+| UC-21 | Data sync | Versions dekh kar badla data restore hota hai. Dono phones par edit ho to cloud ka saved plan ya Doctor aur zyada mehdood permissions rakhi jati hain. Adhoora upload aur retry Parent Portal mein hain. |
 | UC-22 | Parent Portal | PIN gate aur background lock hain. Khuli screen par inactivity timer baqi. |
 | UC-23 | PIN verify karna | Account PIN, local hash, wrong-attempt lock aur password se reset ka flow hai. |
 | UC-24 | Dashboard dekhna | Selected child ke local aur remote records, charts, hints aur latest activity hain. |
@@ -398,7 +400,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-20 se BR-23 | Screening aur games mein mic local hai. Ghair wazeh jawab aur khamoshi ke liye score khaali hai. Accuracy ke liye sirf score walay sawal gine jate hain. Urdu classic sounds ki routing aur age-based calibration baqi hain. |
 | BR-24 se BR-27 | Camera opt-in, consent wapas lena aur 4 samples per second ka target hai. Stress ke liye alag valid expression signal aur device par privacy verification baqi hai. |
 | BR-28 se BR-31 | Pause, breathing, offline playback, preview, per-child sound aur easy return ka code hai. Manual break phone par rehta hai. Parent alert ke liye alag off switch nahi hai. Push ke liye sharing consent aur OS permission chahiye. Baghair setup ke portal mein banner aur setup ka rasta hai. |
-| BR-32 se BR-33 | App locally save karti hai aur HTTPS par server ke jawab ke baad synced mark karti hai. Low battery pause aur interruptions mein data integrity ka proof baqi. |
+| BR-32 se BR-33 | Local encrypted save, HTTPS, har batch ki receipt aur kam battery par pause ka code hai. Interrupted uploads aur privacy ki phone par tasdeeq baqi hai. |
 | BR-34 se BR-36 | PIN hash, lockout, background lock, account ownership aur gentle alerts hain. Inactivity timeout aur dashboard timestamp baqi. Sync card par last sync alag hai. |
 | BR-37 se BR-38 | [Shared scoring](../backend/src/shared/speechScoring.js) parent ki madad aur hints ko independent credit se alag rakhta hai. Har haftay ki vocabulary aur pehli baar mastery ki tareekh alag hain. Mood map ke liye consent aur real session data chahiye. |
 | BR-39 se BR-41 | Parent export initiate karta hai. Section controls, mood inclusion ki choice, expiry, file share/print aur channel/time history baqi. |
@@ -411,7 +413,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 3. **Weekly Words aur game totals** — [Goal progress](../backend/src/shared/goalProgress.js) mein app ka pehchana hua lafz haftay mein aik baar gina jata hai. Hint ya retry par bhi Weekly Words ka credit mil sakta hai. [Server ki vocabulary](../backend/src/services/analyticsService.js) mein bina madad ke alag lafz hain. Aam game totals aur accuracy mein repeat sawal reh sakte hain.
 4. **Level aur hint** — [Level rule](../backend/src/shared/levelProgress.js) har poore round mein har target ki pehli koshish dekhta hai, ghair wazeh recording skip hoti hai. [SpeechGameScreen.js](../frontend/src/modules/m03_games/SpeechGameScreen.js) objects aur colours ke IDs profile ki umar aur current level se leta hai. Parent reports mein hint ke saath ki gayi koshishein gini jati hain. Sirf hint dekh kar round chhorne ki tafseel local attempt mein rehti hai.
 5. **Local stars aur report** — Partial round se answer stars milte hain. Touch aur Balloon ke naye reward records se period ke stars milte hain. In ka speech score, minutes aur level par asar nahi. Purane local stars aur bina sync huay records doosre phone par missing ho sakte hain.
-6. **Bachay ka data** — [authStore.js](../frontend/src/modules/m01_onboarding/authStore.js) mein session token aur cached profiles, aur [sessionStore.js](../frontend/src/modules/m03_games/sessionStore.js) mein practice records JSON ki surat mein AsyncStorage mein hain. SRS ki local encryption layer nahi mili. Secure storage, logout/account switch, consent withdrawal aur temporary PDF deletion ko real child data se pehle verify karein.
+6. **Bachay ka data** — [Storage adapter](../frontend/src/storage/protectedStorage.js) session token, cached profiles, permissions aur practice ki local values encrypt karta hai. Storage keys aur export ki hui PDF files is layer se bahar hain. Purani installation ki migration, logout, account switch, consent withdrawal aur temporary PDF cleanup ko asal data se pehle verify karein.
 
 ## 8. Quality, privacy aur device checks
 
@@ -420,8 +422,8 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 | ID | Kya check hoga | Maujooda surat |
 | --- | --- | --- |
 | REL-1 | Airplane mode mein games, speech, vision aur breaks | Offline speech aur calming sounds ka code hai. Live expression model aur airplane mode mein poore flow ki tasdeeq baqi hai. |
-| REL-2 | 100 interrupted sync cycles mein bina server confirmation koi local record delete na ho | Client batch response counts check karta hai. Duplicate retries aur har record ki receipt verify karni hai. |
-| REL-3 | Restart par 2 seconds mein aakhri saved state | Screening resume hai. Game save exit/end par hai. Sudden app kill se pehle har prompt ka checkpoint nahi mila. |
+| REL-2 | 100 interrupted sync cycles mein bina server confirmation koi local record delete na ho | Server batch ke IDs aur bachay ki tasdeeq karta hai. Client ko poori receipt chahiye. 100 cycles ka saboot baqi hai. |
+| REL-3 | Restart par 2 seconds mein aakhri saved state | Screening resume aur game ke saved turns ki recovery hai. Adhoori recording save nahi hoti. Phone par waqt measure karna hai. |
 | USE-1 | 3 taps tak activity aur 5 mein se 4 users bina madad shuru kar sakein | Configured Home se short path hai. Single aur multiple profiles ke saath usability check baqi. |
 | USE-2 | Child actions par icons aur contrast kam az kam 4.5:1 | Artwork aur icons lage hain. Urdu, large text, accessibility aur contrast measure karna hai. |
 | USE-3 | Urdu/English switch par restart ya data loss na ho | Parent switch hai. Saved child ki language badalne ka poora flow baqi. |
@@ -431,7 +433,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 | PER-4 | Internet lautne ke 60 seconds mein sync | Reconnect handler hai. Real network aur server delay measure karna hai. |
 | PER-5 | Speech aur vision saath chalay to RAM 500 MB tak, 30 minutes mein battery 15% tak | Dono modules saath chala kar profiling baqi. |
 | SEC-1 | Network mein raw voice aur face ke 0 bytes | Code mein intended local processing hai. Traffic aur local file inspection baqi. |
-| SEC-2 | Child data local aur server par AES-256 encryption at rest | Local JSON stores mein app ki encryption nahi mili. Server ki deployed setting verify nahi ki gayi. |
+| SEC-2 | Child data local aur server par AES-256 encryption at rest | Local values ke liye AES-256-GCM, Android Keystore aur iOS Keychain ka code hai. Device, PDF cache aur deployed server ki tasdeeq baqi hai. |
 | SEC-3 | Har parent route PIN ke peechay, 5 failures par temporary lock | Gate aur lock hain. Inactivity, reset, alternate routes aur background return check karein. |
 | MNT-1 | M-01 se M-10 alag samajh aur check ho sakein | Module folders, helpers aur tests hain. Har integration independently testable hai ya nahi verify karein. |
 | MNT-2 | Content agli sync par mile, app release ki zaroorat na ho | Game sets aur media app ke saath bundled hain. Admin publishing aur client update baqi. |
@@ -458,7 +460,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 
 Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 
-1. **Child data ki hifazat** — Token ko secure storage aur child records ko encrypted local store mein le jayein. Account switch, consent withdrawal aur old reports ki cleanup verify karein.
+1. **Child data ki hifazat** — Encrypted upgrade, account switch, consent withdrawal aur purani reports ki cleanup phone par verify karein.
 2. **Speech aur calibration** — Phase 5 ke Speech check mein consent ke saath dono zabanon ke short sounds, lafz, false accepts, coverage, response delay aur offline sync phone par check karein. [Calibration guide](../frontend/src/modules/m04_speech_ai/AI_TEST_PLAN.md) mein data aur validation ka tareeqa hai.
 3. **Guided setup aur baseline** — Local voice assessment aur pehla sound level jud gaye. Section 3 ka rollout aur dono zabanon mein phone verification baqi hain.
 4. **Practice aur rewards** — Star map, hints, unlock, stickers aur Trophy Room ka phone par jaiza lein. Sounds ka expert review aur live sync ki tasdeeq baqi hai.

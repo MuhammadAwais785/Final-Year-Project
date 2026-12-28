@@ -218,7 +218,7 @@ function PortalRoute({ navigation, route, syncChild, syncStatus }) {
 }
 
 export default function AppNavigator() {
-  const { guardian, profiles, initializing, markPinConfigured } = useAuth();
+  const { guardian, profiles, initializing, markPinConfigured, refreshProfiles } = useAuth();
   const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
   const { child, clearChildren } = useChildProfile();
   const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
@@ -268,7 +268,7 @@ export default function AppNavigator() {
     if (!guardian) clearChildren();
   }, [guardian, clearChildren]);
 
-  const { syncChild, statuses } = useOfflineSync(guardian?.id, childIds);
+  const { syncChild, statuses } = useOfflineSync(guardian?.id, childIds, profiles, refreshProfiles);
   const runSync = useCallback(() => syncChild(child?._id, true), [syncChild, child?._id]);
   const selectedStatus = statuses[child?._id];
 

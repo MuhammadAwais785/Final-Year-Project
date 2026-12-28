@@ -1,187 +1,14 @@
-import { getChildGameProgress, getChildGameSessions } from '../../api/games';
-import { PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
-import { attentionMode } from '../../../../backend/src/shared/attentionPolicy';
-import {
-  getChildAvatar,
-  getChildBaselines,
-  getChildConsent,
-  getChildGoals,
-  saveChildAvatar,
-  saveChildBaseline,
-  saveChildConsent,
-  saveChildGoals,
-} from '../../api/profiles';
-import { syncData } from '../../api/sync';
-import { sameGoals } from '../m01_onboarding/goalPlan';
-import { canStartNewBaseline } from '../m01_onboarding/baseline';
-import * as defaultBaselineStore from '../m01_onboarding/baselineStore';
-import * as defaultConsentStore from '../m01_onboarding/consentStore';
-import * as defaultGoalsStore from '../m01_onboarding/goalsStore';
-import * as defaultAvatarStore from '../m02_avatar/avatarStore';
-import * as defaultPlayRewards from '../m03_games/playRewardStore';
-import * as defaultRewardStore from '../m03_games/rewardStore';
-import * as defaultSessionStore from '../m03_games/sessionStore';
-import * as defaultStressStore from '../m05_vision_ai/stressStore';
-import * as defaultBreakStore from '../m07_intervention/breakStore';
-import { syncAttention } from './attentionSync';
-import { toSyncPayload } from './syncPayload';
-import { fingerprint as keys, pendingCompletions, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
+import { syncChildConsent } from './consentSync';
+import { syncChildDetails } from './profileSync';
+import { syncChildSessions } from './progressUpload';
+import { checkActive } from './syncGuard';
+import { getPendingCount, readSyncMeta } from './pendingSync';
 import { isNetworkError } from './syncResult';
 
+export { toSyncPayload } from './syncPayload';
+export { syncChildSessions };
+
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function checkActive(isActive) {
-  if (isActive && !isActive()) throw new Error('Sync no longer active');
-}
-
-// Recheck after awaits so logout or an account change stops subsequent requests.
-function guardedApi(api, isActive) {
-  if (!isActive) return api;
-  return Object.fromEntries(Object.entries(api).map(([name, call]) => [name, async (...args) => {
-    checkActive(isActive);
-    const response = await call(...args);
-    checkActive(isActive);
-    return response;
-  }]));
-}
-
-export { toSyncPayload };
-
-// Keep attempts with their sessions. The API limits each collection independently.
-function nextBatch({ sessions, attempts, stressSummaries, breakEvents, playRewards }) {
-  const grouped = new Map();
-  for (const attempt of attempts) {
-    const id = attempt.sessionClientId;
-    if (!grouped.has(id)) grouped.set(id, []);
-    grouped.get(id).push(attempt);
-  }
-  const batch = {
-    sessions: [], attempts: [],
-    stressSummaries: stressSummaries.slice(0, 500),
-    breakEvents: breakEvents.slice(0, 250),
-    playRewards: playRewards.slice(0, 250),
-  };
-  for (const session of sessions.slice(0, 250)) {
-    const answers = grouped.get(session.clientId) || [];
-    if (answers.length > 2500) throw new Error('Session exceeds the API attempt limit');
-    if (batch.attempts.length + answers.length > 2500) break;
-    batch.sessions.push(session);
-    batch.attempts.push(...answers);
-  }
-  return batch;
-}
-
-// The server returns counts of new rows. Replaying previously accepted IDs can return zero.
-function assertAcknowledgement(ack, batch) {
-  const valid = (count, rows) => Number.isInteger(count) && count >= 0 && count <= rows.length;
-  if (!valid(ack?.synced, batch.sessions) ||
-    (batch.attempts.length && !valid(ack.syncedAttempts, batch.attempts)) ||
-    (batch.stressSummaries.length && !valid(ack.syncedStressSummaries, batch.stressSummaries)) ||
-    (batch.playRewards.length && !valid(ack.syncedPlayRewards, batch.playRewards)) ||
-    (batch.breakEvents.length && !valid(ack.syncedBreakEvents, batch.breakEvents))) {
-    throw new Error('Missing or invalid sync acknowledgement');
-  }
-}
-
-export async function syncChildSessions(childId, {
-  sessionStore = defaultSessionStore,
-  playRewardStore = defaultPlayRewards,
-  stressStore = defaultStressStore,
-  breakStore = defaultBreakStore,
-  postSync = syncData,
-  isActive,
-} = {}) {
-  if (!childId) return { synced: 0, skipped: true };
-  const totals = { synced: 0, syncedAttempts: 0, syncedStressSummaries: 0, skipped: true };
-  let more;
-  let previousBatch;
-  do {
-    checkActive(isActive);
-    const pending = await readPendingProgress(childId, { sessionStore, stressStore, breakStore, playRewardStore });
-    const batch = nextBatch(pending);
-    const { sessions, stressSummaries, breakEvents, playRewards } = batch;
-    if (!sessions.length && !stressSummaries.length && !breakEvents.length && !playRewards.length) break;
-    const firstIds = JSON.stringify([sessions[0]?.clientId, stressSummaries[0]?.clientId, breakEvents[0]?.clientId, playRewards[0]?.clientId]);
-    if (firstIds === previousBatch) throw new Error('Could not update the local sync queue');
-    previousBatch = firstIds;
-    more = sessions.length < pending.sessions.length || stressSummaries.length < pending.stressSummaries.length ||
-      breakEvents.length < pending.breakEvents.length || playRewards.length < pending.playRewards.length;
-
-    checkActive(isActive);
-    const response = await postSync(toSyncPayload(batch));
-    checkActive(isActive);
-    const ack = response?.data;
-    assertAcknowledgement(ack, batch);
-    if (sessions.length) {
-      await sessionStore.markSynced(childId, sessions.map((item) => item.clientId), isActive);
-      checkActive(isActive);
-    }
-    if (stressSummaries.length) {
-      await stressStore.markStressSynced(childId, stressSummaries.map((item) => item.clientId));
-    }
-    if (playRewards.length) {
-      await playRewardStore.markPlaySynced(childId, playRewards.map((item) => item.clientId));
-      totals.syncedPlayRewards = (totals.syncedPlayRewards || 0) + ack.syncedPlayRewards;
-    }
-    if (breakEvents.length) {
-      const ids = breakEvents.map((item) => item.clientId);
-      const dismissed = breakEvents.filter((item) => item.acknowledgedAt).map((item) => item.clientId);
-      if (dismissed.length) await breakStore.markBreaksSynced(childId, ids, dismissed);
-      else await breakStore.markBreaksSynced(childId, ids);
-      totals.syncedBreakEvents = (totals.syncedBreakEvents || 0) + (ack.syncedBreakEvents ?? 0);
-    }
-    totals.skipped = false;
-    totals.synced += ack.synced;
-    totals.syncedAttempts += ack.syncedAttempts ?? 0;
-    totals.syncedStressSummaries += ack.syncedStressSummaries ?? 0;
-  } while (more);
-  // Send these separately so a stale camera permission cannot reject a
-  // completed speech round. Re-read permission before each bounded batch.
-  checkActive(isActive);
-  const attentionCount = await syncAttention(childId, guardedApi({ postSync }, isActive).postSync);
-  if (attentionCount) {
-    totals.skipped = false;
-    totals.acknowledgedAttention = attentionCount;
-  }
-  return totals.skipped ? { synced: 0, skipped: true } : totals;
-}
-
-const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
-  saved.version === record.version && saved.audioLocalAllowed === record.audioLocalAllowed &&
-  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed &&
-  attentionMode(saved) === attentionMode(record);
-
-// Reconcile choices before sending any camera-derived data. A response to a retried
-// version can contain an earlier save from a different phone.
-async function syncChildConsent(childId, {
-  consentStore = defaultConsentStore,
-  api: source = { getChildConsent, saveChildConsent },
-  isActive,
-} = {}) {
-  const api = guardedApi(source, isActive);
-  const meta = await readSyncMeta(childId);
-  const local = await consentStore.loadConsent(childId);
-  if (local && meta.consentFingerprint !== keys.consent(local)) {
-    let pending = local;
-    const result = await api.saveChildConsent(childId, pending);
-    if (!confirmsChoices(pending, result?.data?.consent)) {
-      const latest = await api.getChildConsent(childId);
-      pending = await consentStore.resolveConsentConflict(childId, local, latest?.data?.consent);
-      if (!pending) throw new Error('Permissions changed during sync.');
-      const retry = await api.saveChildConsent(childId, pending);
-      if (!confirmsChoices(pending, retry?.data?.consent)) throw new Error('Permission sync was not confirmed.');
-    }
-    await writeSyncMeta(childId, { ...meta, consentFingerprint: keys.consent(pending) });
-    return true;
-  }
-
-  const res = await api.getChildConsent(childId);
-  const remote = res?.data?.consent;
-  if (remote && await consentStore.restoreConsent(childId, remote, local)) {
-    await writeSyncMeta(childId, { ...meta, consentFingerprint: keys.consent(remote) });
-  }
-  return false;
-}
 
 export async function syncChildOnboarding(childId, deps) {
   if (!childId) return { syncedOnboarding: false };
@@ -190,229 +17,34 @@ export async function syncChildOnboarding(childId, deps) {
   return { syncedOnboarding: changed || details.syncedOnboarding };
 }
 
-async function syncBaselines({ childId, baselineStore, api, meta, confirm, isActive }) {
-  const history = baselineStore.loadCompletedHistory
-    ? await baselineStore.loadCompletedHistory(childId)
-    : [await baselineStore.loadLastCompleted(childId)].filter(Boolean);
-  const draft = await baselineStore.loadInProgress(childId);
-  const pending = pendingCompletions(history, meta);
-  if (draft && !history.some((record) => record.baselineId === draft.baselineId) &&
-    keys.inProgress(draft) !== meta.inProgressBaselineFingerprint) pending.push(draft);
-
-  for (const record of pending) {
-    const saved = (await api.saveChildBaseline(childId, record))?.data?.baseline;
-    if (saved?.childId !== childId || saved.baselineId !== record.baselineId) {
-      throw new Error('Baseline sync was not confirmed');
-    }
-    if (record === draft) await confirm('inProgressBaselineFingerprint', keys.inProgress(record));
-    else await confirm('completedBaselineFingerprint', keys.completed(record));
-  }
-
-  // Backfill phones that used to keep only the latest completion, as well as new installs.
-  const refreshHistory = baselineStore.restoreCompletedHistory &&
-    (!meta.baselineHistoryRestored || (history.length && canStartNewBaseline(history[0])));
-  if (!api.getChildBaselines || (!refreshHistory && (history.length || draft))) return;
-  const { data } = await api.getChildBaselines(childId) || {};
-  if (!data) return;
-  const records = [...(data.baselines || []), data.latestCompleted].filter((item) => item?.status === 'complete');
-  const open = data.inProgress;
-  if (records.some((item) => item.childId !== childId) || (open && open.childId !== childId)) {
-    throw new Error('Baseline child mismatch');
-  }
-
-  // Do not mark answers made during the request as uploaded.
-  const latest = await baselineStore.loadLastCompleted(childId);
-  if (latest?.baselineId !== history[0]?.baselineId) return;
-  checkActive(isActive);
-  if (records.length && baselineStore.restoreCompletedHistory) {
-    const merged = await baselineStore.restoreCompletedHistory(childId, records);
-    const newest = merged[0];
-    if (records.some((item) => item.baselineId === newest.baselineId)) {
-      meta.completedBaselineFingerprint = keys.completed(newest);
-    }
-  } else if (data.latestCompleted?.status === 'complete' && !latest) {
-    await baselineStore.saveBaseline(data.latestCompleted);
-    meta.completedBaselineFingerprint = keys.completed(data.latestCompleted);
-  }
-  if (Array.isArray(data.baselines)) meta.baselineHistoryRestored = true;
-
-  if (draft || open?.status !== 'incomplete') return;
-  checkActive(isActive);
-  if (baselineStore.restoreDraft) {
-    if (!await baselineStore.restoreDraft(childId, open)) return;
-  } else {
-    if (await baselineStore.loadInProgress(childId)) return;
-    await baselineStore.saveBaseline(open);
-  }
-  meta.inProgressBaselineFingerprint = keys.inProgress(open);
-}
-
-// Mastery can predate the active goal. Restore all pages once, compacting
-// older scored rounds as they leave the full 200-session cache.
-async function restorePractice(childId, api, sessionStore, isActive) {
-  const limit = 200;
-  let offset = 0;
-  const pageEnds = new Set();
-  while (true) {
-    const { data } = await api.getChildGameSessions(childId, { limit, offset, includeAttempts: true });
-    checkActive(isActive);
-    const sessions = data?.sessions;
-    if (!Array.isArray(sessions) || sessions.some((s) => !s?.clientId || s.childId !== childId)) {
-      throw new Error('Invalid session history');
-    }
-    const hasAttempts = Array.isArray(data.attempts);
-    const pageIds = new Set(sessions.map((s) => s.clientId));
-    if (hasAttempts && data.attempts.some((a) => !pageIds.has(a?.sessionClientId) ||
-        !a.promptId || !Number.isFinite(a.at))) throw new Error('Invalid session attempts');
-    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : [], isActive);
-    checkActive(isActive);
-    const last = sessions[sessions.length - 1];
-    if (!hasAttempts || !data.pagination?.hasMore) return hasAttempts;
-    if (!last || pageEnds.has(last.clientId) || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
-    pageEnds.add(last.clientId);
-    offset += sessions.length;
-  }
-}
-
-async function syncAvatar({ childId, avatarStore, api, meta, confirm, isActive }) {
-  if (!avatarStore?.loadSavedAvatar || !api.getChildAvatar || !api.saveChildAvatar) return;
-  const localAvatar = await avatarStore.loadSavedAvatar(childId);
-  if (localAvatar) {
-    const fingerprint = keys.avatar(localAvatar);
-    if (meta.avatarFingerprint !== fingerprint) {
-      const saved = (await api.saveChildAvatar(childId, localAvatar))?.data;
-      // A name-only edit from a legacy record can return an outfit already
-      // saved on another phone. Confirm the fields sent before adopting it.
-      const preservedLook = localAvatar.appearance === undefined && saved?.avatar?.appearance !== undefined;
-      const echoed = preservedLook ? { ...saved.avatar, appearance: undefined } : saved?.avatar;
-      if (!echoed || saved.childId !== childId || keys.avatar(echoed) !== fingerprint) {
-        throw new Error('Avatar sync was not confirmed');
-      }
-      if (preservedLook) {
-        await avatarStore.saveAvatar(childId, saved.avatar, { expected: localAvatar, isActive });
-      }
-      await confirm('avatarFingerprint', keys.avatar(saved.avatar));
-    }
-  } else if (!meta.avatarFingerprint) {
-    const avatarRes = await api.getChildAvatar(childId);
-    if (avatarRes?.data?.childId && avatarRes.data.childId !== childId) throw new Error('Avatar child mismatch');
-    const remoteAvatar = avatarRes?.data?.avatar;
-    if (remoteAvatar) {
-      if (keys.avatar(remoteAvatar) !== keys.avatar(defaultAvatarStore.DEFAULT_AVATAR)) {
-        checkActive(isActive);
-        await avatarStore.saveAvatar(childId, remoteAvatar, { expected: null, isActive });
-      }
-      meta.avatarFingerprint = keys.avatar(remoteAvatar);
-    }
-  }
-}
-
-async function syncChildDetails(
-  childId,
-  {
-    goalsStore = defaultGoalsStore,
-    baselineStore = defaultBaselineStore,
-    avatarStore = defaultAvatarStore,
-    rewardStore = defaultRewardStore,
-    playRewardStore = defaultPlayRewards,
-    sessionStore = defaultSessionStore,
-    isActive,
-    api: source = {
-      getChildAvatar,
-      saveChildAvatar,
-      getChildGoals,
-      saveChildGoals,
-      getChildBaselines,
-      saveChildBaseline,
-      getChildGameProgress,
-      getChildGameSessions,
-    },
-  } = {},
-) {
-  if (!childId) return { syncedOnboarding: false };
-
-  const meta = await readSyncMeta(childId);
-  const api = guardedApi(source, isActive);
-  const nextMeta = { ...meta };
-  let updated = false;
-  // Persist each successful upload even if the next endpoint is unavailable.
-  const confirm = async (field, value) => {
-    checkActive(isActive);
-    nextMeta[field] = value;
-    await writeSyncMeta(childId, nextMeta);
-    updated = true;
-  };
-
-  const localGoals = await goalsStore.getGoals(childId, { strict: true });
-  if (Array.isArray(localGoals)) {
-    const fingerprint = keys.goals(localGoals);
-    if (meta.goalsFingerprint !== fingerprint) {
-      const saved = (await api.saveChildGoals(childId, localGoals))?.data?.goals;
-      if (!sameGoals(localGoals, saved)) {
-        throw new Error('Goal sync was not confirmed');
-      }
-      await confirm('goalsFingerprint', fingerprint);
-    }
-  } else {
-    const res = await api.getChildGoals(childId);
-    const remoteGoals = res?.data?.goals;
-    if (Array.isArray(remoteGoals) && remoteGoals.length > 0 && !(await goalsStore.getGoals(childId, { strict: true }))) {
-      checkActive(isActive);
-      await goalsStore.saveGoals(childId, remoteGoals, { expected: null });
-      nextMeta.goalsFingerprint = keys.goals(remoteGoals);
-    }
-  }
-
-  await syncBaselines({ childId, baselineStore, api, meta: nextMeta, confirm, isActive });
-
-  await syncAvatar({ childId, avatarStore, api, meta: nextMeta, confirm, isActive });
-
-  if ((!meta.rewardsRestored || !meta.playRewardsRestored) && api.getChildGameProgress) {
-    const { data } = await api.getChildGameProgress(childId, { tzOffsetMinutes: -new Date().getTimezoneOffset() });
-    if (data?.childId && data.childId !== childId) throw new Error('Reward profile mismatch');
-    if (!meta.playRewardsRestored && Array.isArray(data?.playRewards)) {
-      checkActive(isActive);
-      await playRewardStore.restorePlayRewards(childId, data.playRewards, isActive);
-      nextMeta.playRewardsRestored = true;
-    }
-    if (!meta.rewardsRestored && rewardStore?.getRewards && Number.isInteger(data?.totalStars)) {
-      const localRewards = await rewardStore.getRewards(childId);
-      if (data.totalStars > 0 && !localRewards?.totalStars) {
-        checkActive(isActive);
-        await rewardStore.restoreRewards(childId, data, Date.now(), isActive);
-      }
-      nextMeta.rewardsRestored = true;
-    }
-  }
-
-  // Rebuild older compact goal records once from the original attempts.
-  // Only a complete restore earns the checkpoint. A retry merges by record ID.
-  if (meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    if (await restorePractice(childId, api, sessionStore, isActive)) {
-      nextMeta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
-    }
-  }
-
-  checkActive(isActive);
-  await writeSyncMeta(childId, nextMeta);
-  return { syncedOnboarding: updated };
-}
-
 /**
  * Syncs unsynced sessions and onboarding records for all provided child ids.
  */
 export async function syncAllChildren(childIds, deps = {}) {
   const ids = Array.from(new Set((childIds || []).filter(Boolean)));
   let totalSynced = 0;
-  const onboarding = { ...deps.onboardingDeps, isActive: deps.isActive };
+  let skipped = 0;
+
   for (const childId of ids) {
     checkActive(deps.isActive);
+    const revisions = await deps.readChanges?.(childId);
+    checkActive(deps.isActive);
+    if (revisions && deps.periodic) {
+      const { cloud } = await readSyncMeta(childId);
+      if (cloud && Object.keys(revisions).every((field) => cloud[field] === revisions[field]) &&
+          await getPendingCount(childId) === 0) {
+        skipped++;
+        continue;
+      }
+    }
+    const onboarding = { ...deps.onboardingDeps, isActive: deps.isActive, revisions,
+      checkPower: deps.checkPower, onConfirmed: deps.onConfirmed, onConflict: deps.onConflict };
     if (!deps.sessionsOnly) await syncChildConsent(childId, onboarding);
     const result = await syncChildSessions(childId, deps);
     totalSynced += result.synced || 0;
     if (!deps.sessionsOnly) await syncChildDetails(childId, onboarding);
   }
-  return { synced: totalSynced };
+  return skipped && skipped === ids.length ? { synced: 0, skipped: true } : { synced: totalSynced };
 }
 
 function transient(error) {
@@ -434,7 +66,8 @@ export async function syncWithRetry(childIds, {
         onUnauthorized?.();
         return { synced: 0, unauthorized: true };
       }
-      if (attempt >= maxRetries || !transient(error)) return { synced: 0, failed: true, error };
+      const conflict = error?.response?.status === 409 && deps.readChanges && attempt === 0;
+      if (attempt >= maxRetries || (!conflict && !transient(error))) return { synced: 0, failed: true, error };
       await sleep(baseDelayMs * (2 ** attempt));
     }
   }

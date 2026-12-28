@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { sameAvatar } from '../../../../backend/src/shared/avatarPolicy';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 import { validateAvatar } from './validateAvatar';
