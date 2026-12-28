@@ -1,0 +1,95 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.06fr;
+  width: min(1000px, 92%);
+  margin-block: clamp(32px, 8vh, 100px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  box-shadow: 0 18px 56px #1534460c;
+  overflow: hidden;
+}
+.auth-art {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 40px 28px 24px;
+  background: linear-gradient(155deg, #edf9f7, #d4efeb);
+}
+.auth-art p:first-child { font-size: 14px; font-weight: 700; color: var(--teal); }
+.auth-art p:first-child:lang(en) { text-transform: uppercase; letter-spacing: 1.8px; font-size: 12px; }
+.auth-art h2 { text-transform: none; margin-block: 8px; font-size: clamp(28px, 3vw, 38px); }
+.auth-art h2:lang(ur), .auth-form h1:lang(ur) { letter-spacing: normal; }
+.auth-art p { max-width: 355px; color: #385863; }
+.auth-art img { width: min(88%, 320px); margin-top: 26px; aspect-ratio: 1; object-fit: contain; }
+.auth-form {
+  min-width: 0;
+  align-self: center;
+  padding: clamp(30px, 4.5vw, 58px);
+}
+.auth-form > p { color: var(--muted); margin-top: 6px; }
+.auth-form h1:focus { outline: none; }
+.auth-form .notice { background: #e7f6f4; color: #135764; border-radius: 12px; padding: 12px 16px; margin-top: 16px; }
+.auth-form fieldset {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  border: 0;
+  margin: 26px 0 0;
+  padding: 0;
+}
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label, .password-box button, .sign-out { font-size: 14px; font-weight: 700; }
+.field input { padding: 12px 14px; min-height: 48px; font: 16px/1.5 Jakarta, Nastaliq, sans-serif; }
+.field input:read-only { color: var(--muted); background: #f5f8fa; }
+.field input[name="code"] { letter-spacing: .35em; font-weight: 700; }
+.field > input, .password-box { border: 1px solid #bcd0d6; border-radius: 12px; }
+.field > input:focus, .password-box:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px #07697924; }
+.field > input[aria-invalid="true"], .password-box:has([aria-invalid="true"]) { border-color: #af3440; }
+.password-box { display: flex; }
+.password-box button { color: var(--teal); padding-inline: 14px; }
+.auth-form small { color: var(--muted); margin-top: -10px; }
+.auth-form [role="alert"] { color: #a92b3b; font-size: 14px; }
+.primary {
+  background: var(--teal);
+  color: white;
+  font-weight: 700;
+  min-height: 50px;
+  border-radius: 12px;
+  padding: 8px 18px;
+  margin-top: 8px;
+}
+.primary:enabled:hover { background: #055361; }
+.auth-form button:disabled { cursor: wait; opacity: .65; }
+.auth-form .link { min-height: 40px; font-size: 14px; }
+.recovery-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
+.auth-state { max-width: 480px; padding: 32px; margin-block: 12vh; text-align: center; }
+.auth-state .primary { margin-top: 20px; }
+
+.bar { flex-wrap: wrap; padding-block: 12px; }
+.sign-out { border-radius: 10px; padding: 7px 14px; min-height: 42px; border: 1px solid #c9dbdf; color: var(--teal); }
+.sign-out:hover { background: #edf6f7; }
+.access-list bdi { font: 14px/1.55 Jakarta, sans-serif; }
+.access-list { margin: 26px 0; overflow: auto; }
+.access-list table { width: 100%; border-collapse: collapse; text-align: start; }
+.access-list th, .access-list td { padding: 16px 22px; text-align: start; }
+.access-list th { color: var(--muted); background: #f9fbfc; font-size: 14px; }
+.access-list td { border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.access-list time { color: var(--muted); }
+
+@media (max-width: 800px) {
+  .auth-layout { grid-template-columns: minmax(0, 1fr); max-width: 500px; margin-block: 24px; border-radius: 20px; }
+  .auth-art { display: none; }
+  .auth-form { padding: clamp(20px, 6vw, 36px); }
+  .access-list th, .access-list td { padding: 12px 8px; font-size: 13px; }
+  .access-list bdi { font-size: 13px; }
+}
+@media (max-width: 520px) {
+  .bar:has(.sign-out) strong { display: none; }
+  .sign-out { padding-inline: 10px; }
+  .access-list { margin-top: 16px; }
+  .access-list table { table-layout: fixed; }
+  .access-list th:nth-child(2) { width: 38%; }
+}

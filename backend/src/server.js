@@ -27,6 +27,9 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
 app.use(securityHeaders);
+// The admin SPA uses a same-origin proxy and an HTTP-only session cookie.
+// Keep it outside the mobile API's CORS and request parsing policies.
+app.use('/api/admin', require('./routes/adminRoutes'));
 app.use(cors({ origin: parseCorsOrigin(process.env.CLIENT_ORIGIN) }));
 app.use(express.json({ limit: '1mb' }));
 

@@ -7,8 +7,8 @@ The project has three parts.
 
 - **Frontend** runs the React Native application on Android and iOS.
 - **Backend** provides the REST API and storage with Node.js, Express and Supabase.
-- **[Admin](Admin/README.md)** is a React web application for browsing the included
-  English and Urdu word library. It currently provides a read-only preview.
+- **[Admin](Admin/README.md)** gives approved staff a vocabulary dashboard and a bilingual word library.
+  Administrators can manage drafts, recordings, publication and revision history.
 
 The main testing target is an Android emulator or a physical Android phone
 connected through Android Studio.
@@ -33,8 +33,9 @@ Android SDK Build-Tools, and at least one emulator system image are installed.
 silent-screen-syndrome/
 ├── Admin/
 │   ├── public/              # Web app logo
-│   ├── src/words/           # Bilingual catalogue search and word details
-│   ├── vite.config.js       # Public game content and shared font paths
+│   ├── src/auth/            # Sign-in, recovery, session and access history
+│   ├── src/words/           # Bilingual editor, audio, import and word history
+│   ├── vite.config.js       # Local admin API proxy and shared asset paths
 │   └── package.json         # Web dependencies and scripts
 │
 ├── backend/

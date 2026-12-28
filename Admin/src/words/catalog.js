@@ -5,18 +5,22 @@ function normalise(text) {
     .replace(/ي/g, 'ی').replace(/ك/g, 'ک').trim().replace(/\s+/g, ' ')
 }
 
-const entries = __PUBLIC_WORDS__.map(word => ({
-  ...word,
-  key: word.category + '/' + word.id,
-  variants: [...word.en.accepted, ...word.ur.accepted, ...word.ur.roman].map(normalise),
-})).sort((a, b) => a.en.accepted[0].localeCompare(b.en.accepted[0], 'en'))
+export const categories = ['naming_objects', 'naming_animals', 'naming_food', 'colours', 'sounds']
+export const levels = [1, 2, 3]
 
-export const levels = [...new Set(entries.map(item => item.level))].sort((a, b) => a - b)
-export const categories = [...new Set(entries.map(item => item.category))]
-export const total = entries.length
+export function createCatalog(rows) {
+  return rows.map(row => {
+    const word = row.draft || row.published
+    const variants = [row.published, row.draft].filter(Boolean).flatMap(({ en, ur }) => [
+      ...en.accepted, ...ur.accepted, ...ur.roman, ...en.variants, ...ur.variants, ...en.phonemes, ...ur.phonemes,
+    ])
+    return { ...word, ...row, variants: variants.map(normalise) }
+  }).sort((a, b) => a.en.accepted[0].localeCompare(b.en.accepted[0], 'en'))
+}
 
-export function findWords({ query, category, level }) {
+export function findWords(entries, { query, category, level, status }) {
   const term = normalise(query)
   return entries.filter(word => (!category || word.category === category) &&
+    (!status || (status === 'draft' ? word.draft : status === 'active' ? word.active : word.published && !word.active)) &&
     (!level || String(word.level) === level) && word.variants.some(variant => variant.includes(term)))
 }

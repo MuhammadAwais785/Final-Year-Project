@@ -3,7 +3,7 @@ const dns = require('dns').promises;
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Guardian = require('../models/Guardian');
-const { buildAuthEmail } = require('../services/authEmail');
+const { sendAuthEmail } = require('../services/authEmail');
 const { matchesPin, pinVersion } = require('../services/parentPin');
 const pendingRegistrations = require('../services/pendingRegistrations');
 const { badRequest } = require('../utils/httpError');
@@ -48,19 +48,7 @@ async function deliverEmailCode({ email, code, purpose, language }) {
   const notifier = purpose === 'verification' ? emailVerificationNotifier : resetCodeNotifier;
   if (notifier) return notifier({ email, code, purpose, language });
   if (process.env.BREVO_API_KEY) {
-    const content = buildAuthEmail({ code, purpose, language });
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      signal: AbortSignal.timeout(8000),
-      headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        sender: { name: process.env.BREVO_SENDER_NAME || 'Silent Screen', email: process.env.BREVO_SENDER_EMAIL },
-        to: [{ email }],
-        ...content
-      })
-    });
-    if (!response.ok) throw new Error(`Brevo email delivery failed (${response.status})`);
-    return;
+    return sendAuthEmail({ email, code, purpose, language });
   }
   if (purpose === 'reset' && process.env.NODE_ENV === 'development') {
     console.log(`[Auth] ${purpose} code for ${email}: ${code}`);

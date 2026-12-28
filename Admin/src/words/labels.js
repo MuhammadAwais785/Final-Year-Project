@@ -1,7 +1,7 @@
 export const labels = {
   en: {
-    admin: 'Admin', readOnly: 'View only', title: 'Word library',
-    description: 'Review the words and clues used in picture naming and colour matching.',
+    readOnly: 'View only', title: 'Word management',
+    description: 'Manage translations, accepted answers and pronunciation references.',
     category: 'Category', level: 'Level', all: 'All categories', any: 'All levels',
     naming_animals: 'Animals', naming_objects: 'Objects', naming_food: 'Food', colours: 'Colours',
     search: 'Search English, Urdu or Roman Urdu', clear: 'Clear filters',
@@ -11,8 +11,8 @@ export const labels = {
     back: 'Back to words', license: 'Font licences',
   },
   ur: {
-    admin: 'ایڈمن', readOnly: 'صرف دیکھیں', title: 'الفاظ کی فہرست',
-    description: 'تصویروں کے نام اور رنگ ملانے کے کھیل میں استعمال ہونے والے الفاظ اور اشارے دیکھیں۔',
+    readOnly: 'صرف دیکھیں', title: 'الفاظ کا انتظام',
+    description: 'تراجم، قابل قبول جوابات اور تلفظ کی ریکارڈنگ کا جائزہ لیں۔',
     category: 'قسم', level: 'لیول', all: 'تمام اقسام', any: 'تمام لیول',
     naming_animals: 'جانور', naming_objects: 'اشیا', naming_food: 'خوراک', colours: 'رنگ',
     search: 'انگریزی، اردو یا رومن اردو میں تلاش کریں', clear: 'فلٹر ہٹائیں',

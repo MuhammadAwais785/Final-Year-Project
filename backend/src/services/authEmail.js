@@ -12,6 +12,12 @@ const copy = {
       instruction: 'Enter this code in the Silent Screen app to choose a new password.',
       ignore: 'If you didn’t request a reset, ignore this email. Your password hasn’t changed.'
     },
+    adminReset: {
+      subject: 'Your Silent Screen Admin code',
+      heading: 'Set your admin password',
+      instruction: 'Enter this code in the Silent Screen Admin portal to set a password for your approved account.',
+      ignore: 'If you didn’t request this code, ignore this email. Your password hasn’t changed.'
+    },
     expiry: 'Valid for 15 minutes',
     privacy: 'Never share this code with anyone.'
   },
@@ -28,6 +34,12 @@ const copy = {
       instruction: 'نیا پاس ورڈ بنانے کے لیے سائلنٹ اسکرین ایپ میں یہ کوڈ درج کریں۔',
       ignore: 'اگر آپ نے یہ درخواست نہیں کی تو اس ای میل کو نظر انداز کر دیں۔ آپ کا پاس ورڈ تبدیل نہیں ہوا۔'
     },
+    adminReset: {
+      subject: 'سائلنٹ اسکرین ایڈمن کا کوڈ',
+      heading: 'ایڈمن پاس ورڈ بنائیں',
+      instruction: 'اپنے منظور شدہ اکاؤنٹ کا پاس ورڈ بنانے کے لیے یہ کوڈ سائلنٹ اسکرین ایڈمن پورٹل میں درج کریں۔',
+      ignore: 'اگر آپ نے کوڈ نہیں مانگا تو اس ای میل کو نظر انداز کریں۔ آپ کا پاس ورڈ تبدیل نہیں ہوا۔'
+    },
     expiry: 'یہ کوڈ 15 منٹ تک کارآمد ہے',
     privacy: 'یہ کوڈ کسی کو نہ بتائیں۔'
   }
@@ -41,7 +53,7 @@ const wave = [10, 22, 34, 24, 14].map((height, index) => `
 
 function buildAuthEmail({ code, purpose, language }) {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('Expected a six-digit email code');
-  if (purpose !== 'verification' && purpose !== 'reset') throw new Error('Unknown email purpose');
+  if (!['verification', 'reset', 'adminReset'].includes(purpose)) throw new Error('Unknown email purpose');
 
   const rtl = language === 'ur';
   const lang = rtl ? 'ur' : 'en';
@@ -100,4 +112,19 @@ function buildAuthEmail({ code, purpose, language }) {
   return { subject, htmlContent, textContent };
 }
 
-module.exports = { buildAuthEmail };
+async function sendAuthEmail({ email, code, purpose, language }) {
+  const content = buildAuthEmail({ code, purpose, language });
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    signal: AbortSignal.timeout(8000),
+    headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sender: { name: process.env.BREVO_SENDER_NAME || 'Silent Screen', email: process.env.BREVO_SENDER_EMAIL },
+      to: [{ email }],
+      ...content
+    })
+  });
+  if (!response.ok) throw new Error(`Brevo email delivery failed (${response.status})`);
+}
+
+module.exports = { buildAuthEmail, sendAuthEmail };

@@ -1,6 +1,8 @@
 # Silent Screen | SRS aur maujooda app
 
-**28 December 2026 · Admin web app** — [Admin](../Admin/README.md) mein React aur Vite ka local setup aur Word Library ka read-only preview hai. English, Urdu aur Roman Urdu search, category aur level filters, accepted answers aur clues existing picture aur colour catalogues se aate hain. Dependencies install ki hain aur source review hua hai. Browser, tests aur build ki tasdeeq baqi hai. Admin login, permissions aur publishing abhi implement nahi huay.
+**28 December 2026 · Admin Phase 2** — [Dashboard](../Admin/src/Dashboard.jsx) aur [UC-31 ka editor](../Admin/src/words/WordLibrary.jsx) local code mein hain. Phase 1 ke baad [admin-words.sql](../backend/supabase/admin-words.sql) lagani hai. Phir admin **Import app catalogue** se 57 picture words aur 20 colours unki IDs ke saath aik martaba la sakta hai. Tab tak preview dikhta hai. Purane words ke saath reference clips nahi hain. Har nayi publication ke liye English aur Urdu dono ki recordings chahiye. Reviewer sirf dekh aur sun sakta hai. [Setup aur file format](../Admin/README.md) mein tafseel hai. Local API Supabase se connect hui. Source review kiya hai. Phase 2 ki SQL, browser flow, audio playback, automated tests, build aur deployment ki tasdeeq baqi hai.
+
+**28 December 2026 · Admin Phase 1** — [Admin setup](../Admin/README.md) mein approved email ke liye Brevo code se pehla password aur recovery, sign-in, sign-out aur 30 minute ka session hain. Parent login alag hai. Sirf admin aakhri 20 account events dekh sakta hai. Reviewer ka role aur ek waqt mein aik session project ke design decisions hain. Owner ne local login confirm kiya. Baqi permission checks aur deployment ki tasdeeq baqi hai.
 
 **28 December 2026 · M-10 Progress reports** — [Flow aur release guide](module-10-reports.md) mein PDF, Urdu, section selection, permissions, history aur cleanup ka zikr hai. Android aur iOS ka code likha aur parh kar review kiya hai. Automated tests, build, API deploy aur asal phone par tasdeeq baqi hain.
 
@@ -384,9 +386,9 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-27 | PDF banana | Period, sections, storage aur empty state, actual PDF preview, edit aur nayi copy. |
 | UC-28 | Data jama karna | Selected profile, merged history, invalid row exclusion, gap warning, summary, goals, vocabulary, comparison aur optional mood. |
 | UC-29 | Report bhejna | Parent ki choice par PDF attachment, save, print aur sharing history. Summary text ka alag option. |
-| UC-30 | Admin game content | Static catalogue aur read APIs hain. Protected admin UI, add/edit/retire, validate, publish aur audit history baqi. |
-| UC-31 | Admin word database | [Word Library](../Admin/src/words/WordLibrary.jsx) mein picture words aur colours ki search aur existing language mappings dekh sakte hain. Admin permissions, editable database, phonemes, reference audio, validation, publishing aur history baqi hain. |
-| UC-32 | Admin AI models | Speech models app mein bundled hain. Validation, version registry, staged rollout aur rollback wala admin flow baqi. |
+| UC-30 | Admin game content | Login, server par access check aur account events ka record hai. Game content ke drafts, add/edit/retire, bulk validation, publish, mobile sync aur content ki audit history baqi hain. |
+| UC-31 | Admin word database | [Word API](../backend/src/routes/adminWordRoutes.js) mein English, Urdu, Roman Urdu, category, level, minimum age, synonyms, variants, phonemes, clues, reference audio, CSV/JSON import, drafts, validation, publishing, deactivation aur revision history hain. Published data ka mobile aur speech scoring se sync baqi hai. |
+| UC-32 | Admin AI models | Admin login ka code hai. Speech models app mein bundled hain. Model upload ki permission, validation, version registry, staged rollout aur rollback baqi hain. |
 
 **Mazeed bana hua kaam** — Intro ko dobara dekhna, email verification, sign in, logout, password recovery, account ka naam aur language edit karna, password change aur password se account deletion bhi code mein hain. Parent Portal mein child select, per-child consent aur sync ki status/retry screen hai. Login ko alag se 30th FR nahi gina gaya.
 
@@ -442,7 +444,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 | SEC-2 | Child data local aur server par AES-256 encryption at rest | Local values ke liye AES-256-GCM, Android Keystore aur iOS Keychain ka code hai. Device, PDF cache aur deployed server ki tasdeeq baqi hai. |
 | SEC-3 | Parent routes PIN ke peechay, 5 failures par temporary lock | Background aur 5 minute ka foreground lock hain. Reset aur alternate routes phone par check karne hain. |
 | MNT-1 | M-01 se M-10 alag samajh aur check ho sakein | Module folders, helpers aur tests hain. Har integration independently testable hai ya nahi verify karein. |
-| MNT-2 | Content agli sync par mile, app release ki zaroorat na ho | Game sets aur media app ke saath bundled hain. Admin publishing aur client update baqi. |
+| MNT-2 | Content agli sync par mile, app release ki zaroorat na ho | Admin word database mein publish karne ka code hai. Game sets aur media app ke saath bundled hain. Game content aur client sync baqi hain. |
 | MNT-3 | Scoring, difficulty, stress aur sync ki core logic coverage kam az kam 70% | Test files hain. Is review mein coverage measure nahi hui. |
 | POR-1 | Android 9+ par 2 devices aur iOS 13+ par 1 device | Android ka minimum SDK 24 hai. iOS project target 15.1 hai. iOS 13–14 ki requirement se farq hai. |
 
@@ -456,7 +458,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 - **Colour Matching** — FR-7 aur BR-10 speech ke baghair progress rokte hain. UC-12 ka alternative flow bachay ko chhoo kar rang milane ki ijazat deta hai. Local faisla hai ke round se pehle mode chunein. Touch par mic nahi khulta. Iske stars bachay ko milte hain. Tap se speech score, minutes, goals ya agla level nahi milta. Is tafreeq ki supervisor se tasdeeq baqi hai.
 - **Database** — CON-3, SI-2 aur FR-23 mein MongoDB Atlas hai. [db.js](../backend/src/config/db.js) aur [schema.sql](../backend/supabase/schema.sql) mein Supabase/PostgreSQL hai. Supervisor se approved architecture aur SRS ko ek jaisa karein. Is audit mein database migrate nahi kiya gaya.
 - **Framework aur models** — Mobile React Native 0.88.1 hai. Backend Node/Express hai. SI-3 mein `react-native-tts` likha hai. App mein Android par [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech) seedha use hota hai taake installed voice ki offline capability check ho sakay. iOS par `@mhpdev/react-native-speech` hai. Speech recognition ke liye `whisper.rn` hai. FR-14 mein TensorFlow.js hai. Design mein supported native runtime ka option bhi hai. ML Kit style adapter ki mojoodgi se actual detection sabit nahi hoti.
-- **API aur data** — Proposed `/api/v1/children` aur `/api/v1/sync/events` ki jagah actual [server.js](../backend/src/server.js) mein `/api/profiles`, `/api/sync`, `/api/games`, `/api/interventions`, `/api/reports`, `/api/auth` aur health routes hain. Consent write POST hai. Admin publishing missing hai. Design mein speech map, model version per session, goal source/period aur revision history bhi hain. Speech map ab baseline ke derived records se banta hai. Goal ka schedule aur last reviewed assessment ID ab save hote hain. Revision history adhoori hai.
+- **API aur data** — Proposed `/api/v1/children` aur `/api/v1/sync/events` ki jagah actual [server.js](../backend/src/server.js) mein `/api/profiles`, `/api/sync`, `/api/games`, `/api/interventions`, `/api/reports`, `/api/auth`, `/api/admin` aur health routes hain. Consent write POST hai. Admin word publishing aur word revisions ka code hai. Design mein speech map, model version per session, goal source/period aur revision history bhi hain. Speech map ab baseline ke derived records se banta hai. Goal ka schedule aur last reviewed assessment ID ab save hote hain. Goal revision history adhoori hai.
 - **Appendix D** — TBD-01 final speech version, TBD-02 emotion model, TBD-03 scoring calibration, TBD-04 data aur PDF retention, TBD-05 notifications. Code mein stress settings ke comment mein TBD-04 likha hai. Appendix mein ye retention hai.
 - **Documentation** — Implementation aur test chapters ko current build ke mutabiq update karein. [Pehle ke test cases](testing/chapter6-test-cases.md) aur [usability checklist](testing/usability-checklist.md) madadgar hain. Mock speech ya screen preview se actual device accuracy aur privacy prove nahi hoti.
 
@@ -472,7 +474,7 @@ Uske baad ka proposed order hai. Ye planning hai, implementation ka record nahi.
 4. **Practice aur rewards** — Star map, hints, unlock, stickers aur Trophy Room ka phone par jaiza lein. Sounds ka expert review aur live sync ki tasdeeq baqi hai.
 5. **Vision aur breaks** — Approved on-device model, optional camera, quality checks, sustained signal, real calming audio aur silent parent alerts. Stress ko sirf observation ke taur par dikhayein.
 6. **Sync, dashboard aur reports** — Do devices ka data milayen. 200 se zyada sessions, offline recovery, Word list, Day 1, consent withdrawal, Urdu PDF, file sharing, print aur expiry ko phone par verify karein.
-7. **Admin aur final evidence** — UC-30 se UC-32 ka scope supervisor se match karke admin roles, content/word publishing, validation, versioning aur rollback. Phir SRS ki matrix par Android aur iOS results record karein.
+7. **Admin aur final evidence** — Pehle UC-31 ka database setup aur role permissions verify karein. Phir UC-30 ka game content, mobile sync aur UC-32 ka model rollout aur rollback. SRS ki matrix par browser, Android aur iOS results record karein.
 
 ### Demo aur acceptance checklist
 
