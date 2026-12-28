@@ -14,10 +14,12 @@ export function createClipPlayer(AudioContextImpl = AudioContext) {
   let playing = 0;
 
   return {
-    async play(source, { volume = 1, playbackRate = 1, onEnd, isActive = () => true } = {}) {
+    async play(source, { volume = 1, playbackRate = 1, loop = false, onEnd, isActive = () => true } = {}) {
       context = context ?? new AudioContextImpl();
       if (!buffers.has(source)) {
-        buffers.set(source, await context.decodeAudioData(source));
+        // A local buffer factory also works when a bundled file cannot decode.
+        const buffer = typeof source === 'function' ? source(context) : await context.decodeAudioData(source);
+        buffers.set(source, buffer);
         if (buffers.size > MAX_CACHED) buffers.delete(buffers.keys().next().value);
       }
       if (!isActive()) throw new Error('Playback cancelled');
@@ -26,7 +28,11 @@ export function createClipPlayer(AudioContextImpl = AudioContext) {
       if (slow) node.playbackRate.value = playbackRate;
       node.buffer = buffers.get(source);
       const gain = context.createGain();
-      gain.gain.value = volume;
+      if (loop) {
+        node.loop = true;
+        gain.gain.setValueAtTime(0, context.currentTime);
+        gain.gain.linearRampToValueAtTime(volume, context.currentTime + 0.8);
+      } else gain.gain.value = volume;
       node.connect(gain);
       gain.connect(context.destination);
       // Suspend the audio context again once nothing plays, so the phone leaves playback mode.
@@ -34,6 +40,7 @@ export function createClipPlayer(AudioContextImpl = AudioContext) {
       const end = () => {
         if (ended) return;
         ended = true;
+        try { node.disconnect?.(); gain.disconnect?.(); } catch { /* native graph already closed */ }
         playing -= 1;
         if (playing === 0) Promise.resolve(context.suspend?.()).catch(() => {});
       };

@@ -6,8 +6,8 @@ import { colors, spacing } from '../../theme';
 
 export default function PlayActions({ text, language, onPlayAgain, onDone, saving = false }) {
   return <View style={styles.actions}>
-    <ActionButton testID="play-again" disabled={saving} title={text.playAgain} language={language} variant="play"
-      leading={<ParentIcon name="retry" color={colors.card} />} onPress={onPlayAgain} />
+    {onPlayAgain && <ActionButton testID="play-again" disabled={saving} title={text.playAgain} language={language} variant="play"
+      leading={<ParentIcon name="retry" color={colors.card} />} onPress={onPlayAgain} />}
     <ActionButton testID="done" title={text.done} language={language} variant="finish"
       leading={<ParentIcon name="check" color={colors.onMint} />} onPress={onDone} />
   </View>;

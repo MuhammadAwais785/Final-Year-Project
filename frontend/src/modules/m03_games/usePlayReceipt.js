@@ -8,6 +8,7 @@ import { savePlayReward } from './playRewardStore';
 export default function usePlayReceipt(childId, mode, onSaved) {
   const active = useRef(true);
   const pending = useRef(null);
+  const [clientId, setClientId] = useState(createClientId);
   const [result, setResult] = useState(null);
 
   const finish = useCallback(() => {
@@ -35,7 +36,7 @@ export default function usePlayReceipt(childId, mode, onSaved) {
   function recordTurn(stars, endedAt) {
     if (!childId || !active.current || pending.current?.saving) return;
     const previous = pending.current?.record;
-    const record = { childId, mode, clientId: previous?.clientId ?? createClientId(), endedAt,
+    const record = { childId, mode, clientId, endedAt,
       turns: (previous?.turns ?? 0) + 1, stars: (previous?.stars ?? 0) + stars };
     pending.current = { record, notify: onSaved };
     if (completionSticker(record)) finish();
@@ -44,8 +45,9 @@ export default function usePlayReceipt(childId, mode, onSaved) {
   function reset() {
     finish();
     pending.current = null;
+    setClientId(createClientId());
     setResult(null);
   }
 
-  return { recordTurn, finish, reset, saving: result?.saving, sticker: result?.sticker, failed: result?.failed };
+  return { clientId, recordTurn, finish, reset, saving: result?.saving, sticker: result?.sticker, failed: result?.failed };
 }

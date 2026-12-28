@@ -7,3 +7,6 @@ android/app/build/
 ios/Pods/
 *.log
 .DS_Store
+google-services.json
+*.p8
+*-firebase-adminsdk-*.json

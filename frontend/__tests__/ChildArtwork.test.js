@@ -8,7 +8,7 @@ import ChildHomeScreen from '../src/modules/m03_games/ChildHomeScreen';
 import PromptCard from '../src/modules/m03_games/PromptCard';
 import { OBJECT_NAMING } from '../src/modules/m03_games/objectNamingContent';
 import { SOUND_IMITATION } from '../src/modules/m03_games/soundContent';
-import { SOUNDS } from '../src/modules/m07_intervention/calmingBreakText';
+import { SOUNDS } from '../src/modules/m07_intervention/calmSounds';
 import SoundTile from '../src/modules/m07_intervention/SoundTile';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({ default: jest.fn() }));

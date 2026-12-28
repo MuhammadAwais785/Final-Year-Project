@@ -4,11 +4,13 @@ import { removeColourMatches } from '../m03_games/colourMatchStore';
 import { removeReports } from '../m10_reports/reportCache';
 import { removeAttentionHistory } from '../m05_vision_ai/attentionStore';
 import { removePreferences } from '../m06_difficulty/difficultyStore';
+import { removeBreakSound } from '../m07_intervention/settings/soundPreference';
+import { removeBreakHistory } from '../m07_intervention/breakStore';
 
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
 // parent preferences, and every other child's records must remain untouched.
 const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards', 'play_rewards',
-  'stress', 'breaks', 'onboarding_sync_meta'];
+  'stress', 'onboarding_sync_meta'];
 const pendingPrefix = '@silent_screen/removed_child/';
 
 export async function removeChildData(id) {
@@ -21,7 +23,7 @@ export async function removeChildData(id) {
   await AsyncStorage.setItem(marker, '1').catch(() => {});
   await forgetAvatar(id);
   await Promise.all([AsyncStorage.removeMany(keys), removeReports(id), removeColourMatches(id)]);
-  await Promise.all([removeAttentionHistory(id), removePreferences(id)]);
+  await Promise.all([removeAttentionHistory(id), removePreferences(id), removeBreakSound(id), removeBreakHistory(id)]);
   await AsyncStorage.removeItem(marker);
 }
 

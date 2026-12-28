@@ -36,7 +36,13 @@ function combine(local, remote = {}) {
         if (!item || (item.childId && item.childId !== local.childId)) continue;
         if (field === 'attempts' && list === remote.attempts && pending.has(item.sessionClientId)) continue;
         const key = keyOf(item);
-        if (key) entries.set(key, item);
+        if (!key) continue;
+        const cloud = entries.get(key);
+        if (field === 'breakEvents' && cloud && list === local.breakEvents && !item.localOnly) {
+          entries.set(key, { ...item, ...cloud, acknowledgedAt: cloud.acknowledgedAt || item.acknowledgedAt });
+        } else {
+          entries.set(key, item);
+        }
       }
     }
     return Array.from(entries.values());

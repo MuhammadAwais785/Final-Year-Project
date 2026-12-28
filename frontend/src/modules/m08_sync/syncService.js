@@ -124,7 +124,10 @@ export async function syncChildSessions(childId, {
       totals.syncedPlayRewards = (totals.syncedPlayRewards || 0) + ack.syncedPlayRewards;
     }
     if (breakEvents.length) {
-      await breakStore.markBreaksSynced(childId, breakEvents.map((item) => item.clientId));
+      const ids = breakEvents.map((item) => item.clientId);
+      const dismissed = breakEvents.filter((item) => item.acknowledgedAt).map((item) => item.clientId);
+      if (dismissed.length) await breakStore.markBreaksSynced(childId, ids, dismissed);
+      else await breakStore.markBreaksSynced(childId, ids);
       totals.syncedBreakEvents = (totals.syncedBreakEvents || 0) + (ack.syncedBreakEvents ?? 0);
     }
     totals.skipped = false;

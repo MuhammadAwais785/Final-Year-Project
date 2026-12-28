@@ -7,9 +7,12 @@ import ParentIcon from '../../components/ParentIcon';
 import StarCounter from '../../components/StarCounter';
 import { useChildProfile } from '../../context/ChildProfileContext';
 import { GAME } from '../../utils/constants';
+import { createClientId } from '../../utils/helpers';
+import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
 import { PACES } from '../../../../backend/src/shared/difficultyPolicy';
 import { colors, spacing } from '../../theme';
 import useSpeechSession from './useSpeechSession';
+import useGameBreak from './useGameBreak';
 import { captureGesture } from '../m02_avatar/doctorMotion';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
 import { useDoctorAttention } from '../m02_avatar/useDoctorAttention';
@@ -64,6 +67,9 @@ export default function SpeechGameScreen({
   sessions = defaultSessions,
   onSessionSaved,
   onOpenParent,
+  breakRef,
+  onRecovery,
+  onRecoveryDone,
   onPlayAgain,
   onDone,
   onExit,
@@ -75,8 +81,11 @@ export default function SpeechGameScreen({
   const text = content.text[language];
   // The active plan stays fixed until the child explicitly starts another round.
   const [activePlan, setActivePlan] = useState(itemIds ? null : levelPlan);
-  const newRound = (plan, avoid) => createPracticeRound({
-    content, level, language, age: child?.age, itemIds, roundSize, plan, orderPrompts, focusSkills, avoid,
+  const newRound = (plan, avoid) => ({
+    ...createPracticeRound({
+      content, level, language, age: child?.age, itemIds, roundSize, plan, orderPrompts, focusSkills, avoid,
+    }),
+    clientId: content.focused ? focusSessionId(createClientId()) : createClientId(),
   });
   const [round, setRound] = useState(() => newRound(activePlan));
   const [shownId, setShownId] = useState(() => currentPromptId(round));
@@ -142,12 +151,13 @@ export default function SpeechGameScreen({
   // A real answer always finishes processing. Only an unanswered invitation
   // can lead to a rest, between attempts and without changing the round.
   const betweenAttempts = () => !exitedRef.current && ['ready', 'retry'].includes(phaseRef.current);
-  // Only an explicit pause may cancel a pending recording. A completed
-  // capture always finishes scoring before the game offers another action.
+  // A manual pause waits for scoring. A sustained signal interrupts even
+  // pending recognition. Invalidating the phase first rejects a late result.
   const canRest = () => betweenAttempts() || (!exitedRef.current &&
     phaseRef.current === 'listening' && !processing.current);
-  const pause = () => {
-    if (!canRest()) return;
+  const interrupt = () => {
+    if (exitedRef.current || !inFront || roundRef.current.finished ||
+        ['paused', 'blocked', 'done'].includes(phaseRef.current)) return false;
     const recording = phaseRef.current === 'listening';
     pausedAt.current = now();
     setPhase('paused');
@@ -156,7 +166,9 @@ export default function SpeechGameScreen({
       cancelListening(recognizer);
     }
     stop();
+    return true;
   };
+  const pause = () => { if (canRest()) interrupt(); };
   const invitedDuringTurn = useRef(false);
   const attention = useDoctorAttention({
     child, voice: doctor, roundEnded: round.finished, enabled: phase !== 'paused' && phase !== 'blocked',
@@ -244,7 +256,10 @@ export default function SpeechGameScreen({
       pausedMs.current = 0;
     } else if (pausedAt.current != null) pausedMs.current += Math.max(0, at - pausedAt.current);
     pausedAt.current = null;
-    pendingLineRef.current = askLine(item);
+    // Feedback can still show the last picture after the round advanced.
+    const id = currentPromptId(roundRef.current);
+    setShownId(id);
+    pendingLineRef.current = askLine(content.itemById(id));
     setPhase('listening');
   };
 
@@ -349,6 +364,15 @@ export default function SpeechGameScreen({
     <ActionButton testID="slow-replay" title={text.slow} variant="soft" language={language}
       leading={<ParentIcon name="speaker" />} onPress={() => replay(true)} />;
 
+  const replayRound = onPlayAgain ? () => onPlayAgain(stars) : playAgain;
+  const rest = useGameBreak({
+    childId: child?._id, activity: content.activity, voice, breakRef, interrupt, stars,
+    language, turnOff: attention.turnOff, sessionClientId: round.clientId,
+    onRecovery, onSessionSaved, onExit: () => leave(onExit),
+    isPaused: () => !exitedRef.current && phaseRef.current === 'paused', onResume: resume,
+    onChangeGame: onDone && (() => leave(onDone)),
+  });
+  if (rest.screen) return rest.screen;
   return <ChildPage language={language} exitLabel={text.exit} onExit={() => leave(onExit)}
     header={phase !== 'done' && phase !== 'blocked' && <CameraControl attention={attention} language={language}
       onPause={canRest() ? pause : undefined} />}>
@@ -364,11 +388,11 @@ export default function SpeechGameScreen({
     {phase === 'blocked' ?
       <SpeechRecovery reason={view?.error} language={language} onRetry={resume}
         onOpenParent={onOpenParent && (() => leave(onOpenParent))} onBack={onDone && (() => leave(onDone))} />
-    : phase === 'paused' ? <AttentionPause language={language} voice={voice} onResume={resume}
-        onChangeGame={onDone && (() => leave(onDone))} /> : phase === 'done'
+    : phase === 'paused' ? <AttentionPause language={language} {...rest.actions} /> : phase === 'done'
       ? <RoundSummary text={text} summary={summary} words={words} language={language} milestone={milestone}
-          goalReached={session.goalReached} levelPlan={activePlan} progress={session} voice={voice} onPlayAgain={onPlayAgain ? () => onPlayAgain(stars) : playAgain}
-          onDone={onDone} />
+          goalReached={session.goalReached} levelPlan={activePlan} progress={session} voice={voice}
+          onPlayAgain={onRecoveryDone ? undefined : replayRound}
+          onDone={onRecoveryDone ? () => leave(() => onRecoveryDone(visitStars)) : onDone} />
       : <>
         {view?.heard && <HeardCard heard={view.heard.heard} level={view.heard.level} language={language} />}
         <DoctorPrompt variant="game" message={attention.message || message} language={language} speaking={speaking} onReplay={() => replay()}

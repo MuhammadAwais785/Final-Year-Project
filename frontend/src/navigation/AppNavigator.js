@@ -28,7 +28,6 @@ import ChildHomeScreen from '../modules/m03_games/ChildHomeScreen';
 import ColourMatchingScreen from '../modules/m03_games/ColourMatchingScreen';
 import { easyRoundFor } from '../modules/m03_games/easyRound';
 import ObjectNamingScreen from '../modules/m03_games/ObjectNamingScreen';
-import { getRewards } from '../modules/m03_games/rewardStore';
 import { getPracticeHistory } from '../modules/m03_games/sessionStore';
 import useChildGames from '../modules/m03_games/useChildGames';
 import useSoundFocus from '../modules/m03_games/useSoundFocus';
@@ -37,8 +36,9 @@ import { GameVisionProvider, useGameIndicators } from '../modules/m05_vision_ai'
 import GameLevelGate from '../modules/m06_difficulty/GameLevelGate';
 import { summarizeActivityLevels } from '../modules/m06_difficulty/nextDifficulty';
 import { pickActivityAfterBreak } from '../modules/m07_intervention/afterBreak';
-import { saveBreakEvent } from '../modules/m07_intervention/breakStore';
-import CalmingBreakScreen from '../modules/m07_intervention/CalmingBreakScreen';
+import CalmingSoundsScreen from '../modules/m07_intervention/settings/CalmingSoundsScreen';
+import ParentNotificationsScreen from '../modules/m07_intervention/alerts/ParentNotificationsScreen';
+import useNotificationOpen from '../modules/m07_intervention/alerts/useNotificationOpen';
 import useOfflineSync from '../modules/m08_sync/useOfflineSync';
 import DashboardScreen from '../modules/m09_dashboard/DashboardScreen';
 import ReportsScreen from '../modules/m10_reports/ReportsScreen';
@@ -52,6 +52,12 @@ function screenForActivity(activityId) {
   if (activityId === ACTIVITIES.COLOUR_MATCHING) return 'ColourMatching';
   if (activityId === ACTIVITIES.SOUND_IMITATION) return 'SoundImitation';
   return null;
+}
+
+function recoveryScreenFor(activity, childId, age, history) {
+  const activities = summarizeActivityLevels({ ...history, childId, age })
+    .map(({ activity: id, level }) => ({ id, level, available: !!screenForActivity(id) }));
+  return screenForActivity(pickActivityAfterBreak({ stressedActivity: activity, activities }));
 }
 
 /**
@@ -119,20 +125,61 @@ function ChildGameRoute(props) {
 function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved, soundFocus, plan }) {
   const { child } = useChildProfile();
   const childId = child?._id;
-  const { afterBreak, startStars = 0 } = route.params || {};
+  const { afterBreak, startStars = 0, recoveryStars = 0, returnKey } = route.params || {};
   const easy = afterBreak === true ? easyRoundFor(activity) : null;
-
-  const openBreak = useCallback((params) => navigation.replace('CalmingBreak', params), [navigation]);
+  const breakRef = useRef(null);
+  const recovery = useRef(null);
+  const age = child?.age;
+  const openBreak = useCallback((signal) => {
+    if (!navigation.isFocused() || !breakRef.current?.(signal)) return false;
+    // Start the break immediately. Choose the warm-up from local history
+    // while the child rests. A slow read can never navigate on its own.
+    const request = { childId, screen: null };
+    recovery.current = request;
+    if (afterBreak) return true;
+    getPracticeHistory(childId).then((history) => {
+      if (recovery.current === request && navigation.isFocused()) {
+        request.screen = recoveryScreenFor(activity, childId, age, history);
+      }
+    }).catch(() => {});
+    return true;
+  }, [navigation, childId, activity, age, afterBreak]);
   const onIndicators = useGameIndicators(childId, activity, openBreak, onSessionSaved);
 
+  function startRecovery(stars, cameraOff) {
+    const pending = recovery.current;
+    recovery.current = null;
+    if (!navigation.isFocused() || pending?.childId !== childId) return;
+    // Don't stack up recovery rounds if a second sustained signal arrives.
+    if (easy) return navigation.popTo('ChildHome');
+    const screen = pending.screen ?? recoveryScreenFor(activity, childId, age);
+    if (!screen) return navigation.popTo('ChildHome');
+    navigation.push(screen, { afterBreak: true, startStars: stars, returnKey: route.key, childId, cameraOff });
+  }
+
+  function returnToPause(earned) {
+    if (!navigation.isFocused()) return;
+    const { routes, index } = navigation.getState();
+    const source = routes[index - 1];
+    if (!source || source.key !== returnKey || route.params.childId !== childId) {
+      navigation.popTo('ChildHome');
+      return;
+    }
+    // The reward store already credited these stars. Only refresh the counter.
+    navigation.popTo(source.name, { recoveryStars: (source.params?.recoveryStars ?? 0) + earned }, { merge: true });
+  }
+
   return (
-    <GameVisionProvider key={childId} childId={childId} onIndicators={onIndicators}>
+    <GameVisionProvider key={childId} childId={childId} onIndicators={onIndicators} initiallyOff={route.params?.cameraOff}>
       <Screen
         itemIds={easy?.itemIds}
         levelPlan={easy ? undefined : plan}
         soundFocus={soundFocus}
         roundSize={easy?.roundSize}
-        startStars={startStars}
+        startStars={startStars + recoveryStars}
+        breakRef={breakRef}
+        onRecovery={startRecovery}
+        onRecoveryDone={easy ? returnToPause : undefined}
         level={easy ? LEVELS[0] : plan.level}
         onSessionSaved={onSessionSaved}
         onOpenParent={() => openParentFromChild(navigation)}
@@ -140,64 +187,6 @@ function ChildGameContent({ navigation, route, activity, Screen, onSessionSaved,
         onExit={() => navigation.popTo('Home')}
       />
     </GameVisionProvider>
-  );
-}
-
-function CalmingBreakRoute({ navigation, route, onBreakSaved }) {
-  useLockHardwareBack();
-  const { child } = useChildProfile();
-  const stressedActivity = route.params?.stressedActivity || ACTIVITIES.OBJECT_NAMING;
-  const startedAt = route.params?.startedAt || Date.now();
-  const avgStress = route.params?.avgStress ?? null;
-  const peakStress = route.params?.peakStress ?? null;
-  const recordedRef = useRef(false);
-
-  const persistBreak = useCallback(async (completed) => {
-    if (recordedRef.current || !child?._id) return;
-    recordedRef.current = true;
-    await saveBreakEvent(child._id, {
-      clientId: `brk-${startedAt}-${Math.random().toString(36).slice(2, 7)}`,
-      childId: child._id,
-      activity: stressedActivity,
-      triggerType: 'sustained_stress',
-      ...(avgStress !== null ? { avgStress } : {}),
-      ...(peakStress !== null ? { peakStress } : {}),
-      startedAt,
-      endedAt: Date.now(),
-      completed,
-    }).catch(() => {});
-    onBreakSaved?.();
-  }, [child?._id, startedAt, stressedActivity, avgStress, peakStress, onBreakSaved]);
-
-  const handleDone = async () => {
-    await persistBreak(true);
-    const history = await getPracticeHistory(child?._id).catch(() => ({}));
-    const activities = summarizeActivityLevels({ ...history, childId: child?._id, age: child?.age })
-      .map(({ activity, ...entry }) => ({ ...entry, id: activity, available: true }));
-    const nextActivity = pickActivityAfterBreak({ stressedActivity, activities });
-    const nextScreen = screenForActivity(nextActivity);
-    const easy = nextActivity ? easyRoundFor(nextActivity) : null;
-
-    if (!nextScreen || !easy) {
-      navigation.popTo('ChildHome');
-      return;
-    }
-
-    let startStars = 0;
-    if (child?._id) {
-      startStars = (await getRewards(child._id).catch(() => ({ totalStars: 0 }))).totalStars;
-    }
-    navigation.replace(nextScreen, { afterBreak: true, startStars });
-  };
-
-  return (
-    <CalmingBreakScreen
-      onDone={handleDone}
-      onExit={() => {
-        persistBreak(false);
-        navigation.popTo('Home');
-      }}
-    />
   );
 }
 
@@ -212,10 +201,12 @@ function HomeRoute({ navigation }) {
 function PortalRoute({ navigation, route, syncChild, syncStatus }) {
   const focused = useIsFocused();
   const removed = ['removed', 'cleanup'].includes(route.params?.savedNotice?.kind);
-  const pending = useSetupEntry(navigation, 'GuidedSetup', !removed);
+  const pending = useSetupEntry(navigation, 'GuidedSetup', !removed && !route.params?.openAlertId);
   const { child } = useChildProfile();
   return <ParentPortalScreen
     focused={focused}
+    openAlertId={route.params?.openAlertId}
+    onAlertOpened={() => navigation.setParams({ openAlertId: undefined })}
     pinNotice={route.params?.pinNotice}
     consentNotice={route.params?.consentNotice}
     savedNotice={route.params?.savedNotice}
@@ -231,6 +222,7 @@ export default function AppNavigator() {
   const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
   const { child, clearChildren } = useChildProfile();
   const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
+  const handleAlert = useNotificationOpen(navigationRef, guardian?.id, hidden || initializing);
   const soundFocus = useSoundFocus(guardian?.id, child);
   const [pinState, setPinState] = useState(null);
   const pinStatus = guardian && pinState?.id === guardian.id ? pinState.status : null;
@@ -296,7 +288,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState}>
+    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState} onReady={handleAlert}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -325,7 +317,13 @@ export default function AppNavigator() {
                   onBack={() => navigation.goBack()}
                   onUnlocked={(pinNotice) => {
                     if (navigationRef.current?.getCurrentRoute()?.key === route.key) {
-                      navigation.replace('ParentPortal', { pinNotice });
+                      const openAlertId = route.params?.openAlertId;
+                      if (openAlertId) {
+                        navigation.reset({ index: 1, routes: [{ name: 'Home' },
+                          { name: 'ParentPortal', params: { pinNotice, openAlertId } }] });
+                      } else {
+                        navigation.replace('ParentPortal', { pinNotice });
+                      }
                     }
                   }}
                   onForgotPin={() => navigation.navigate('ResetPin')}
@@ -362,8 +360,9 @@ export default function AppNavigator() {
             </Stack.Screen>
 
             <Stack.Screen name="Dashboard">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <DashboardScreen
+                  breakId={route.params?.breakId}
                   soundFocus={soundFocus}
                   offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
                   onBack={() => navigation.goBack()}
@@ -457,6 +456,21 @@ export default function AppNavigator() {
               )}
             </Stack.Screen>
 
+            <Stack.Screen name="ParentNotifications">
+              {({ navigation }) => <ParentNotificationsScreen onBack={() => navigation.goBack()} />}
+            </Stack.Screen>
+            <Stack.Screen name="CalmingSounds">
+              {({ navigation }) => (
+                <CalmingSoundsScreen
+                  onBack={() => navigation.goBack()}
+                  onSaved={(childId) => {
+                    if (!navigation.isFocused()) return;
+                    navigation.popTo('ParentPortal', { savedNotice: { childId, kind: 'calmingSounds' } });
+                  }}
+                />
+              )}
+            </Stack.Screen>
+
             <Stack.Screen name="AccountSettings">
               {({ navigation }) => (
                 <AccountSettingsScreen
@@ -511,12 +525,6 @@ export default function AppNavigator() {
                   onSessionSaved={runSync}
                 />
               )}
-            </Stack.Screen>
-
-            <Stack.Screen
-              name="CalmingBreak"
-              options={{ gestureEnabled: false, fullScreenGestureEnabled: false }}>
-              {(props) => <CalmingBreakRoute {...props} onBreakSaved={runSync} />}
             </Stack.Screen>
           </>
         )}

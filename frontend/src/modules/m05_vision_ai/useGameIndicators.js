@@ -32,11 +32,11 @@ export default function useGameIndicators(childId, activity, onBreak, onSaved) {
     current.indicators = canShare === true ? indicators : [];
     const { startBreak, stressedActivity } = shouldStartBreak(indicators, activity);
     if (!startBreak) return;
-    current.triggered = true;
     const summary = aggregateStress(current.indicators);
-    onBreak({
+    // A finished or already paused turn may decline a late camera callback.
+    current.triggered = onBreak({
       stressedActivity, startedAt: Date.now(),
       avgStress: summary?.avgStress ?? null, peakStress: summary?.peakStress ?? null,
-    });
+    }) !== false;
   }, [childId, activity, onBreak]);
 }

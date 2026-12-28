@@ -20,12 +20,13 @@ import RoundProgress from './RoundProgress';
 import RoundSummary from './RoundSummary';
 import { TOUCH } from '../../../../backend/src/shared/trophyPolicy';
 import usePlayReceipt from './usePlayReceipt';
+import useGameBreak from './useGameBreak';
 import { useGameRewards } from './useGameRewards';
 
 // UC-12 alternative flow. This screen never opens the recorder or saves
 // speech attempts. Only encouragement stars use the shared reward store.
 export default function ColourTouchRound({ child, language, level, roundSize, voice, rewards,
-  startStars = 0, now = Date.now, onSessionSaved, onDone, onExit }) {
+  startStars = 0, now = Date.now, onSessionSaved, onDone, onExit, breakRef, onRecovery }) {
   const childId = child?._id;
   const receipt = usePlayReceipt(childId, TOUCH, onSessionSaved);
   const text = MATCH_TEXT[language];
@@ -33,6 +34,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const [round, setRound] = useState(() => start());
   const current = useRef(round);
   const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
   const [statsFailed, setStatsFailed] = useState(false);
   const active = useRef(true);
   useEffect(() => {
@@ -45,11 +47,19 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const waiting = !!turn && !round.earned && !paused;
   const message = paused ? null : matchPrompt(round, language, text);
   const doctor = useDoctorLine(message, language, { voice });
-  const receptive = () => active.current && current.current === round && waiting;
-  const pause = () => {
-    if (!receptive()) return;
+  const receptive = () => active.current && !pausedRef.current && current.current === round && waiting;
+  const interrupt = () => {
+    if (!active.current || !doctor.inFront || pausedRef.current || !turn) return false;
+    pausedRef.current = true;
     doctor.stop();
     setPaused(true);
+    return true;
+  };
+  const pause = () => { if (receptive()) interrupt(); };
+  const resume = () => {
+    if (!active.current || !doctor.inFront) return;
+    pausedRef.current = false;
+    setPaused(false);
   };
   const attention = useDoctorAttention({
     child, roundEnded: !turn, enabled: !paused, receptive: waiting, voice: doctor,
@@ -58,7 +68,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
 
   // Commit before awarding. An old tap cannot act on the following turn.
   function commit(next) {
-    if (!active.current || current.current !== round || round === next) return false;
+    if (!active.current || pausedRef.current || current.current !== round || round === next) return false;
     current.current = next;
     setRound(next);
     return true;
@@ -102,6 +112,14 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const next = !!round.earned && <ActionButton testID="next" title={text.next} variant="play"
     language={language} onPress={() => commit(advanceMatch(round))} />;
 
+  const rest = useGameBreak({
+    childId, activity: ACTIVITIES.COLOUR_MATCHING, voice, breakRef, interrupt, stars: startStars + visitStars,
+    language, turnOff: attention.turnOff, sessionClientId: receipt.clientId,
+    onRecovery, onSessionSaved, onExit: () => leave(onExit),
+    isPaused: () => active.current && pausedRef.current, onResume: resume,
+    onChangeGame: onDone && (() => leave(onDone)),
+  });
+  if (rest.screen) return rest.screen;
   return <ChildPage language={language} exitLabel={text.exit} onExit={() => leave(onExit)}
     header={!!turn && <CameraControl attention={attention} language={language} onPause={waiting ? pause : undefined} />}>
     <View style={[styles.topBar, language === 'ur' && styles.reverse]}>
@@ -112,8 +130,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     {statsFailed && <Text accessibilityLiveRegion="polite" style={[textStyle('labelSm', language), styles.note]}>
       {text.saveFailed}
     </Text>}
-    {paused ? <AttentionPause language={language} voice={voice} onResume={() => setPaused(false)}
-      onChangeGame={onDone && (() => leave(onDone))} /> : !turn
+    {paused ? <AttentionPause language={language} {...rest.actions} /> : !turn
       ? <RoundSummary sticker={receipt.sticker} savingReward={receipt.saving} summary={{ practiced: total, correct: round.firstTry, stars: round.stars }}
           language={language} text={text} milestone={milestone} voice={voice} onPlayAgain={replayRound} onDone={onDone} />
       : <>

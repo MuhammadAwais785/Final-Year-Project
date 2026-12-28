@@ -40,6 +40,12 @@ export async function requestMicrophone() {
   return request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, RATIONALE.microphone);
 }
 
+export async function requestNotifications(rationale) {
+  if (Platform.OS !== 'android' || Platform.Version < 33) return 'granted';
+  const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+  return await PermissionsAndroid.check(permission) ? 'granted' : request(permission, rationale);
+}
+
 export async function hasMicrophonePermission() {
   if (Platform.OS === 'ios') return (await AudioManager.checkRecordingPermissions()) === 'Granted';
   return Platform.OS === 'android' && PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);

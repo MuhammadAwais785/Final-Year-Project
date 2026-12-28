@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { dismissIntervention, listInterventions } from '../../api/interventions';
+import ParentAlerts from '../m07_intervention/alerts/ParentAlerts';
 import ActionButton from '../../components/ActionButton';
 import LanguageToggle from '../../components/LanguageToggle';
 import ParentIcon from '../../components/ParentIcon';
@@ -28,7 +28,7 @@ const SpeechCheckCard = __DEV__ ? require('../m04_speech_ai/deviceCheck/SpeechCh
  */
 export default function ParentPortalScreen({
   focused = true, onBack, onNavigate, onResumeSetup, onSyncNow, syncStatus,
-  pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper,
+  openAlertId, onAlertOpened, pinNotice, consentNotice, savedNotice, language: languageProp, helper = defaultHelper,
 }) {
   const language = useScreenLanguage(languageProp);
   const { setLanguage } = useLanguage();
@@ -38,8 +38,6 @@ export default function ParentPortalScreen({
   const [helperOn, setHelperOn] = useState(false);
 
   const childId = child?._id;
-  const [alertData, setAlertData] = useState(null);
-  const alerts = alertData?.childId === childId ? alertData?.items || [] : [];
   const [showNotice, setShowNotice] = useState(Boolean(pinNotice || consentNotice || savedNotice));
   useEffect(() => {
     if (!pinNotice && !consentNotice && !savedNotice) return undefined;
@@ -58,16 +56,6 @@ export default function ParentPortalScreen({
     const removed = savedNotice.kind === 'removed' || savedNotice.kind === 'cleanup';
     notice = (removed || savedNotice.childId === childId) && t.saved[savedNotice.kind];
   }
-  useEffect(() => {
-    if (!childId || syncStatus?.phase === 'offline' || syncStatus?.phase === 'syncing') return undefined;
-    let current = true;
-    listInterventions({ childId, unacknowledgedOnly: true }).then(({ data }) => {
-      if (!current || !Array.isArray(data?.activeAlerts)) return;
-      const items = data.activeAlerts.filter((alert) => !alert.childId || alert.childId === childId);
-      setAlertData({ childId, items });
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [childId, syncStatus]);
 
   useEffect(() => {
     let active = true;
@@ -78,14 +66,6 @@ export default function ParentPortalScreen({
   const toggleHelper = (on) => {
     setHelperOn(on);
     Promise.resolve(helper.setHelperMode(childId, on)).catch(() => setHelperOn(!on)); // a failed save shows the old value again
-  };
-
-  const handleDismissAlert = async (breakEventId) => {
-    setAlertData((previous) => previous?.childId !== childId ? previous : {
-      childId,
-      items: previous.items.filter((a) => a.id !== breakEventId && a.breakEventId !== breakEventId),
-    });
-    await dismissIntervention(breakEventId).catch(() => {});
   };
 
   const handleLogout = () => {
@@ -113,6 +93,11 @@ export default function ParentPortalScreen({
       syncCard={childId ? (
         <ChildSyncCard key={childId} childId={childId} language={language} onSyncNow={onSyncNow} syncStatus={syncStatus} />
       ) : null}>
+        {focused && profiles?.length > 0 && <ParentAlerts key={guardian?.id} guardianId={guardian?.id} profiles={profiles}
+          language={language} phase={syncStatus?.phase} onSync={onSyncNow}
+          openAlertId={openAlertId} onAlertOpened={onAlertOpened}
+          onView={(profile, breakId) => { setChild(profile); onNavigate('Dashboard', { breakId }); }}
+          onSetup={() => onNavigate('ParentNotifications')} />}
         {onResumeSetup && <View style={styles.alertCard}>
           <ProfileName language={language}>{child?.name}</ProfileName>
           <Text style={[textStyle('body', language), styles.alertBody]}>{SETUP_TEXT[language].pending}</Text>
@@ -133,30 +118,6 @@ export default function ParentPortalScreen({
         )}
         {SpeechCheckCard && focused && childId && !onResumeSetup &&
           <SpeechCheckCard key={childId + child.language} language={language} />}
-        {alerts.map((alert) => (
-          <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
-            <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>
-            <Text style={[textStyle('body', language), styles.alertBody]}>
-              {alert.message?.[language] || alert.message?.en}
-            </Text>
-            <View style={[styles.alertActions, language === 'ur' && styles.flip]}>
-              <ActionButton
-                testID={`view-alert-${alert.id}`}
-                title={t.viewDashboard}
-                variant="soft"
-                language={language}
-                onPress={() => onNavigate('Dashboard')}
-              />
-              <ActionButton
-                testID={`dismiss-alert-${alert.id}`}
-                title={t.dismissAlert}
-                variant="quiet"
-                language={language}
-                onPress={() => handleDismissAlert(alert.breakEventId || alert.id)}
-              />
-            </View>
-          </View>
-        ))}
     </ParentPortalView>
   );
 }
@@ -234,9 +195,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     ...shadows.card,
   },
-  alertHeading: { color: colors.clayDark },
   alertBody: { color: colors.text },
-  alertActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm },
   helperCard: { padding: spacing.md, borderRadius: radius.bubble, backgroundColor: colors.card, gap: spacing.sm, ...shadows.card },
   helperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   helperTitle: { flex: 1, color: colors.brandInk },

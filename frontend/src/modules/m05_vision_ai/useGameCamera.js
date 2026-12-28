@@ -5,8 +5,8 @@ const GameVisionContext = createContext(null);
 
 // A game visit can mount several different rounds. Turning off the camera
 // must survive those transitions, but must never change the parent's choice.
-export function GameVisionProvider({ childId, onIndicators, children }) {
-  const [off, setOff] = useState(false);
+export function GameVisionProvider({ childId, onIndicators, children, initiallyOff = false }) {
+  const [off, setOff] = useState(initiallyOff);
   const value = useMemo(() => ({ childId, onIndicators, off, setOff }), [childId, onIndicators, off]);
   return <GameVisionContext.Provider value={value}>{children}</GameVisionContext.Provider>;
 }

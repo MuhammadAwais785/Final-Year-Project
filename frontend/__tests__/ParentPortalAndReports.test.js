@@ -14,6 +14,7 @@ import { LanguageProvider } from '../src/context/LanguageContext';
 import AccountSettingsScreen from '../src/modules/m01_onboarding/AccountSettingsScreen';
 import ParentPortalScreen from '../src/modules/m01_onboarding/ParentPortalScreen';
 import * as breakStore from '../src/modules/m07_intervention/breakStore';
+import { toSyncPayload } from '../src/modules/m08_sync/syncPayload';
 import ReportsScreen from '../src/modules/m10_reports/ReportsScreen';
 
 const act = ReactTestRenderer.act;
@@ -137,15 +138,15 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     const logoutSpy = jest.spyOn(authApi, 'logout').mockResolvedValue({ data: { loggedOut: true } });
     jest.spyOn(interventionsApi, 'listInterventions').mockResolvedValue({
       data: {
-        activeAlerts: [{
+        breakEvents: [{
           id: 'brk-uuid-1',
-          breakEventId: 'brk-uuid-1',
+          clientId: 'break-1',
           childId: 'c1',
-          message: { en: 'Ali had a calming break after heightened stress check-ins.' },
+          triggerType: 'sustained_stress', activity: 'object_naming', recovery: 'persistent',
+          startedAt: 1700000000000, endedAt: 1700000040000, avgStress: 0.72, peakStress: 0.85,
         }],
       },
     });
-    const dismissSpy = jest.spyOn(interventionsApi, 'dismissIntervention').mockResolvedValue({ data: {} });
     profilesApi.listProfiles.mockResolvedValue({ data: [{ _id: 'c1', name: 'Ali', age: 5, language: 'en' }] });
     jest.spyOn(syncApi, 'getSyncStatus').mockResolvedValue({
       data: { lastSyncedAt: '2026-12-04T05:00:00.000Z', counts: { sessions: 4 } },
@@ -166,14 +167,20 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     });
 
     const texts = () => tree.root.findAllByType(Text).map((t) => [].concat(t.props.children).join(''));
-    expect(texts()).toContain('Ali had a calming break after heightened stress check-ins.');
+    expect(texts()).toContain('Please check in gently with your child.');
     expect(texts()).toContain('4 sessions backed up');
 
     await act(async () => {
       await tree.root.findByProps({ testID: 'dismiss-alert-brk-uuid-1' }).props.onPress();
     });
-    expect(dismissSpy).toHaveBeenCalledWith('brk-uuid-1');
-    expect(texts()).not.toContain('Ali had a calming break after heightened stress check-ins.');
+    const waiting = await breakStore.getUnsyncedBreakEvents('c1');
+    expect(waiting).toMatchObject([
+      { clientId: 'break-1', acknowledgedAt: expect.any(Number) },
+    ]);
+    expect(toSyncPayload({ breakEvents: waiting }).breakEvents).toEqual([
+      { clientId: 'break-1', childId: 'c1', acknowledged: true },
+    ]);
+    expect(texts()).not.toContain('Please check in gently with your child.');
 
     await act(async () => {
       tree.root.findByProps({ testID: 'nav-logout' }).props.onPress();

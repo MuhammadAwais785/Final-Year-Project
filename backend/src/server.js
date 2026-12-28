@@ -5,6 +5,7 @@ const cors = require('cors');
 const { connectDatabase, getSupabase } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 const { securityHeaders } = require('./middleware/security');
+const { startAlertWorker } = require('./services/breakAlerts');
 
 function parseTrustProxy(raw) {
   if (raw === undefined || raw === '') {
@@ -60,7 +61,9 @@ if (require.main === module) {
   connectDatabase()
     .then(() => {
       const server = app.listen(port, () => console.log(`API running on port ${port}`));
+      const stopAlerts = startAlertWorker();
       const shutdown = (signal) => {
+        stopAlerts();
         console.log(`${signal} received, shutting down gracefully`);
         server.close(() => process.exit(0));
       };

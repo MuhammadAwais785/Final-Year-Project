@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
+import { BREAK_TEXT } from '../m07_intervention/calmingBreakText';
 import ParentIcon from '../../components/ParentIcon';
 import { colors, radius, spacing, textStyle, touch } from '../../theme';
 import ChildDoctor from './ChildDoctor';
-import BreathingStep from '../m07_intervention/BreathingStep';
 
 const TEXT = {
   en: {
@@ -67,18 +67,16 @@ export function CameraControl({ attention, language, onPause }) {
   </View>;
 }
 
-export function AttentionPause({ language, onResume, onChangeGame, voice }) {
+export function AttentionPause({ language, onResume, onChangeGame, onBreak, retrySave }) {
   const t = TEXT[language];
-  const [breathing, setBreathing] = useState(false);
-  const finish = () => setBreathing(false);
-  if (breathing) return <BreathingStep language={language} voice={voice} onSkip={finish} onDone={finish} />;
   return <View testID="attention-pause" style={styles.pause}>
     <ChildDoctor language={language} size={152} gesture="encourage" />
     <Text accessibilityLiveRegion="polite" style={[textStyle('headlineSm', language), styles.text]}>{t.rest}</Text>
+    {retrySave && <ActionButton title={BREAK_TEXT[language].retrySave} variant="quiet" language={language} onPress={retrySave} />}
     <ActionButton testID="resume-game" title={t.resume} variant="play" language={language} onPress={onResume}
       leading={<ParentIcon name="play" color={colors.card} />} />
     <ActionButton testID="breathing-break" title={t.breathe} variant="finish" language={language}
-      onPress={() => setBreathing(true)} leading={<ParentIcon name="heart" color={colors.onMint} />} />
+      onPress={onBreak} leading={<ParentIcon name="heart" color={colors.onMint} />} />
     {onChangeGame && <ActionButton testID="change-game" title={t.change} variant="soft" language={language}
       onPress={onChangeGame} leading={<ParentIcon name="game" />} />}
   </View>;
