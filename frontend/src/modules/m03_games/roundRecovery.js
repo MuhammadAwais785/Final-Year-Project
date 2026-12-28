@@ -8,6 +8,7 @@ export function speechRecord(state, { child, content, plan, level, startedAt, pa
   const playedLevel = plan?.level ?? level;
   return {
     activity: content.activity,
+    practiceLanguage: child.language === 'ur' ? 'ur' : 'en',
     ...(content.focused ? { focused: true } : {}),
     ...(playedLevel !== undefined ? { level: playedLevel } : {}),
     ...(plan ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),

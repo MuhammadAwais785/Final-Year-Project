@@ -94,7 +94,49 @@ function createProgressTracker(catalog) {
     }
     return result;
   }
-  return { evaluate, compact, vocabularyByRound };
+  // Use the same scoring and schedule as the progress bars. Completion is
+  // monotonic inside a plan, so locate its first qualifying round by date.
+  function badges(goals, history, now, offset = -new Date(now).getTimezoneOffset()) {
+    const rounds = [];
+    for (const row of history) {
+      if (row.partial || !row.practiced || !activities.has(row.activity)) continue;
+      const answers = new Map();
+      for (const item of row.outcomes || []) {
+        const skill = skills.get(`${row.activity}/${item.id}`);
+        if (skill) answers.set(item.id, { skill, correct: item.matched > 0, neededHelp: item.supported });
+      }
+      rounds.push({ at: row.endedAt, duration: sessionDurationMs(row), answers });
+    }
+    // The active plan takes precedence over an older snapshot of the same schedule.
+    const plans = new Map(goals.map((goal) => [JSON.stringify([goal.id, goal.plan?.start]), goal]));
+    const awarded = [];
+    for (const goal of plans.values()) {
+      if (!goal.target) continue;
+      const { plan } = goal;
+      const until = Math.min(now, plan?.closedAt ?? Infinity, plan ? deadline(plan) - 1 : Infinity);
+      const from = plan?.start ?? (goal.type === 'daily_minutes'
+        ? dayNumber(now, offset) * DAY_MS - offset * 60000 : now - 7 * DAY_MS);
+      const eligible = rounds.filter((row) => row.at >= from && row.at <= until);
+      if (!eligible.length) continue;
+      const active = plan?.closedAt ? { ...goal, plan: { ...plan, closedAt: undefined } } : goal;
+      function reached(index) {
+        const result = measure(active, eligible, eligible[index].at, offset);
+        return plan ? result.status === 'completed' : result.percent === 100;
+      }
+      let low = 0;
+      let high = eligible.length - 1;
+      if (!reached(high)) continue;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (reached(mid)) high = mid;
+        else low = mid + 1;
+      }
+      const key = JSON.stringify([goal.id, plan?.start ?? from]);
+      awarded.push({ key, goal, at: eligible[low].at });
+    }
+    return awarded.sort((a, b) => b.at - a.at);
+  }
+  return { evaluate, compact, vocabularyByRound, badges };
 }
 
 function summarizeWeek() {
@@ -157,4 +199,4 @@ function measure(goal, rounds, now, offset, todayMinutes) {
   return { ...item, status, week: weekIndex + 1, weeksMet, missedWeek, frequencyMet: frequency(week), due };
 }
 
-module.exports = { createProgressTracker };
+module.exports = { createProgressTracker, wordId };

@@ -1,19 +1,30 @@
 import { computeDashboardStats } from '../m09_dashboard/dashboardStats';
 import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
+import { wordsLearned } from '../../../../backend/src/shared/learningHistory';
+import { DAY_MS } from '../../../../backend/src/shared/goalPolicy';
 import { formatAccuracy } from '../../../../backend/src/shared/speechScoring';
 
 /**
  * Builds a single-child period report (M-10, BR-19).
  * Defaults to 7 days (`periodDays = 7`) for backward compatibility with weekly summary callers.
  */
-export function buildWeeklyReport({
+export function buildWeeklyReport(input) {
+  return periodSnapshot(input).report;
+}
+
+export function periodSnapshot({
   child,
   childId = child?._id ?? child?.id,
   reportArchive = [],
+  levelArchive = [],
   sessions = [],
   playRewards = [],
   attempts = [],
   earlier = [],
+  previousGoals = [],
+  stressSummaries = [],
+  breakEvents = [],
+  age = child?.age,
   goals = [],
   rewards,
   periodDays = 7,
@@ -21,11 +32,13 @@ export function buildWeeklyReport({
 }) {
   // Daily and weekly targets keep their own windows when the summary period changes.
   const history = { attempts, reportArchive, childId };
-  const stats = computeDashboardStats({ sessions, playRewards, ...history, earlier, goals, rewards, now });
+  const stats = computeDashboardStats({ sessions, playRewards, ...history, earlier, goals, previousGoals,
+    levelArchive, stressSummaries, breakEvents, age, rewards, now });
   const { practice, clarity } = periodDays === 7 ? stats : practicePeriod(sessions, periodDays, now, playRewards, history);
-  return {
+  const report = {
     childName: child?.name || '',
     generatedAt: now,
+    newWords: wordsLearned(stats.events, now - periodDays * DAY_MS, now),
     periodDays,
     practice,
     clarity,
@@ -43,6 +56,7 @@ export function buildWeeklyReport({
     goalProgress: stats.goalProgress,
     topHintedPrompts: stats.topHintedPrompts,
   };
+  return { report, stats };
 }
 
 /**
@@ -54,10 +68,11 @@ export function formatWeeklyReportText(report, language = 'en') {
     return [
       days === 7 ? `ہفتہ وار رپورٹ — ${report.childName}` : `پچھلے ${days} دنوں کی رپورٹ — ${report.childName}`,
       `سیشن: ${report.sessionsCount}`,
-      `کل وقت: ${report.minutes} منٹ`,
+      report.minutes == null ? 'وقت درج نہیں ہوا۔' : `کل وقت: ${report.minutes} منٹ`,
       `مشق کے سوالات: ${report.practiced}`,
       `جانچے گئے جوابات میں درست: ${formatAccuracy(report)}`,
       `بغیر مدد کے درست جواب: ${report.independent}`,
+      `نئے الفاظ: ${report.newWords}`,
       `درست جواب کے قریب: ${report.partialMatches}`,
       `حاصل کردہ ستارے: ${report.starsEarned} (کل: ${report.totalStars})`,
       '',
@@ -68,10 +83,11 @@ export function formatWeeklyReportText(report, language = 'en') {
   return [
     days === 7 ? `Weekly Progress Report — ${report.childName}` : `${days}-Day Progress Report — ${report.childName}`,
     `Sessions: ${report.sessionsCount}`,
-    `Practice time: ${report.minutes} min`,
+    report.minutes == null ? 'Practice time was not recorded.' : `Practice time: ${report.minutes} min`,
     `Questions practised: ${report.practiced}`,
     `Correct answers among scored questions: ${formatAccuracy(report)}`,
     `Correct without help: ${report.independent}`,
+    `New words: ${report.newWords}`,
     `Close answers: ${report.partialMatches}`,
     `Stars earned: ${report.starsEarned} (Total: ${report.totalStars})`,
     '',

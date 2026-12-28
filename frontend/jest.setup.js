@@ -102,6 +102,7 @@ jest.mock('react-native-audio-api', () => ({
 jest.mock('react-native-blob-util', () => ({
   fs: {
     dirs: { CacheDir: '/mock/cache', DocumentDir: '/mock/docs' },
+    exists: jest.fn(async () => true),
     writeFile: jest.fn(async () => 0),
     ls: jest.fn(async () => []),
     unlink: jest.fn(async () => {}),

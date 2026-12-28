@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Text } from 'react-native';
+import { NativeModules, Text } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
 import * as authApi from '../src/api/auth';
@@ -190,27 +190,41 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => tree.unmount());
   });
 
-  test('offline reports show local progress and keep PDF disabled without fetching', async () => {
+  const installedBridge = NativeModules.ReportFiles;
+  afterEach(() => { NativeModules.ReportFiles = installedBridge; });
+
+  test('offline reports suggest another period and generate a local PDF from a recorded session', async () => {
     const fetch = jest.spyOn(reportsApi, 'fetchReports');
+    const endedAt = Date.now() - 10 * 86400000;
+    storage['@silent_screen/sessions/c1'] = JSON.stringify({ sessions: [{
+      childId: 'c1', clientId: 'offline', activity: 'object_naming', practiced: 2, correct: 1,
+      stars: 2, startedAt: endedAt - 60000, endedAt, synced: false,
+    }] });
+    const render = jest.fn(async () => {});
+    NativeModules.ReportFiles = { render, preview: jest.fn(async () => 'image') };
     let tree;
     await act(async () => {
       tree = ReactTestRenderer.create(
         <LanguageProvider>
           <ScreenProfile>
+            <SetChild child={{ _id: 'c1', name: 'علی', age: 5, language: 'ur' }} />
             <ReportsScreen childId="c1" language="ur" offline />
           </ScreenProfile>
         </LanguageProvider>,
       );
     });
     expect(fetch).not.toHaveBeenCalled();
-    expect(tree.root.findByProps({ testID: 'export-pdf' }).props.disabled).toBe(true);
-    expect(tree.root.findByProps({ testID: 'share-report' }).props.disabled).toBe(false);
+    expect(tree.root.findAllByProps({ testID: 'export-pdf' })).toHaveLength(0);
     await act(async () => tree.root.findByProps({ testID: 'option-30d' }).props.onPress());
-    expect(tree.root.findAllByType(Text).some((node) => node.props.children === 'پچھلے 30 دنوں کا خلاصہ')).toBe(true);
+    await act(async () => tree.root.findByProps({ testID: 'export-pdf' }).props.onPress());
+    expect(fetch).not.toHaveBeenCalled();
+    expect(render).toHaveBeenCalledWith(expect.stringMatching(/\.pdf$/), expect.stringContaining('علی'));
+    expect(render.mock.calls[0][1]).toContain('۳۰ دن کی پیش رفت کا خلاصہ');
+    expect(NativeModules.ReportFiles.preview).toHaveBeenCalledWith(render.mock.calls[0][0], 0);
     await act(async () => tree.unmount());
   });
 
-  test('ReportsScreen loads merged data, switches period, and exports server PDF', async () => {
+  test('ReportsScreen uses one refresh, changes period and offers the local PDF for sharing', async () => {
     jest.spyOn(reportsApi, 'fetchReports').mockResolvedValue({
       data: {
         sessions: [{
@@ -229,9 +243,7 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
         })),
       },
     });
-    const exportSpy = jest.spyOn(reportsApi, 'exportReport').mockResolvedValue({
-      data: new ArrayBuffer(2048),
-    });
+    NativeModules.ReportFiles = { render: jest.fn(async () => {}), preview: jest.fn(async () => 'image') };
 
     let tree;
     await act(async () => {
@@ -259,12 +271,15 @@ describe('Attached backend integrations (Portal alerts, Break store, Token rotat
     await act(async () => {
       await tree.root.findByProps({ testID: 'export-pdf' }).props.onPress();
     });
-    expect(exportSpy).toHaveBeenCalledWith('c1', expect.objectContaining({
-      period: '14d',
-      format: 'pdf',
-      lang: 'en',
-    }));
-    expect(texts()).toContain('PDF report ready from server (2 KB).');
+    expect(reportsApi.fetchReports).toHaveBeenCalledWith('c1', { reporting: true, insights: false });
+    const [name, document] = NativeModules.ReportFiles.render.mock.calls[0];
+    expect(document).toContain('سیب');
+    expect(document).not.toContain('Mood and calming breaks');
+    expect(NativeModules.ReportFiles.preview).toHaveBeenCalledWith(name, 0);
+    for (const channel of ['save', 'email', 'print', 'whatsapp']) {
+      expect(tree.root.findByProps({ testID: 'report-' + channel })).toBeTruthy();
+    }
+    expect(JSON.parse(storage['@silent_screen/report_log/c1']).events[0]).toMatchObject({ days: 14, outcome: 'ready' });
 
     await act(async () => tree.unmount());
   });

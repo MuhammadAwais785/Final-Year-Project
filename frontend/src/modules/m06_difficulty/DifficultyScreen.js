@@ -7,7 +7,7 @@ import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { LEVELS } from '../../utils/constants';
 import PinScreen from '../m01_onboarding/PinScreen';
-import { promptName } from '../m09_dashboard/ClarityDetails';
+import { promptName } from '../m09_dashboard/progressLabels';
 import { Metrics, RoundJournal, SkillOverview } from './DifficultyDetails';
 import { difficultyText } from './difficultyText';
 import useDifficulty from './useDifficulty';

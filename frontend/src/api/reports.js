@@ -1,24 +1,9 @@
 import { api } from './client';
 
-export const fetchReports = (childId, includeAttention = false) =>
-  api.get('/reports', { params: childId ? { childId, ...(includeAttention === true ? { attention: 'true' } : {}) } : undefined });
+export const fetchReports = (childId, { attention, insights, reporting } = {}) =>
+  api.get('/reports', { params: childId ? { childId, ...(insights ? { insights: 'true' } : {}),
+    ...(reporting ? { report: 'true' } : {}),
+    ...(attention === true ? { attention: 'true' } : {}) } : undefined });
 
 export const fetchDashboardAnalytics = (childId, params = {}) =>
   api.get(`/reports/dashboard/${childId}`, { params });
-
-export const fetchReportSummary = (childId, params = {}) =>
-  api.get(`/reports/summary/${childId}`, { params });
-
-export const exportReport = (childId, { period = '7d', from, to, format = 'pdf', lang = 'en', preview = false, tzOffsetMinutes } = {}) =>
-  api.get(`/reports/export/${childId}`, {
-    params: {
-      period,
-      ...(from !== undefined ? { from } : {}),
-      ...(to !== undefined ? { to } : {}),
-      format,
-      lang,
-      ...(preview ? { preview: 'true' } : {}),
-      ...(tzOffsetMinutes !== undefined ? { tzOffsetMinutes } : {}),
-    },
-    ...(format === 'pdf' ? { responseType: 'arraybuffer' } : {}),
-  });

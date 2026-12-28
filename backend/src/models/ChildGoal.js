@@ -2,6 +2,7 @@ const { getSupabase, throwIfSupabaseError, isMissingRpcError } = require('../con
 const { badRequest, httpError } = require('../utils/httpError');
 const { validatePlan } = require('../shared/goalPolicy');
 const catalog = require('./skillPrompts');
+const { applyLimitAndOffset, fetchAllPaged } = require('../utils/pagination');
 
 function validateGoals(goals) {
   const result = validatePlan(goals, catalog);
@@ -48,4 +49,15 @@ async function replaceForChild(guardianId, childId, goals, revision) {
   return (data || []).map(toResponse);
 }
 
-module.exports = { findByChild, replaceForChild };
+async function pastGoals(guardianId, childId) {
+  return fetchAllPaged(async (offset, limit) => {
+    const query = getSupabase().from('goal_history').select('goal')
+      .eq('guardian_id', guardianId).eq('child_id', childId)
+      .order('started_ms', { ascending: false }).order('goal_id');
+    const { data, error } = await applyLimitAndOffset(query, limit, offset);
+    throwIfSupabaseError(error);
+    return (data || []).map((row) => row.goal);
+  });
+}
+
+module.exports = { findByChild, pastGoals, replaceForChild };

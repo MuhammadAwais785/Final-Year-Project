@@ -7,7 +7,8 @@ import { createAttentionSession } from './attentionSession';
 
 // This hook owns only the invitation. The game retains exclusive control
 // of the recorder, scoring, feedback, and whether a pause is safe.
-export function useDoctorAttention({ child, enabled, roundEnded, receptive, voice, canSpeak, canPause, onCue, onPause, onSessionSaved }) {
+export function useDoctorAttention({ child, enabled, roundEnded, receptive, voice, canSpeak, canPause,
+  onCue, onPause, onSessionSaved, sessionClientId }) {
   const childId = child?._id;
   // Keep the child's turn and voice interval across camera restarts,
   // rotation and short breaks. A replay starts with a fresh controller.
@@ -17,7 +18,7 @@ export function useDoctorAttention({ child, enabled, roundEnded, receptive, voic
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const { active, start, status, turnOff, historyError } = useGameCamera(
-    childId, !roundEnded && enabled && voice.inFront, onSessionSaved,
+    childId, !roundEnded && enabled && voice.inFront, onSessionSaved, sessionClientId,
   );
   const [gesture, setGesture] = useState(null);
   const [inviting, setInviting] = useState(false);

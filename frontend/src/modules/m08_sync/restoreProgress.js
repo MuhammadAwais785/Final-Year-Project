@@ -1,5 +1,6 @@
 import { PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
 import { checkActive } from './syncGuard';
+import { hasReportHistory, REPORT_ARCHIVE_VERSION } from '../m03_games/reportArchive';
 
 // Mastery can predate the active goal. Restore all pages once, compacting
 // older scored rounds as they leave the full 200-session cache.
@@ -46,8 +47,12 @@ export async function restoreProgress({ childId, api, sessionStore, rewardStore,
       meta.rewardsRestored = true;
     }
   }
-  if ((changed || meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION) &&
+  if ((changed || !hasReportHistory(meta)) &&
       sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    if (await restorePractice(childId, api, sessionStore, isActive)) meta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+    if (await restorePractice(childId, api, sessionStore, isActive)) {
+      meta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+      meta.reportArchiveVersion = REPORT_ARCHIVE_VERSION;
+      meta.hasLessonArchive = true;
+    }
   }
 }

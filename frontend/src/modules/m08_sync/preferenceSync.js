@@ -11,8 +11,10 @@ export async function syncGoals({ childId, goalsStore, api, meta, confirm, revis
   const dirty = Array.isArray(local) && keys.goals(local) !== base;
   const changed = revisions && revisions.goals !== meta.cloud?.goals;
   if (changed || (!local && !revisions)) {
-    const remote = (await api.getChildGoals(childId))?.data?.goals;
+    const data = (await api.getChildGoals(childId))?.data;
+    const remote = data?.goals;
     if (!Array.isArray(remote)) throw new Error('Invalid cloud goals');
+    if (Array.isArray(data.history)) await goalsStore.rememberGoals?.(childId, data.history, isActive);
     const remoteChanged = base ? !sameGoals(JSON.parse(base), remote) : remote.length > 0;
     if ((remoteChanged || (!local && remote.length)) && !sameGoals(remote, local)) {
       checkActive(isActive);

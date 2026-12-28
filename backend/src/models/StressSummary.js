@@ -1,6 +1,7 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { applyLimitAndOffset, fetchAllPaged } = require('../utils/pagination');
 const Session = require('./Session');
+const { validMood, total } = require('../shared/moodPolicy');
 
 const ALLOWED_KEYS = new Set([
   'clientId',
@@ -9,6 +10,9 @@ const ALLOWED_KEYS = new Set([
   'avgStress',
   'peakStress',
   'sampleCount',
+  'mood',
+  'sessionClientId',
+  'consentVersion',
   'at'
 ]);
 
@@ -59,6 +63,12 @@ function validateStressSummary(record) {
     throw httpError(400, 'Stress summary sampleCount must be a positive integer');
   }
 
+  const labelled = ['mood', 'sessionClientId', 'consentVersion'].some((key) => record[key] !== undefined);
+  if (labelled && (!validMood(record.mood) || total(record.mood) !== record.sampleCount ||
+      typeof record.sessionClientId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(record.sessionClientId) ||
+      !Number.isInteger(record.consentVersion) || record.consentVersion < 1)) {
+    throw httpError(400, 'Invalid mood summary');
+  }
   const atDate = typeof record.at === 'number' ? new Date(record.at) : new Date(String(record.at || ''));
   if (record.at === undefined || record.at === null || Number.isNaN(atDate.getTime())) {
     throw httpError(400, 'Stress summary at must be a valid timestamp');
@@ -71,6 +81,8 @@ function validateStressSummary(record) {
     avg_stress: avgStress,
     peak_stress: peakStress,
     sample_count: record.sampleCount,
+    ...(labelled ? { mood: record.mood, session_client_id: record.sessionClientId,
+      consent_version: record.consentVersion } : {}),
     at: atDate.toISOString()
   };
 }
@@ -84,6 +96,7 @@ function toResponse(row) {
     avgStress: row.avg_stress,
     peakStress: row.peak_stress,
     sampleCount: row.sample_count,
+    ...(row.mood ? { mood: row.mood, sessionClientId: row.session_client_id, consentVersion: row.consent_version } : {}),
     at: Date.parse(row.at)
   };
 }
@@ -125,7 +138,7 @@ async function findRecentByGuardian(guardianId, { childId, limit = 100, offset =
 
   if (childId) query = query.eq('child_id', childId);
 
-  query = query.order('at', { ascending: false });
+  query = query.order('at', { ascending: false }).order('id', { ascending: false });
   const { data, error } = await applyLimitAndOffset(query, limit, offset);
   throwIfSupabaseError(error);
   return (data || []).map(toResponse);

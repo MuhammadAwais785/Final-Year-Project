@@ -79,7 +79,7 @@ test('a just-created child stays visible while profiles refresh, with all parent
     onNavigate={onNavigate} onLanguageChange={onLanguageChange} />);
   expect(byId('option-b').props.accessibilityState.selected).toBe(true);
   expect(texts()).toContain('ثنا');
-  expect(texts()).toContain('ہفتہ وار رپورٹس');
+  expect(texts()).toContain('پیش رفت کی رپورٹس');
   await press('option-a');
   expect(onSelect).toHaveBeenCalledWith(ali);
   await press('lang-en');
@@ -178,7 +178,7 @@ test('attention bars merge by child and segment, with the same data for daily an
     { ...segment, childId: 'b', clientId: 'other' }, { ...segment, clientId: 'bad', reliableMs: 90000 },
   ] } });
   await render(<DashboardScreen />);
-  expect(fetchReports).toHaveBeenCalledWith('a', true);
+  expect(fetchReports).toHaveBeenCalledWith('a', { attention: true, insights: false });
   const insights = () => byId('attention-insights');
   const labels = () => insights().findAllByType(Text).map((n) => n.props.children);
   const bars = () => insights().findAll((n) => n.type === 'View' &&
@@ -201,7 +201,7 @@ test('a late cloud response cannot restore disabled insights on an open dashboar
   await render(<DashboardScreen />);
   expect(texts()).toContain('Head turns');
   await act(async () => { await saveConsent('a', { ...cameraConsent, attentionMode: 'off' }); });
-  expect(fetchReports).toHaveBeenLastCalledWith('a');
+  expect(fetchReports).toHaveBeenLastCalledWith('a', { attention: false, insights: false });
   await act(async () => finish({ data: { sessions: [], attentionSummaries: [segment] } }));
   expect(texts()).not.toContain('Head turns');
   expect(texts()).toContainEqual(expect.stringContaining('turn on Save attention insights'));

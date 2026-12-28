@@ -103,9 +103,10 @@ function buildReportPdfBuffer(report) {
     { font: 'F1', size: 11, text: `Practice Time: ${report.summary.minutes} minutes` },
     { font: 'F1', size: 11, text: `Questions practised: ${report.summary.practiced} | Scored accuracy: ${formatAccuracy(report.summary, 'N/A')}` },
     { font: 'F1', size: 11, text: `Correct without help: ${report.summary.independent}` },
+    { font: 'F1', size: 11, text: `New words: ${report.summary.newWords ?? 0}` },
     { font: 'F1', size: 11, text: `Close answers: ${report.summary.partialMatches}` },
     { font: 'F1', size: 11, text: `Stars Earned in Period: ${report.summary.starsEarned}   |   Lifetime Stars: ${report.summary.totalStars}` },
-    { font: 'F1', size: 11, text: `Calming Breaks Recorded: ${report.breaksCount}` },
+    ...(report.breaksCount == null ? [] : [{ font: 'F1', size: 11, text: `Calming Breaks Recorded: ${report.breaksCount}` }]),
     { font: 'F1', size: 10, text: ' ' },
     { font: 'F2', size: 13, text: 'Game Activity Breakdown' }
   ];
@@ -337,6 +338,7 @@ function buildReportHtml(report) {
     <div class="grid">
       <div class="card"><div class="card-label">${isUrdu ? 'مکمل سیشن' : 'Completed Sessions'}</div><div class="card-val">${escapeHtml(report.summary.completedSessions)} / ${escapeHtml(report.summary.sessionsCount)}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'مشق کا وقت' : 'Practice Minutes'}</div><div class="card-val">${escapeHtml(report.summary.minutes)}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'نئے الفاظ' : 'New words'}</div><div class="card-val">${escapeHtml(report.summary.newWords ?? 0)}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'جانچے گئے جوابات میں درست' : 'Scored accuracy'}</div><div dir="ltr" class="card-val">${escapeHtml(formatAccuracy(report.summary))}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'مشق کے سوالات' : 'Questions practised'}</div><div class="card-val">${escapeHtml(report.summary.practiced)}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'بغیر مدد کے درست جواب' : 'Correct without help'}</div><div class="card-val">${escapeHtml(report.summary.independent)}</div></div>

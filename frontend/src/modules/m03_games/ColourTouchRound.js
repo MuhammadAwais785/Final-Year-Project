@@ -28,7 +28,6 @@ import { useGameRewards } from './useGameRewards';
 export default function ColourTouchRound({ child, language, level, roundSize, voice, rewards,
   startStars = 0, now = Date.now, onSessionSaved, onDone, onExit, breakRef, onRecovery }) {
   const childId = child?._id;
-  const receipt = usePlayReceipt(childId, TOUCH, onSessionSaved);
   const text = MATCH_TEXT[language];
   const start = (previous) => createMatchRound({ level, age: child?.age, size: roundSize, previous });
   const [round, setRound] = useState(() => start());
@@ -47,6 +46,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
   const waiting = !!turn && !round.earned && !paused;
   const message = paused ? null : matchPrompt(round, language, text);
   const doctor = useDoctorLine(message, language, { voice });
+  const receipt = usePlayReceipt(childId, TOUCH, onSessionSaved, !!turn && !paused && doctor.inFront, now);
   const receptive = () => active.current && !pausedRef.current && current.current === round && waiting;
   const interrupt = () => {
     if (!active.current || !doctor.inFront || pausedRef.current || !turn) return false;
@@ -62,6 +62,7 @@ export default function ColourTouchRound({ child, language, level, roundSize, vo
     setPaused(false);
   };
   const attention = useDoctorAttention({
+    sessionClientId: receipt.clientId,
     child, roundEnded: !turn, enabled: !paused, receptive: waiting, voice: doctor,
     canSpeak: receptive, canPause: receptive, onPause: pause, onSessionSaved,
   });

@@ -91,6 +91,10 @@ router.post('/', requireAuth, async (req, res) => {
     }
   }
 
+  if (stressRows.some((row) => row.mood && (permissions.get(row.child_id)?.version !== row.consent_version ||
+      !permissions.get(row.child_id)?.audioLocalAllowed))) {
+    throw httpError(403, 'Mood summaries require current parental permission');
+  }
   if (attentionRows.some((row) => !maySyncAttention(permissions.get(row.child_id), row.consent_version))) {
     throw httpError(403, 'Attention sync requires current parental permission');
   }

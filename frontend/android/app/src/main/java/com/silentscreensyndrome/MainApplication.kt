@@ -18,6 +18,7 @@ class MainApplication : Application(), ReactApplication {
           add(OfflineSpeechPackage())
           add(ParentNotificationsPackage())
           add(SyncPackage())
+          add(ReportPackage())
         },
     )
   }

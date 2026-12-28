@@ -53,19 +53,26 @@ function emptySpeechScores() {
 
 // One question can take several tries. A later match replaces earlier misses.
 // A parent decision ends the question but provides no machine judgement.
-function countPrompts(session, rows) {
+function countPrompts(session, rows, onPrompt) {
   const counts = emptySpeechScores();
   let completed = 0;
   let tries = 0;
   let missed = false;
   let close = false;
   let supported = false;
+  let clarityTotal = 0;
+  let clarityCount = 0;
   rows.sort((a, b) => a.at - b.at);
   for (let i = 0; i < rows.length && completed < session.practiced; i++) {
     const answer = rows[i];
     const accepted = answer.status === 'recognized';
-    if (answer.status === 'partial' && attemptScore(answer) !== null) close = true;
-    if (answer.status === 'incorrect' && attemptScore(answer) !== null) missed = true;
+    const score = attemptScore(answer);
+    if (score !== null) {
+      clarityTotal += score;
+      clarityCount++;
+      if (answer.status === 'partial') close = true;
+      if (answer.status === 'incorrect') missed = true;
+    }
     if (neededSupport(answer)) supported = true;
     tries++;
     const next = rows[i + 1];
@@ -80,8 +87,18 @@ function countPrompts(session, rows) {
     // The best supported effort counts once. A later full match supersedes
     // a partial, and a parent decision still leaves the question unscored.
     if (!accepted && close) counts.partialMatches++;
-    if (matched || (!accepted && (missed || close))) counts.scored++;
+    const scored = matched || (!accepted && (missed || close));
+    if (scored) counts.scored++;
+    if (onPrompt) {
+      // BR-37. Only the first hint counts as minimal help. Keep this separate
+      // from the stricter evidence used to unlock a new level.
+      const mastered = matched && answer.score >= MIN_INDEPENDENT_SCORE &&
+        (answer.hintLevel === 0 || answer.hintLevel === 1);
+      onPrompt(session, answer.promptId, { scored, matched, mastered, supported, clarityTotal, clarityCount });
+    }
     completed++;
+    clarityTotal = 0;
+    clarityCount = 0;
     tries = 0;
     missed = false;
     close = false;
@@ -92,7 +109,7 @@ function countPrompts(session, rows) {
 
 // Keep old practice totals intact. A session total alone cannot tell us
 // which questions were unclear, silent or accepted by a parent.
-function indexSpeechScores(sessions, attempts = []) {
+function indexSpeechScores(sessions, attempts = [], onPrompt) {
   const groups = new Map();
   for (const s of sessions) {
     if (s.clientId && s.practiced > 0) groups.set(s.clientId, { session: s, rows: new Map() });
@@ -108,7 +125,7 @@ function indexSpeechScores(sessions, attempts = []) {
   for (const [id, { session, rows }] of groups) {
     // Only a missing record may use an archived summary. A recorded
     // question with zero scored answers must keep that result.
-    if (rows.size) scores.set(id, countPrompts(session, [...rows.values()]));
+    if (rows.size) scores.set(id, countPrompts(session, [...rows.values()], onPrompt));
   }
   return scores;
 }

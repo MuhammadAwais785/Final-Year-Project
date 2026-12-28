@@ -19,6 +19,8 @@ const STICKERS = {
 function validPlayReward(record) {
   if (!record || ![TOUCH, BALLOON].includes(record.mode)) return false;
   const { turns, stars, endedAt, clientId } = record;
+  if (record.durationMs !== undefined && (!Number.isSafeInteger(record.durationMs) ||
+      record.durationMs < 0 || record.durationMs > endedAt)) return false;
   const balloon = record.mode === BALLOON;
   return typeof clientId === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(clientId) &&
     Number.isSafeInteger(endedAt) && endedAt > 0 && endedAt <= 253402300799999 &&
