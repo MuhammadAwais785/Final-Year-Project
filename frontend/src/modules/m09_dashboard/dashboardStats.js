@@ -90,7 +90,16 @@ export function computeDashboardStats({
   const { practice, clarity } = practicePeriod(sorted, 7, now, playRewards, { attempts, reportArchive, childId });
   // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
   const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
-  const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
+  const rounds = new Map([...sorted, ...(playRewards || [])]
+    .filter((row) => row?.clientId && (!row.childId || row.childId === childId))
+    .map((row) => [row.clientId, row]));
+  const breakHistory = breakEvents.filter((row) => Number.isFinite(row?.startedAt) &&
+    (!row.childId || row.childId === childId)).sort((a, b) => b.startedAt - a.startedAt)
+    .map((row) => {
+      const played = rounds.get(row.sessionClientId);
+      return played ? { ...row, turns: played.practiced ?? played.turns, stars: played.stars } : row;
+    });
+  const weeklyBreaksCount = breakHistory.filter((row) => row.startedAt >= weekCutoff && row.startedAt <= now).length;
 
   return {
     totalStars: rewards?.totalStars ?? 0,
@@ -113,5 +122,6 @@ export function computeDashboardStats({
     activityLevels: summarizeActivityLevels({ childId, age, sessions: sorted, attempts, levelArchive }),
     stressOverview: summarizeStressEvents(stressSummaries, now),
     weeklyBreaksCount,
+    breakHistory,
   };
 }

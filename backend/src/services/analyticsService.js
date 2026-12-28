@@ -1,3 +1,4 @@
+const { activeEpisodes } = require('../shared/interventionPolicy');
 const GameProgress = require('../models/GameProgress');
 const { clarityAttempts, sessionDurationMs } = require('../shared/practiceHistory');
 const { emptySpeechScores, addSpeechScores, accuracy, formatAccuracy } = require('../shared/speechScoring');
@@ -176,7 +177,7 @@ function computeDashboardStats({
   const weeklySessionIds = new Set(weekly.map((s) => s.clientId));
   const weeklyAttempts = attempts.filter((a) => weeklySessionIds.has(a.sessionClientId));
   const weeklyBreaks = breakEvents.filter((b) => (b.startedAt || 0) >= weekCutoff);
-  const activeAlertsCount = breakEvents.filter((b) => b.acknowledgedAt === null).length;
+  const activeAlertsCount = activeEpisodes(breakEvents).length;
 
   return {
     child: child

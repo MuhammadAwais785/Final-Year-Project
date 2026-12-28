@@ -5,19 +5,30 @@ const ConsentRecord = require('../models/ConsentRecord');
 const { requireAuth } = require('../middleware/auth');
 const { httpError } = require('../utils/httpError');
 
-function formatGentleAlert(breakEvent, childName) {
+const { activeEpisodes } = require('../shared/interventionPolicy');
+const { registerDevice, drainAlerts } = require('../services/breakAlerts');
+const { configured } = require('../services/parentPush');
+
+router.get('/channel/:platform', requireAuth, (req, res) => {
+  res.json({ configured: configured(req.params.platform) });
+});
+router.put('/channel', requireAuth, registerDevice);
+
+function formatGentleAlert({ latest: breakEvent, items }, childName) {
   const who = childName || 'Your child';
   return {
     id: breakEvent.id,
     breakEventId: breakEvent.id,
+    count: items.length,
+    breakEventIds: items.map((item) => item.id),
     childId: breakEvent.childId,
     activity: breakEvent.activity,
     startedAt: breakEvent.startedAt,
     endedAt: breakEvent.endedAt,
     acknowledgedAt: breakEvent.acknowledgedAt,
     message: {
-      en: `${who} had a calming break after heightened stress check-ins. You may want to check in gently.`,
-      ur: `${childName || 'بچے'} کے لیے تناؤ کے اشاروں کے بعد پُرسکون وقفہ شروع ہوا۔ آپ نرمی سے حال پوچھ سکتے ہیں۔`
+      en: `${who} may need a little support. Please check in gently.`,
+      ur: 'براہ کرم بچے کے پاس جائیں اور نرمی سے اس کا حال پوچھیں۔'
     }
   };
 }
@@ -28,6 +39,11 @@ function formatGentleAlert(breakEvent, childName) {
 router.get('/', requireAuth, async (req, res) => {
   const childId = req.query.childId ? String(req.query.childId) : undefined;
   const unacknowledgedOnly = req.query.unacknowledgedOnly === 'true';
+  const openAlertId = req.query.openAlertId;
+  if (openAlertId !== undefined && (typeof openAlertId !== 'string' ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(openAlertId))) {
+    throw httpError(400, 'Invalid alert ID');
+  }
 
   const profiles = await ChildProfile.findByGuardian(req.guardianId);
   const nameByChildId = new Map(profiles.map((p) => [p.id, p.name]));
@@ -41,9 +57,19 @@ router.get('/', requireAuth, async (req, res) => {
     unacknowledgedOnly
   });
 
-  const activeAlerts = breakEvents
-    .filter((event) => event.acknowledgedAt === null)
-    .map((event) => formatGentleAlert(event, nameByChildId.get(event.childId)));
+  // Keep older pending episodes reachable even after many short or manual breaks.
+  if (req.query.inbox === 'true' && breakEvents.length >= 100) {
+    const recent = new Set(breakEvents.map((row) => row.id));
+    const pending = await BreakEvent.findAllByGuardian(req.guardianId, { childId, unacknowledgedOnly: true });
+    breakEvents.push(...pending.filter((row) => !recent.has(row.id)));
+  }
+  if (openAlertId && !childId && !unacknowledgedOnly && !breakEvents.some((row) => row.id === openAlertId)) {
+    const selected = await BreakEvent.findEpisode(req.guardianId, openAlertId);
+    if (selected && nameByChildId.has(selected.childId)) breakEvents.push(selected);
+  }
+
+  const activeAlerts = activeEpisodes(breakEvents)
+    .map((group) => formatGentleAlert(group, nameByChildId.get(group.latest.childId)));
 
   return res.json({
     breakEvents,
@@ -70,6 +96,7 @@ router.post('/breaks', requireAuth, async (req, res) => {
   }
 
   const synced = await BreakEvent.upsertMissing(req.guardianId, [row]);
+  if (synced && row.recovery === 'persistent') void drainAlerts();
   const breakEvent = await BreakEvent.findByClientId(req.guardianId, row.client_id);
   return res.status(201).json({ synced, breakEvent });
 });

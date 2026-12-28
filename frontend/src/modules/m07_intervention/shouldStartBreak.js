@@ -1,66 +1,21 @@
-/**
- * M07 — Trigger: shouldStartBreak
- *
- * Decides whether the child needs a calming break based on recent
- * stress/frustration indicators from M05 vision (BR-27, FR-15).
- *
- * Rules:
- *   • Only trigger when stress stays at or above the threshold for a
- *     SUSTAINED window — not on a single spike (BR-27).
- *   • The samples must also span most (80%) of the window, so a burst of
- *     readings close together in time is not treated as sustained.
- *   • The window size and threshold live in constants.js (TBD-04).
- *   • When a break is needed, also record WHICH activity caused the
- *     stress so CalmingBreakScreen can route to an easier game after.
- *
- * Usage (called by the game screens, not by M07 UI):
- *   const { startBreak, stressedActivity } = shouldStartBreak(recentIndicators, currentActivity);
- *   if (startBreak) navigate('CalmingBreak', { stressedActivity });
- *
- * @param {object[]} recentIndicators
- *   One uninterrupted M05 window of { stress, confidence, at } snapshots.
- *   Must be sorted oldest-first. Pass the last N seconds only (see BREAK.WINDOW_MS).
- *
- * @param {string} currentActivity
- *   The game id currently being played (one of the ACTIVITIES values, e.g. ACTIVITIES.OBJECT_NAMING).
- *   Stored as stressedActivity so the post-break routing can avoid it.
- *
- * @returns {{ startBreak: boolean, stressedActivity: string|null }}
- */
+import { BREAK, MIN_SPAN_MS } from '../../../../backend/src/shared/interventionPolicy';
 
-import { BREAK } from '../../utils/constants';
+// M05 rejects low confidence, missing faces and gaps before reporting a
+// continuous window. M07 only decides if the high scores are sustained.
+export function shouldStartBreak(indicators = [], activity = null) {
+  const idle = { startBreak: false, stressedActivity: null };
+  if (!Array.isArray(indicators) || indicators.length < BREAK.MIN_SAMPLES ||
+      indicators.some((sample) => !Number.isFinite(sample?.at))) return idle;
 
-export function shouldStartBreak(recentIndicators = [], currentActivity = null) {
-  // No data yet
-  if (!recentIndicators || recentIndicators.length === 0) {
-    return { startBreak: false, stressedActivity: null };
-  }
+  const sorted = [...indicators].sort((a, b) => a.at - b.at);
+  const latest = sorted[sorted.length - 1].at;
+  const recent = sorted.filter(({ at }) => at >= latest - BREAK.WINDOW_MS);
+  if (recent.length < BREAK.MIN_SAMPLES ||
+      latest - recent[0].at < MIN_SPAN_MS) return idle;
 
-  const windowMs  = BREAK.WINDOW_MS;        // e.g. 10 000 ms
-  const threshold = BREAK.STRESS_THRESHOLD; // e.g. 0.65
-
-  const sorted  = [...recentIndicators].sort((a, b) => a.at - b.at);
-  const now     = sorted[sorted.length - 1].at;
-  const cutoff  = now - windowMs;
-
-  // Only look at indicators inside the window
-  const window = sorted.filter((r) => r.at >= cutoff);
-
-  if (window.length < BREAK.MIN_SAMPLES) {
-    // Not enough data yet — don't trigger
-    return { startBreak: false, stressedActivity: null };
-  }
-
-  // The samples must cover most of the window, not just a short burst
-  const span = now - window[0].at;
-  if (span < BREAK.WINDOW_MS * BREAK.MIN_SPAN_RATIO) return { startBreak: false, stressedActivity: null };
-
-  // All samples in the window must be above the threshold (sustained, not a spike)
-  const allAbove = window.every((r) => r.stress >= threshold);
-
-  if (allAbove) {
-    return { startBreak: true, stressedActivity: currentActivity };
-  }
-
-  return { startBreak: false, stressedActivity: null };
+  // Duplicate timestamps cannot count as independent evidence.
+  const sustained = recent.every(({ at, stress }, index) =>
+    (index === 0 || at > recent[index - 1].at) &&
+    Number.isFinite(stress) && stress >= BREAK.STRESS_THRESHOLD && stress <= 1);
+  return sustained ? { startBreak: true, stressedActivity: activity } : idle;
 }

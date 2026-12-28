@@ -23,6 +23,7 @@ import { createMicLevel } from './micLevel';
 import MilestoneBadge from './MilestoneBadge';
 import { RewardSaveNotice, RewardStars } from './RewardStars';
 import usePlayReceipt from './usePlayReceipt';
+import useGameBreak from './useGameBreak';
 import { CompletionAward } from './TrophyArt';
 import { useGameRewards } from './useGameRewards';
 
@@ -197,6 +198,12 @@ export default function BlowBalloonScreen({
   const denied = phase === 'denied';
   const popping = phase === 'popping';
   const gesture = popping ? 'nod' : phase === 'blowing' ? 'listen' : 'idle';
+  const rest = useGameBreak({
+    childId, activity: BLOW.ACTIVITY, voice, onExit: exit, onChangeGame: exit,
+    sessionClientId: receipt.clientId,
+    isPaused: () => aliveRef.current && phaseRef.current === 'paused', onResume: () => begin(true),
+  });
+  if (rest.screen) return rest.screen;
   return <ChildPage language={language} exitLabel={text.exit} onExit={exit}
     header={phase !== 'done' && <CameraControl attention={attention} language={language}
       onPause={phase === 'blowing' ? pause : undefined} />}>
@@ -205,9 +212,7 @@ export default function BlowBalloonScreen({
       <StarCounter count={startStars + earned} language={language} />
     </View>
     {(saveFailed || receipt.failed) && <RewardSaveNotice language={language} />}
-    {phase === 'paused' ? <AttentionPause language={language} voice={voice} onChangeGame={exit} onResume={() => {
-      if (phaseRef.current === 'paused') begin(true);
-    }} /> : phase === 'done' ? <>
+    {phase === 'paused' ? <AttentionPause language={language} {...rest.actions} /> : phase === 'done' ? <>
       <Meadow style={[styles.scene, styles.reward, rtl && styles.rowRtl]}>
         <ChildDoctor size={144} gesture="highFive" speaking={speaking} language={language} />
         <StoryPicture testID="stars-burst" name="trophy" size={144} />

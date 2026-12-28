@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import ActionButton from '../../components/ActionButton';
 import ParentIcon from '../../components/ParentIcon';
 import { colors, spacing } from '../../theme';
-import ChildDoctor from '../m02_avatar/ChildDoctor';
+import { useActiveScreen } from '../../hooks/useMotionAllowed';
 import { useDoctorLine } from '../m02_avatar/useDoctorVoice';
 import BreathingCircle from './BreathingCircle';
 import { BREAK_TEXT } from './calmingBreakText';
@@ -17,24 +17,26 @@ export const BREATH_CYCLES = 3;
  */
 export default function BreathingStep({ language, onDone, onSkip, breathMs = BREATH_MS, cycles = BREATH_CYCLES, voice }) {
   const text = BREAK_TEXT[language];
+  const active = useActiveScreen();
   const [index, setIndex] = useState(0); // even = breathe in, odd = breathe out
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const phase = index % 2 === 0 ? 'in' : 'out';
   // Spoken softly, once per breath: young children cannot read the cue (FR-5, BR-30). The visual circle stays the main guide.
-  const { speaking } = useDoctorLine(phase === 'in' ? text.breatheIn : text.breatheOut, language, { voice, soft: true });
+  const label = phase === 'in' ? text.breatheIn : text.breatheOut;
+  const { speaking } = useDoctorLine(active ? label : null, language, { voice, soft: true });
 
   useEffect(() => {
+    if (!active) return undefined;
     const timer = setTimeout(() => {
       if (index + 1 >= cycles * 2) doneRef.current?.();
       else setIndex(index + 1);
     }, breathMs);
     return () => clearTimeout(timer);
-  }, [index, breathMs, cycles]);
+  }, [active, index, breathMs, cycles]);
 
   return <View style={styles.wrap}>
-    <BreathingCircle phase={phase} durationMs={breathMs} label={phase === 'in' ? text.breatheIn : text.breatheOut} language={language} />
-    <ChildDoctor size={114} speaking={speaking} language={language} />
+    <BreathingCircle phase={phase} durationMs={breathMs} label={label} language={language} speaking={speaking} />
     <View style={styles.action}>
       <ActionButton testID="feel-better" title={text.feelBetter} variant="finish" language={language} leading={<ParentIcon name="heart" color={colors.onMint} />} onPress={onSkip} />
     </View>
@@ -42,6 +44,6 @@ export default function BreathingStep({ language, onDone, onSkip, breathMs = BRE
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md },
+  wrap: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   action: { alignSelf: 'stretch' },
 });

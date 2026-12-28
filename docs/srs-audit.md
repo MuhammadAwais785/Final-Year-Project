@@ -1,5 +1,11 @@
 # Silent Screen | SRS aur maujooda app
 
+**28 December 2026 · M-07 recovery, alerts aur history** — [Recovery](../frontend/src/modules/m07_intervention/recovery.js) aur [Parent Portal](../frontend/src/modules/m07_intervention/alerts/ParentAlerts.js) ka code jor diya. [Setup aur verification](module-7-intervention.md) mein SRS ke faislay, SQL aur push settings hain. Sirf code review hua. Live expression model, Supabase migration, API deploy, Android aur iOS ki configuration aur device par tasdeeq baqi hain. Tests ya build nahi chalaye.
+
+**28 December 2026 · M-07 Phase 4** — [Calming sounds](../frontend/src/modules/m07_intervention/settings/CalmingSoundsScreen.js) mein parent har bachay ke liye 3 awaazon ka preview sun kar aik awaaz save kar sakta hai. Preview ki muddat filhaal 8 seconds rakhi hai. [Pasand](../frontend/src/modules/m07_intervention/settings/soundPreference.js) isi phone par rehti hai aur profile delete karne par saaf hoti hai. Break mein awaaz badalne se parent ki setting nahi badalti. Code parh kar review kiya. Tests, build aur phone par playback ki tasdeeq baqi hai.
+
+**28 December 2026 · M-07 ke pehle 3 phases** — [Break ka flow](../frontend/src/modules/m07_intervention/BREAK_FLOW.md) mein game pause, Doctor ke saath breathing aur offline nature sounds shamil hain. Manual break game ke pause menu mein hai. Automatic break ko M-05 se expression signal chahiye. Abhi live model nahi laga. Code parh kar review kiya hai. Is tabdeeli ke baad tests, build aur phone par verification nahi hui.
+
 **28 December 2026 · M-06 refactor** — Game kholte waqt aur dobara khelte waqt goals, screening aur mushkil lafz usi bachay ke tazah record se liye jate hain. Home se purani list bhejna hata diya. Phone, sync aur API aik hi rule se score aur response time lete hain. Level aur round history mein jawabon ki ginti mushtarka hai. Code parh kar review kiya. Is refactor ke baad tests aur build nahi chalaye.
 
 **28 December 2026 · M-06 ki local implementation** — [Module 6 ka flow aur release](module-6-difficulty.md) dekhein. Har bachay ke game levels, Doctor ki raftaar, mushkil targets ki practice, Parent PIN se fixed level aur round history ka code jor diya hai. FR-17 aur BR-14 ko [mastery](module-3-levels.md) ki shart ke saath lagaya hai. Level round ke baad badalta hai. Goal ka faisla parent ka hai. Code parh kar review kiya hai. Naye tests likhe hain. Tests, build, [SQL migration](../backend/supabase/module-6-difficulty.sql), live deploy aur phone ki tasdeeq baqi hain.
@@ -306,15 +312,15 @@ Bina hint ke sahi jawab par 2 stars, hint ke baad 1 star. Asset na milay to sirf
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-19 H | Automatic break | Adhoora | 10-second window, kam az kam 3 samples, 8-second span aur sab mein score kam az kam 0.65 par break route hai. | Haqeeqi signal se automatic pause prove nahi hua. Route replace karke partial round save hota hai. Progress aur rewards mehfooz rehne aur 3-second trigger ki tasdeeq baqi. |
-| FR-20 H | Guided recovery | Adhoora | Breathing circle mein 4 seconds in, 4 out, 3 cycles, skip, ready aur 3 prompts ka asaan round. | Rain, Birds, Ocean waves select karne se tile highlight hoti hai. Audio playback, automatic start, parent preview aur mazeed calming visuals baqi. |
-| FR-21 M | Parent ko alert | Adhoora | Server par break events aur Parent Portal mein gentle alert dekhne aur dismiss karne ka code. | Break ke dauran bhi stress rehne ka check, silent push, duplicate alerts merge, offline fallback aur channel setup baqi. |
+| FR-19 H | Automatic break | Adhoora | [Trigger](../frontend/src/modules/m07_intervention/shouldStartBreak.js) 10 seconds mein kam az kam 3 alag readings ka 8-second span aur har score kam az kam 0.65 dekhta hai. [Game pause](../frontend/src/modules/m03_games/useGameBreak.js) round ko memory mein rakhta hai. Der se aanay wala jawab score nahi hota. | Live model, signal ke baad 3 seconds ke andar break aur phone par progress ki tasdeeq baqi hai. App poori band hone par exact round restore nahi hota. |
+| FR-20 H | Guided recovery | Adhoora | [Break screen](../frontend/src/modules/m07_intervention/CalmingBreakScreen.js) par Doctor 4 seconds andar aur 4 bahar ke 3 cycles, repeat, early exit, sounds aur bubbles deta hai. Aakhri fresh reading high ho to narmi se game khatam. Wapsi par pehle 3 asaan prompts aur phir pause menu hai. Missing reading ko unknown likha jata hai. | Live expression model aur phone par preview, playback, volume aur wapsi ki tasdeeq baqi hai. |
+| FR-21 M | Parent ko alert | Adhoora | Doosri musalsal high readings par [server queue](../backend/src/services/breakAlerts.js), FCM aur APNs adapters, PIN ke baad in-app alert, offline dismissal, har bachay ke 5 minute ke alerts ka group aur [Dashboard history](../frontend/src/modules/m07_intervention/alerts/BreakHistory.js) ka code hai. | Model, SQL, deploy, provider credentials, iOS signing aur dono phones par asal delivery ki tasdeeq baqi hai. |
 
 ### M-08 · Offline aur sync
 
 | ID | Kaam | Status | Code mein kya mila | Abhi kya baqi hai |
 | --- | --- | --- | --- | --- |
-| FR-22 H | Offline play | Adhoora | Pehle se setup profile par local games, bundled speech models, baseline, goals, attempts aur stars ka storage. | Live vision aur soothing audio adhoore hain. Airplane mode mein poora flow aur app band ho jane par mid-round recovery verify karna hai. |
+| FR-22 H | Offline play | Adhoora | Pehle se setup profile par local games, bundled speech models, baseline, goals, attempts, stars aur calming audio maujood hain. | Live expression model, airplane mode mein poora flow aur app band ho jane par mid-round recovery baqi hain. |
 | FR-23 H | Automatic sync | Adhoora | NetInfo, app active hone aur save par sync. Batches, retry, server response checks, duplicate IDs, pending count, manual retry aur initial restore. | Database SRS se alag hai. Har device ke edits merge karna, critical battery par pause, app band hone ki surat aur reconnect ke 60 seconds mein sync verify karna baqi. |
 
 ### M-09 · Parent ki progress
@@ -357,10 +363,10 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-14 | Reward lena | Pehli koshish par 3 lagataar sahi speech jawab ka bonus, daily badge animation, game badges aur parent dashboard par history shamil hain. Admin se reward rules badalna aur us ka error log baqi hai. |
 | UC-15 | Hint lena | Do misses se shuru hone wali teen hints, phir poori madad aur dobara koshish ka record. Missing clue par hosla milta hai. Admin CMS mein missing asset ki report baqi hai. |
 | UC-16 | Level adjust karna | [Learning & difficulty](module-6-difficulty.md) mein har game ki accuracy, hint wale prompts, response time aur saved rounds se har dastiyab faisla aur wajah nazar aati hai. Kam data par level nahi badalta. Parent PIN se isi phone par khula level fix kar sakta hai. Fixed round ka marker sync hota hai. |
-| UC-17 | Break shuru karna | Signal se screen tak route hai. Real stress par trigger verify nahi. |
-| UC-18 | Guided breathing | Animation, voice, skip aur exit hain. Real interruption ke baad recovery check baqi. |
-| UC-19 | Soothing media | Selection UI hai. Media bajana aur parent preview baqi. |
-| UC-20 | Parent alert | Portal mein break alert hai. Persistent stress par silent push baqi. |
+| UC-17 | Break shuru karna | Manual break ke baad apna round. Automatic break mein nayi readings ka alag window hai. UC-17 ke normal pace aur FR-20 ke easy return mein farq hai. BR-28 ke mutabiq wapsi par pehle asaan activity chuni hai. Model aur asal device ki tasdeeq baqi hain. |
+| UC-18 | Guided breathing | Doctor, circle, repeat, skip aur exit ke saath exercise ka mukammal ya adhoora hona phone par record hota hai. Ye bachay ki saans ka measurement nahi hai. |
+| UC-19 | Soothing media | Parent Portal mein Rain, Birds aur Ocean waves ka preview aur har profile ki apni pasand hai. Default Rain hai. Break mein mute, narm tone ka fallback aur bubbles hain. 10 seconds ki foreground playback ko filhaal mukammal gina hai. Pehle bhi ruk sakte hain. |
+| UC-20 | Parent alert | Sirf break ke dauran dobara musalsal high readings par check-in banta hai. Push mein naam ya readings nahi hotin. PIN ke baad apni profile ka record aur maujood round ki summary khulti hai. Provider ka qabool karna delivery ya read receipt ki tasdeeq nahi hai. |
 | UC-21 | Data sync | Pending upload, retry, initial restore aur sync status hain. Do phones ke conflicting edits baqi. |
 | UC-22 | Parent Portal | PIN gate aur background lock hain. Khuli screen par inactivity timer baqi. |
 | UC-23 | PIN verify karna | Account PIN, local hash, wrong-attempt lock aur password se reset ka flow hai. |
@@ -391,7 +397,7 @@ Section 3.3 mein 44 rules hain. Neeche unhein ek hi qisam ke kaam ke mutabiq jam
 | BR-17 se BR-19 | Per-child rewards, report disclaimer aur har lafz ka mastery rule hain. Mustaqil mushkil ki tafseeli observation baqi hai. |
 | BR-20 se BR-23 | Screening aur games mein mic local hai. Ghair wazeh jawab aur khamoshi ke liye score khaali hai. Accuracy ke liye sirf score walay sawal gine jate hain. Urdu classic sounds ki routing aur age-based calibration baqi hain. |
 | BR-24 se BR-27 | Camera opt-in, consent wapas lena aur 4 samples per second ka target hai. Stress ke liye alag valid expression signal aur device par privacy verification baqi hai. |
-| BR-28 se BR-31 | Partial progress, breathing aur easy return ka code hai. Media playback, preview, silent alert, merging aur log ka poora flow baqi. |
+| BR-28 se BR-31 | Pause, breathing, offline playback, preview, per-child sound aur easy return ka code hai. Manual break phone par rehta hai. Parent alert ke liye alag off switch nahi hai. Push ke liye sharing consent aur OS permission chahiye. Baghair setup ke portal mein banner aur setup ka rasta hai. |
 | BR-32 se BR-33 | App locally save karti hai aur HTTPS par server ke jawab ke baad synced mark karti hai. Low battery pause aur interruptions mein data integrity ka proof baqi. |
 | BR-34 se BR-36 | PIN hash, lockout, background lock, account ownership aur gentle alerts hain. Inactivity timeout aur dashboard timestamp baqi. Sync card par last sync alag hai. |
 | BR-37 se BR-38 | [Shared scoring](../backend/src/shared/speechScoring.js) parent ki madad aur hints ko independent credit se alag rakhta hai. Har haftay ki vocabulary aur pehli baar mastery ki tareekh alag hain. Mood map ke liye consent aur real session data chahiye. |
@@ -413,7 +419,7 @@ Ye SRS section 3.4 ke targets hain. Code tabdeeli ke baad inka saboot alag recor
 
 | ID | Kya check hoga | Maujooda surat |
 | --- | --- | --- |
-| REL-1 | Airplane mode mein games, speech, vision aur breaks | Offline speech ka rasta hai. Live vision aur audio ke baghair poori condition adhoori. |
+| REL-1 | Airplane mode mein games, speech, vision aur breaks | Offline speech aur calming sounds ka code hai. Live expression model aur airplane mode mein poore flow ki tasdeeq baqi hai. |
 | REL-2 | 100 interrupted sync cycles mein bina server confirmation koi local record delete na ho | Client batch response counts check karta hai. Duplicate retries aur har record ki receipt verify karni hai. |
 | REL-3 | Restart par 2 seconds mein aakhri saved state | Screening resume hai. Game save exit/end par hai. Sudden app kill se pehle har prompt ka checkpoint nahi mila. |
 | USE-1 | 3 taps tak activity aur 5 mein se 4 users bina madad shuru kar sakein | Configured Home se short path hai. Single aur multiple profiles ke saath usability check baqi. |

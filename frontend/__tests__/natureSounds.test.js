@@ -1,4 +1,4 @@
-import { natureAudio } from '../src/modules/m03_games/natureAudio';
+import { natureAudio } from '../src/assets/sounds/natureAudio';
 import { evaluateNatureAnswer } from '../src/modules/m03_games/natureAnswer';
 import { soundItem, soundItemIds } from '../src/modules/m03_games/soundContent';
 import { screeningReview } from '../src/modules/m03_games/practiceFocus';

@@ -8,7 +8,7 @@ const STALL_MS = 8000;
 // One stream per native start. Its timers, measurements and permission snapshot
 // never carry over to a restart, even if the same game still owns the camera.
 export function createObservationStream(consent, { onObservation, onReset, onStatus, onSummary, onFailure }) {
-  const history = attentionMode(consent) === 'off' ? null : createAttentionHistory();
+  const history = !onSummary || attentionMode(consent) === 'off' ? null : createAttentionHistory();
   const canShare = consent.derivedSyncAllowed === true;
   let closed = false;
   let observing = false;
@@ -83,7 +83,12 @@ export function createObservationStream(consent, { onObservation, onReset, onSta
     // callback. Stop capture immediately, then count that last action once.
     observing = true;
     try {
-      const action = onObservation(observation, { canShare });
+      // Reserved for a separate expression model. Never infer stress from pose,
+      // smiles or eye opening. Forward only numbers for this exact capture.
+      const signal = event.expression;
+      const expression = signal && signal.at === event.at
+        ? { at, stress: signal.stress, confidence: signal.confidence } : null;
+      const action = onObservation(observation, expression ? { canShare, expression } : { canShare });
       history?.sample(observation, action);
     } finally {
       observing = false;

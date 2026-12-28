@@ -10,6 +10,8 @@ const settings = [
   { key: 'baseline', to: 'Baseline', icon: 'clipboard', color: colors.portalViolet, background: colors.portalLilac },
   { key: 'consent', to: 'Consent', icon: 'consent', color: colors.onMint, background: colors.welcomeMint },
   { key: 'avatar', to: 'AvatarSettings', icon: 'doctor', color: colors.portalGold, background: colors.welcomeApricot },
+  { key: 'calmingSounds', to: 'CalmingSounds', icon: 'speaker', color: colors.brand, background: colors.welcomeSky },
+  { key: 'parentNotifications', to: 'ParentNotifications', icon: 'consent', color: colors.portalViolet, background: colors.portalLilac },
 ];
 
 function Shortcut({ name, label, icon, onPress, language, stacked }) {

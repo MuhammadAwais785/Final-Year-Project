@@ -1728,6 +1728,7 @@ describe('Silent Screen Syndrome Backend API', () => {
             childId,
             activity: 'object_naming',
             triggerType: 'sustained_stress',
+            recovery: 'persistent',
             avgStress: 0.72,
             peakStress: 0.85,
             startedAt: now - 60000,
@@ -1771,6 +1772,15 @@ describe('Silent Screen Syndrome Backend API', () => {
         .set('Authorization', `Bearer ${token}`);
       expect(dismissed.status).toBe(200);
       expect(dismissed.body.breakEvent.acknowledgedAt).toBeTruthy();
+
+      // Replaying an offline dismissal must not insert a deleted break or need its old measurements.
+      const replay = await request(app).post('/api/sync').set('Authorization', `Bearer ${token}`)
+        .send({ sessions: [], attempts: [], breakEvents: [
+          { childId, clientId: 'brk-1', acknowledged: true },
+          { childId, clientId: 'already-removed', acknowledged: true }
+        ] });
+      expect(replay.status).toBe(200);
+      expect(replay.body.syncedBreakEvents).toBe(0);
 
       const alertsAfter = await request(app)
         .get(`/api/interventions?childId=${childId}&unacknowledgedOnly=true`)

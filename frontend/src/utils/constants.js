@@ -37,7 +37,7 @@ export const DIFFICULTY = { REVIEW_WORDS: 2 };
 // Break trigger (M07, BR-27, TBD-04). WINDOW_MS: sustained-stress window. STRESS_THRESHOLD: 0–1.
 // MIN_SAMPLES: minimum indicator snapshots in the window before we can trigger.
 // MIN_SPAN_RATIO: the samples must cover this share of the window (sustained, not a spike).
-export const BREAK = { WINDOW_MS: 10000, STRESS_THRESHOLD: 0.65, MIN_SAMPLES: 3, MIN_SPAN_RATIO: 0.8 };
+export { BREAK } from '../../../backend/src/shared/interventionPolicy';
 // Shared with the API so a target can be reached with the available vocabulary.
 export { limits as GOALS } from '../../../backend/src/shared/goalPolicy';
 // Doctor voice (FR-5, SI-3): text-to-speech settings. RATE, PITCH and SOFT_VOLUME are first guesses: tune on a real device.

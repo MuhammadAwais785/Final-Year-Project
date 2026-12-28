@@ -96,7 +96,7 @@ describe('CalmingBreakScreen (FR-20)', () => {
     expect(flat(host('lets-play')).minHeight).toBeGreaterThanOrEqual(touch.child);
   });
 
-  test('sounds can be skipped, and picking a tile only highlights it', async () => {
+  test('sounds can be skipped, and picking a tile updates the selection', async () => {
     const root = await render(ALI, { initialStep: 'sounds' });
     expect(texts(root)).toContain('Skip');
     await press(root, 'sound-rain');
@@ -105,6 +105,23 @@ describe('CalmingBreakScreen (FR-20)', () => {
     expect(texts(root)).toContain('Next');
     await press(root, 'sounds-continue');
     expect(texts(root)).toContain(BREAK_TEXT.en.ready);
+  });
+
+  test('rain starts automatically and the same loop stays through breathing until the child mutes it', async () => {
+    const stop = jest.fn();
+    const player = { play: jest.fn(async () => ({ stop })) };
+    const root = await render(ALI, { player });
+    expect(player.play).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ loop: true }));
+    await press(root, 'lets-breathe');
+    expect(player.play).toHaveBeenCalledTimes(1);
+    await press(root, 'toggle-sounds');
+    expect(stop).toHaveBeenCalledTimes(1);
+    await press(root, 'choose-sounds');
+    await press(root, 'sound-birds');
+    expect(player.play).toHaveBeenCalledTimes(2);
+    expect(isSelected(root, 'sound-birds')).toBe(true);
+    await press(root, 'sounds-continue');
+    expect(stop).toHaveBeenCalledTimes(2);
   });
 
   test('"I feel better" leaves breathing early and goes to ready', async () => {

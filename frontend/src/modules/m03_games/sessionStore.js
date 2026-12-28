@@ -25,7 +25,7 @@ const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, par
   const { stars, practiced, correct } = summarize(round);
   const id = createClientId();
   return {
-    clientId: focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id,
+    clientId: round.clientId ?? (focused && activity === ACTIVITIES.SOUND_IMITATION ? focusSessionId(id) : id),
     childId,
     activity,
     ...(BANDS.includes(contentBand) ? { contentBand } : {}),

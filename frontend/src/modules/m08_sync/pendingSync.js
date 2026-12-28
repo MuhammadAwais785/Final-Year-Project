@@ -64,7 +64,7 @@ export async function readPendingProgress(childId, {
     breakEvents: events.filter((item) => {
       const derived = (item.triggerType || 'sustained_stress') === 'sustained_stress' ||
         item.avgStress != null || item.peakStress != null;
-      return item.childId === childId && (share || !derived);
+      return item.childId === childId && (share || !derived || item.dismissalOnly === true);
     }),
   };
 }

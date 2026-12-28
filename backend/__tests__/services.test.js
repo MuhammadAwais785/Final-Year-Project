@@ -215,7 +215,13 @@ describe('Backend domain services', () => {
         attempts,
         goals: [{ id: 'g-1', type: 'weekly_words', target: 10 }],
         stressSummaries: [],
-        breakEvents: [{ clientId: 'b-1', startedAt: now - dayMs, acknowledgedAt: null }],
+        breakEvents: [
+          { clientId: 'legacy', startedAt: now - dayMs, acknowledgedAt: null },
+          { clientId: 'b-1', childId: 'c-1', triggerType: 'sustained_stress', recovery: 'persistent',
+            startedAt: now - 120000, endedAt: now - 90000, acknowledgedAt: null },
+          { clientId: 'b-2', childId: 'c-1', triggerType: 'sustained_stress', recovery: 'persistent',
+            startedAt: now - 30000, endedAt: now, acknowledgedAt: null }
+        ],
         now
       });
 

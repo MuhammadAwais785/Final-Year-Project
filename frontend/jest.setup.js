@@ -83,8 +83,12 @@ jest.mock('./src/modules/m02_avatar/doctorVoice', () => {
 jest.mock('react-native-audio-api', () => ({
   AudioContext: class {
     destination = {};
+    currentTime = 0;
     decodeAudioData = jest.fn(async () => ({}));
-    createGain = () => ({ gain: { value: 1 }, connect: jest.fn() });
+    createGain = () => ({
+      gain: { value: 1, setValueAtTime: jest.fn(), linearRampToValueAtTime: jest.fn() },
+      connect: jest.fn(),
+    });
     createBufferSource = () => ({ connect: jest.fn(), start: jest.fn(), stop: jest.fn() });
   },
 }));

@@ -3,7 +3,7 @@ import { useChildProfile } from '../../context/ChildProfileContext';
 import { ACTIVITIES, GAME, LEVELS } from '../../utils/constants';
 import { LEVEL_TEXT } from './levelBadgesText';
 import { evaluateNatureAnswer } from './natureAnswer';
-import { natureAudio } from './natureAudio';
+import { natureAudio } from '../../assets/sounds/natureAudio';
 import PracticeModes from './PracticeModes';
 import { practiceIds } from '../../../../backend/src/shared/practiceCatalog';
 import { soundIdsForAge, soundItem, soundItemIds } from './soundContent';
@@ -68,11 +68,12 @@ export default function SoundImitationScreen({ level, itemIds, soundFocus, ...pr
   const language = child?.language === 'ur' ? 'ur' : 'en';
   const [mode, setMode] = useState(null);
   const [focused, setFocused] = useState(null);
-  const [balance, setBalance] = useState(props.startStars ?? 0);
+  const [focusStars, setFocusStars] = useState(0);
+  const balance = (props.startStars ?? 0) + focusStars;
   const safeLevel = LEVELS.includes(level) ? level : LEVELS[0];
   if (focused) {
     const finishFocus = (stars) => {
-      setBalance(stars);
+      setFocusStars(stars - (props.startStars ?? 0));
       setFocused(null);
     };
     return <SpeechGameScreen {...props} level={focused.level} itemIds={[focused.id]}

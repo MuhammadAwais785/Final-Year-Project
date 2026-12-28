@@ -2,6 +2,7 @@ const router = require('express').Router();
 const Attempt = require('../models/Attempt');
 const Baseline = require('../models/Baseline');
 const BreakEvent = require('../models/BreakEvent');
+const { drainAlerts } = require('../services/breakAlerts');
 const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const ConsentRecord = require('../models/ConsentRecord');
@@ -48,7 +49,7 @@ router.post('/', requireAuth, async (req, res) => {
   const sessionRows = Session.prepareSessions(req.guardianId, body.sessions);
   const attemptRows = Attempt.prepareAttempts(req.guardianId, body.attempts);
   const stressRows = StressSummary.prepareSummaries(req.guardianId, body.stressSummaries);
-  const breakRows = BreakEvent.prepareBreakEvents(req.guardianId, body.breakEvents);
+  const breakRows = BreakEvent.prepareBreakEvents(req.guardianId, body.breakEvents, { allowDismissals: true });
 
   const rewardRows = PlayReward.prepare(req.guardianId, body.playRewards);
   const attentionRows = AttentionSummary.prepare(req.guardianId, body.attentionSummaries);
@@ -106,6 +107,7 @@ router.post('/', requireAuth, async (req, res) => {
   const syncedAttempts = await Attempt.upsertMissing(req.guardianId, attemptRows);
   const syncedStressSummaries = await StressSummary.upsertMissing(req.guardianId, stressRows);
   const syncedBreakEvents = await BreakEvent.upsertMissing(req.guardianId, breakRows);
+  if (syncedBreakEvents && breakRows.some((row) => row.recovery === 'persistent')) void drainAlerts();
 
   const response = { synced, syncedAttempts, syncedStressSummaries };
   if (attentionRows.length) response.syncedAttentionSummaries = await AttentionSummary.upsertMissing(attentionRows);

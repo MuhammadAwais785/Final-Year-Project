@@ -1,14 +1,14 @@
 import { api } from './client';
 
-export const listInterventions = ({ childId, unacknowledgedOnly } = {}) =>
+export const listInterventions = ({ childId, unacknowledgedOnly, inbox, openAlertId } = {}) =>
   api.get('/interventions', {
     params: {
+      ...(inbox ? { inbox: 'true' } : {}),
+      ...(openAlertId ? { openAlertId } : {}),
       ...(childId ? { childId } : {}),
       ...(unacknowledgedOnly !== undefined ? { unacknowledgedOnly: String(Boolean(unacknowledgedOnly)) } : {}),
     },
   });
 
-export const logBreakEvent = (payload) => api.post('/interventions/breaks', payload);
-
-export const dismissIntervention = (breakEventId) =>
-  api.patch(`/interventions/breaks/${breakEventId}/dismiss`);
+export const readChannel = (platform) => api.get('/interventions/channel/' + platform);
+export const registerChannel = (device) => api.put('/interventions/channel', device);

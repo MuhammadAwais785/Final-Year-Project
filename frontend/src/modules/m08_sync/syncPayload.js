@@ -51,17 +51,26 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
   }
 
   if (breakEvents.length > 0) {
-    payload.breakEvents = breakEvents.map((item) => ({
+    // Dismissing a cloud record never uploads the original measurements again.
+    payload.breakEvents = breakEvents.map((item) => item.dismissalOnly ? {
+      clientId: item.clientId, childId: item.childId, acknowledged: true,
+    } : {
       clientId: item.clientId,
       childId: item.childId,
       activity: item.activity ?? null,
       triggerType: item.triggerType || 'sustained_stress',
+      ...(item.sessionClientId ? { sessionClientId: item.sessionClientId } : {}),
+      ...(item.recovery ? { recovery: item.recovery } : {}),
+      ...(item.breathing ? { breathing: item.breathing } : {}),
+      ...(item.media ? { media: item.media } : {}),
+      ...(item.sound ? { sound: item.sound } : {}),
+      ...(item.acknowledgedAt && item.recovery === 'persistent' ? { acknowledged: true } : {}),
       ...(item.avgStress !== undefined && item.avgStress !== null ? { avgStress: item.avgStress } : {}),
       ...(item.peakStress !== undefined && item.peakStress !== null ? { peakStress: item.peakStress } : {}),
       startedAt: item.startedAt,
       ...(item.endedAt !== undefined && item.endedAt !== null ? { endedAt: item.endedAt } : {}),
       completed: item.completed !== undefined ? Boolean(item.completed) : true,
-    }));
+    });
   }
 
   return payload;

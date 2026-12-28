@@ -24,7 +24,7 @@ export default function MessageStep({ message, buttonTitle, buttonTestID, langua
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
+  wrap: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   scene: { alignSelf: 'stretch', alignItems: 'center', padding: spacing.lg },
   action: { alignSelf: 'stretch' },
 });

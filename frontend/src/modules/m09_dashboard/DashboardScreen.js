@@ -13,6 +13,7 @@ import { promptName } from './ClarityDetails';
 import ColourPracticeCard from './ColourPracticeCard';
 import { CurrentGoals, Detail, ProgressStatus } from './ProgressSections';
 import ProgressSummary from './ProgressSummary';
+import BreakHistory from '../m07_intervention/alerts/BreakHistory';
 import { DASHBOARD_TEXT } from './dashboardText';
 import { shortDate } from './practiceText';
 import useDashboardStats from './useDashboardStats';
@@ -70,24 +71,25 @@ function ProgressDetails({ stats, retry, language, onOpenGoals, soundFocus }) {
 }
 
 /** Parent progress dashboard for the selected child only (BR-19). */
-export default function DashboardScreen({ childId, soundFocus, onBack, onOpenReports, onOpenBaseline, onOpenGoals, onOpenDifficulty, offline = false, language: languageProp }) {
+export default function DashboardScreen({ childId, breakId, soundFocus, onBack, onOpenReports, onOpenBaseline, onOpenGoals, onOpenDifficulty, offline = false, language: languageProp }) {
   const language = useScreenLanguage(languageProp);
   const { child } = useChildProfile();
   const activeId = childId ?? child?._id;
   const result = useDashboardStats(activeId, offline, child?._id === activeId ? child?.age : undefined);
   return (
-    <DashboardView key={activeId} {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
+    <DashboardView key={activeId} breakId={breakId} {...result} soundFocus={child?._id === activeId ? soundFocus : undefined} onOpenGoals={onOpenGoals} onOpenBaseline={onOpenBaseline} phase={activeId ? result.phase : 'noChild'}
       onOpenDifficulty={child?._id === activeId ? onOpenDifficulty : undefined}
       name={child?._id === activeId ? child?.name : undefined} language={language} onBack={onBack} onOpenReports={onOpenReports} />
   );
 }
 
-export function DashboardView({ language, soundFocus, baseline, onOpenBaseline, onOpenGoals, onOpenDifficulty, name, phase, stats, retry, onBack, onOpenReports, attention }) {
+export function DashboardView({ language, breakId, soundFocus, baseline, onOpenBaseline, onOpenGoals, onOpenDifficulty, name, phase, stats, retry, onBack, onOpenReports, attention }) {
   const t = DASHBOARD_TEXT[language];
   return (
     <ParentPage title={t.title} onBack={onBack} language={language}>
       <ProgressStatus phase={phase} language={language} retry={retry} />
       {stats && <ProgressSummary stats={stats} language={language} name={name} onOpenReports={onOpenReports} />}
+      <BreakHistory breakId={breakId} records={stats?.breakHistory} language={language} />
       {stats && onOpenDifficulty && <ActionButton language={language} variant="soft"
         title={PORTAL_TEXT[language].difficulty} onPress={onOpenDifficulty} />}
       <AttentionInsights data={attention} language={language} retry={retry} />
