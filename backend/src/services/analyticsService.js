@@ -3,7 +3,8 @@ const GameProgress = require('../models/GameProgress');
 const { clarityAttempts, sessionDurationMs } = require('../shared/practiceHistory');
 const { emptySpeechScores, addSpeechScores, accuracy, formatAccuracy } = require('../shared/speechScoring');
 const { createProgressTracker } = require('../shared/goalProgress');
-const { evaluate: evaluateGoalsProgress, vocabularyByRound } = createProgressTracker(require('../models/skillPrompts'));
+const { learningHistory, vocabularyEvents, wordsLearned, soundAccuracy, firstLevels } = require('../shared/learningHistory');
+const { evaluate: evaluateGoalsProgress, vocabularyByRound, badges } = createProgressTracker(require('../models/skillPrompts'));
 const { badRequest } = require('../utils/httpError');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -105,7 +106,8 @@ function distinctWords(sessions, vocabulary) {
 }
 
 // Count distinct independently answered words per week, not reward totals.
-function computeVocabularyGrowth(sessions = [], now = Date.now(), weeks = 8, attempts = []) {
+function computeVocabularyGrowth(sessions = [], now = Date.now(), weeks = 8, attempts = [], events) {
+  const learned = events || vocabularyEvents(learningHistory({ sessions, attempts, now }));
   const vocabulary = vocabularyByRound(sessions, attempts, now);
   const buckets = [];
   for (let idx = weeks - 1; idx >= 0; idx--) {
@@ -120,6 +122,7 @@ function computeVocabularyGrowth(sessions = [], now = Date.now(), weeks = 8, att
       startAt,
       endAt,
       wordsCorrect: distinctWords(inBucket, vocabulary),
+      newWords: wordsLearned(learned, startAt + 1, endAt),
       sessionsCount: inBucket.length,
       starsEarned: inBucket.reduce((sum, s) => sum + (s.stars || 0), 0)
     });
@@ -156,6 +159,7 @@ function computeDashboardStats({
   stressSummaries = [],
   breakEvents = [],
   latestBaseline = null,
+  previousGoals = [],
   now = Date.now(),
   tzOffsetMinutes = 0
 }) {
@@ -178,6 +182,8 @@ function computeDashboardStats({
   const weeklyAttempts = attempts.filter((a) => weeklySessionIds.has(a.sessionClientId));
   const weeklyBreaks = breakEvents.filter((b) => (b.startedAt || 0) >= weekCutoff);
   const activeAlertsCount = activeEpisodes(breakEvents).length;
+  const historyRows = learningHistory({ sessions: sorted, attempts, now });
+  const events = vocabularyEvents(historyRows);
 
   return {
     child: child
@@ -197,7 +203,11 @@ function computeDashboardStats({
     todayMinutes,
     goalProgress: evaluateGoalsProgress({ goals, sessions: sorted, attempts, now, tzOffsetMinutes }),
     activityLevels: progress.activities,
-    vocabularyGrowth: computeVocabularyGrowth(sorted, now, 8, attempts),
+    updatedAt: now,
+    firstLevels: firstLevels(historyRows),
+    goalBadges: badges([...previousGoals, ...goals], historyRows, now, tzOffsetMinutes),
+    soundAccuracy: soundAccuracy(events, now - 30 * DAY_MS, now),
+    vocabularyGrowth: computeVocabularyGrowth(sorted, now, 8, attempts, events),
     clarity: clarityAttempts(weekly, weeklyAttempts),
     topHintedPrompts: summarizeHintHotspots(weeklyAttempts.length > 0 ? weeklyAttempts : attempts),
     levels: progress.levels,
@@ -223,6 +233,7 @@ function formatReportText(report, lang = 'en') {
       `مشق کے سوالات: ${report.summary.practiced}`,
       `جانچے گئے جوابات میں درست: ${formatAccuracy(report.summary)}`,
       `بغیر مدد کے درست جواب: ${report.summary.independent}`,
+      `نئے الفاظ: ${report.summary.newWords}`,
       `درست جواب کے قریب: ${report.summary.partialMatches}`,
       `حاصل کردہ ستارے: ${report.summary.starsEarned} (کل: ${report.summary.totalStars})`,
       `پُرسکون وقفے: ${report.breaksCount}`,
@@ -238,6 +249,7 @@ function formatReportText(report, lang = 'en') {
     `Questions practised: ${report.summary.practiced}`,
     `Correct answers among scored questions: ${formatAccuracy(report.summary)}`,
     `Correct without help: ${report.summary.independent}`,
+    `New words: ${report.summary.newWords}`,
     `Close answers: ${report.summary.partialMatches}`,
     `Stars earned: ${report.summary.starsEarned} (Total: ${report.summary.totalStars})`,
     `Calming breaks: ${report.breaksCount}`,
@@ -281,6 +293,7 @@ function buildPeriodReport({
   });
   const answers = periodAnswers(inRange, scoreIndex);
   const vocabulary = vocabularyByRound([...inRange, ...inPrevRange], attempts, now);
+  const events = vocabularyEvents(learningHistory({ sessions, attempts, now }));
   const minutes = Math.round(inRange.reduce((sum, s) => sum + sessionDurationMs(s), 0) / 60000);
   const starsEarned = periodStars(inRange, playRewards, range.startAt, range.endAt);
 
@@ -311,6 +324,7 @@ function buildPeriodReport({
       ...answers,
       starsEarned,
       totalStars,
+      newWords: wordsLearned(events, range.startAt, range.endAt),
       wordsDelta: distinctWords(inRange, vocabulary) - distinctWords(inPrevRange, vocabulary),
       sessionsDelta: inRange.length - inPrevRange.length
     },

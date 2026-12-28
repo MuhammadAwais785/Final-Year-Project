@@ -1,5 +1,7 @@
 import { computeDashboardStats } from '../m09_dashboard/dashboardStats';
 import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
+import { wordsLearned } from '../../../../backend/src/shared/learningHistory';
+import { DAY_MS } from '../../../../backend/src/shared/goalPolicy';
 import { formatAccuracy } from '../../../../backend/src/shared/speechScoring';
 
 /**
@@ -26,6 +28,7 @@ export function buildWeeklyReport({
   return {
     childName: child?.name || '',
     generatedAt: now,
+    newWords: wordsLearned(stats.events, now - periodDays * DAY_MS, now),
     periodDays,
     practice,
     clarity,
@@ -58,6 +61,7 @@ export function formatWeeklyReportText(report, language = 'en') {
       `مشق کے سوالات: ${report.practiced}`,
       `جانچے گئے جوابات میں درست: ${formatAccuracy(report)}`,
       `بغیر مدد کے درست جواب: ${report.independent}`,
+      `نئے الفاظ: ${report.newWords}`,
       `درست جواب کے قریب: ${report.partialMatches}`,
       `حاصل کردہ ستارے: ${report.starsEarned} (کل: ${report.totalStars})`,
       '',
@@ -72,6 +76,7 @@ export function formatWeeklyReportText(report, language = 'en') {
     `Questions practised: ${report.practiced}`,
     `Correct answers among scored questions: ${formatAccuracy(report)}`,
     `Correct without help: ${report.independent}`,
+    `New words: ${report.newWords}`,
     `Close answers: ${report.partialMatches}`,
     `Stars earned: ${report.starsEarned} (Total: ${report.totalStars})`,
     '',

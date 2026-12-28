@@ -15,7 +15,7 @@ export const getChildConsent = (id) => api.get(`/profiles/${id}/consent`);
 export const saveChildConsent = (id, consent, expectedVersion) =>
   api.post(`/profiles/${id}/consent`, { ...consent, expectedVersion });
 
-export const getChildGoals = (id) => api.get(`/profiles/${id}/goals`);
+export const getChildGoals = (id) => api.get(`/profiles/${id}/goals`, { params: { history: true } });
 export const saveChildGoals = (id, goals, revision) => api.put(`/profiles/${id}/goals`, { goals, revision });
 
 export const getChildBaselines = (id) => api.get(`/profiles/${id}/baselines`);

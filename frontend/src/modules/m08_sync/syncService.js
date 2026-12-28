@@ -30,8 +30,8 @@ export async function syncAllChildren(childIds, deps = {}) {
     const revisions = await deps.readChanges?.(childId);
     checkActive(deps.isActive);
     if (revisions && deps.periodic) {
-      const { cloud } = await readSyncMeta(childId);
-      if (cloud && Object.keys(revisions).every((field) => cloud[field] === revisions[field]) &&
+      const { cloud, hasLessonArchive } = await readSyncMeta(childId);
+      if (hasLessonArchive && cloud && Object.keys(revisions).every((field) => cloud[field] === revisions[field]) &&
           await getPendingCount(childId) === 0) {
         skipped++;
         continue;

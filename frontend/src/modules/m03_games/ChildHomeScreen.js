@@ -46,7 +46,7 @@ const TEXT = {
  * Shows the active child's name, stars, the Doctor's greeting and the three speech games and the balloon game,
  * in the child's own language (BR-3). Optional `levels` ({ [gameId]: { level, unlocked } }) adds level pills (FR-9). There is no other way out than holding the exit button.
  * After the day's play time (PLAY_LIMIT) the games give way to a rest message; a grown-up can hold a button for more time.
- * Checked only here, so a round is never cut short. The balloon game is not timed: it saves no session.
+ * Checked only here, so a round is never cut short. Only speech sessions count towards this limit.
  */
 export default function ChildHomeScreen({ stars = 0, byActivity = NO_STARS, starsUnavailable, onRefreshStars, onSelectGame, onExit, voice, levels, sessions,
   trophies, onSessionSaved, balloonProps, recommended, loadSessions = getSessions, now = Date.now }) {

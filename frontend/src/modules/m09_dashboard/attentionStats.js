@@ -2,6 +2,7 @@ import { attentionMode, attentionPayload, validAttention } from '../../../../bac
 import { hasCameraPermission } from '../../utils/permissions';
 import { loadConsent } from '../m01_onboarding/consentStore';
 import { getAttentionHistory } from '../m05_vision_ai/attentionStore';
+import { canUseMood } from '../../../../backend/src/shared/moodPolicy';
 
 export async function readAttention(childId) {
   const consent = await loadConsent(childId);
@@ -9,7 +10,7 @@ export async function readAttention(childId) {
   const camera = consent?.cameraAllowed !== true ? 'off'
     : await hasCameraPermission() ? 'allowed' : 'blocked';
   const rows = mode === 'off' ? [] : await getAttentionHistory(childId);
-  return { mode, camera, rows };
+  return { mode, camera, rows, moodAllowed: canUseMood(consent) };
 }
 
 // The same segment can be cached on this phone and already exist in the

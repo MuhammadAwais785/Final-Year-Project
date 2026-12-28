@@ -79,6 +79,17 @@ afterEach(async () => {
   jest.useRealTimers();
 });
 
+test('five minutes without portal activity discard the stack and require a PIN', async () => {
+  await unlock();
+  await act(async () => { jest.advanceTimersByTime(4 * 60000); });
+  await press('nav-account');
+  await act(async () => { jest.advanceTimersByTime(60001); });
+  absent('pin-instructions');
+  await act(async () => { jest.advanceTimersByTime(4 * 60000); });
+  absent('parent-privacy-cover');
+  expect(find('pin-instructions').props.children).toBe(PIN_TEXT.en.autoLocked);
+});
+
 test('backgrounding a nested parent form discards the form, and Back from the lock returns home', async () => {
   await unlock();
   await press('nav-account');

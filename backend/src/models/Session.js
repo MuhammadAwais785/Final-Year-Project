@@ -10,6 +10,7 @@ const ALLOWED_SESSION_KEYS = new Set([
   'activity',
   'level',
   'contentBand',
+  'practiceLanguage',
   'startedAt',
   'endedAt',
   'pausedMs',
@@ -75,6 +76,9 @@ function validateSessionRecord(record) {
   if (record.contentBand !== undefined && !BANDS.includes(record.contentBand)) {
     throw badRequest('Invalid session content band');
   }
+  if (record.practiceLanguage !== undefined && !['en', 'ur'].includes(record.practiceLanguage)) {
+    throw badRequest('Invalid practice language');
+  }
 
   const startedAt = toIsoTimestamp(record.startedAt, 'startedAt');
   const endedAt = toIsoTimestamp(record.endedAt, 'endedAt');
@@ -98,6 +102,7 @@ function validateSessionRecord(record) {
     activity: record.activity,
     level,
     ...(record.contentBand !== undefined ? { content_band: record.contentBand } : {}),
+    ...(record.practiceLanguage ? { practice_language: record.practiceLanguage } : {}),
     started_at: startedAt,
     ended_at: endedAt,
     ...(pausedMs ? { paused_ms: pausedMs } : {}),
@@ -122,6 +127,7 @@ function toResponse(row) {
     activity: row.activity,
     level: row.level ?? 1,
     ...(BANDS.includes(row.content_band) ? { contentBand: row.content_band } : {}),
+    ...(row.practice_language ? { practiceLanguage: row.practice_language } : {}),
     startedAt: Date.parse(row.started_at),
     endedAt: Date.parse(row.ended_at),
     ...(row.paused_ms > 0 ? { pausedMs: Number(row.paused_ms) } : {}),

@@ -100,7 +100,8 @@ router.delete('/:id/consent/derived-data', requireAuth, ownedChild, async (req, 
 
 router.get('/:id/goals', requireAuth, ownedChild, async (req, res) => {
   const goals = await ChildGoal.findByChild(req.guardianId, req.params.id);
-  res.json({ goals });
+  const history = req.query.history === 'true' ? await ChildGoal.pastGoals(req.guardianId, req.params.id) : undefined;
+  res.json({ goals, history });
 });
 
 router.put('/:id/goals', requireAuth, ownedChild, async (req, res) => {

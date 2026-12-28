@@ -33,7 +33,7 @@ const BALLOON_SIZE = 204;
  * "Blow the balloon" (breath control). Only the microphone loudness is used, no speech model (BR-20: audio is never kept).
  * phase: 'starting' (asking the mic, Doctor speaks) | 'blowing' | 'popping' | 'done' | 'denied'.
  * The Doctor finishes his line before the mic opens, so it never hears him (same rule as the speech games).
- * Not a speech activity: nothing is saved as a session; stars go to the reward store (FR-6).
+ * Not a speech activity: the receipt holds active time and stars, with no speech score (FR-6).
  * audioStream, requestMic, voice, rewards and now are props so tests can script them.
  */
 export default function BlowBalloonScreen({
@@ -60,7 +60,7 @@ export default function BlowBalloonScreen({
   const [fill, setFill] = useState(0);
   const [index, setIndex] = useState(0); // balloons popped so far in this round
   const { visitStars, milestone, award, saveFailed, animate, newRound } = useGameRewards(childId, BLOW.ACTIVITY, rewards);
-  const receipt = usePlayReceipt(childId, BLOW.ACTIVITY, onSessionSaved);
+  const receipt = usePlayReceipt(childId, BLOW.ACTIVITY, onSessionSaved, phase === 'blowing' && doctor.inFront, now);
   const phaseRef = useRef(phase);
   const fillRef = useRef(0);
   const indexRef = useRef(0);
@@ -80,6 +80,7 @@ export default function BlowBalloonScreen({
     stop();
   };
   const attention = useDoctorAttention({
+    sessionClientId: receipt.clientId,
     child, voice: doctor, roundEnded: index >= BLOW.ROUND_BALLOONS,
     enabled: phase === 'blowing' || phase === 'popping',
     receptive: phase === 'blowing', canSpeak: () => false,

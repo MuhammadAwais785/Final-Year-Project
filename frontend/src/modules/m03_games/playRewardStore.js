@@ -48,10 +48,10 @@ export function restorePlayRewards(childId, remote, isActive = () => true) {
     const rows = await read(childId);
     const ids = new Set(rows.map((r) => r.clientId));
     const before = rows.length;
-    for (const { clientId, mode, turns, stars, endedAt } of remote) {
+    for (const { clientId, mode, turns, stars, endedAt, durationMs } of remote) {
       if (ids.has(clientId)) continue;
       ids.add(clientId);
-      rows.push({ childId, clientId, mode, turns, stars, endedAt, synced: true });
+      rows.push({ childId, clientId, mode, turns, stars, endedAt, durationMs, synced: true });
     }
     if (rows.length !== before && isActive()) await write(childId, rows);
   });

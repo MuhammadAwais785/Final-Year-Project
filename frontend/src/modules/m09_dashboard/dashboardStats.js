@@ -1,10 +1,11 @@
 import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
 import { childRounds } from '../../../../backend/src/shared/practiceHistory';
+import { firstLevels, learningHistory, vocabularyEvents } from '../../../../backend/src/shared/learningHistory';
 import { ACTIVITIES } from '../../utils/constants';
 import { colourIds } from '../../../../backend/src/shared/colourCatalog';
 import { soundPractice } from './soundPractice';
 import { practicePeriod } from './practiceStats';
-import { evaluateGoalsProgress } from '../m01_onboarding/goalRules';
+import { evaluateGoalsProgress, goalBadges } from '../m01_onboarding/goalRules';
 import { summarizeActivityLevels } from '../m06_difficulty/nextDifficulty';
 
 export { summarizeActivityLevels, evaluateGoalsProgress };
@@ -73,12 +74,15 @@ export function computeDashboardStats({
   levelArchive = [],
   trophyArchive = [],
   playRewards = [],
+  playHistoryUnavailable = false,
   sessions = [],
   attempts = [],
   colourMatches = null,
   earlier = [],
   reportArchive = [],
   goals = [],
+  previousGoals = [],
+  goalHistoryUnavailable = false,
   stressSummaries = [],
   breakEvents = [],
   rewards = { totalStars: 0, todayStars: 0 },
@@ -88,9 +92,14 @@ export function computeDashboardStats({
   const sorted = childRounds(sessions, childId).filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
   const { practice, clarity } = practicePeriod(sorted, 7, now, playRewards, { attempts, reportArchive, childId });
+  const history = learningHistory({ childId, sessions: sorted, attempts, reportArchive, now });
+  const receipts = childRounds(playRewards || [], childId).filter((row) => row.endedAt <= now);
+  const lastActivity = receipts.reduce((at, row) => Math.max(at, row.endedAt),
+    history[history.length - 1]?.endedAt || 0);
+  const summaries = childRounds(stressSummaries, childId).filter((row) => row.at <= now);
   // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
   const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
-  const rounds = new Map([...sorted, ...(playRewards || [])]
+  const rounds = new Map([...history, ...receipts]
     .filter((row) => row?.clientId && (!row.childId || row.childId === childId))
     .map((row) => [row.clientId, row]));
   const breakHistory = breakEvents.filter((row) => Number.isFinite(row?.startedAt) &&
@@ -103,6 +112,11 @@ export function computeDashboardStats({
 
   return {
     totalStars: rewards?.totalStars ?? 0,
+    childId, now, history, receipts, summaries, lastActivity,
+    historyUnavailable: goalHistoryUnavailable || playHistoryUnavailable || playRewards === null,
+    events: vocabularyEvents(history),
+    firstLevels: firstLevels(history),
+    goalBadges: goalBadges([...previousGoals, ...goals], history, now),
     todayStars: rewards?.todayStars ?? 0,
     practice,
     clarity,
@@ -120,7 +134,7 @@ export function computeDashboardStats({
     trophies: playRewards && trophySummary({ childId, sessions: sorted, trophyArchive, playRewards,
       tzOffsetMinutes: -new Date(now).getTimezoneOffset(), now }),
     activityLevels: summarizeActivityLevels({ childId, age, sessions: sorted, attempts, levelArchive }),
-    stressOverview: summarizeStressEvents(stressSummaries, now),
+    stressOverview: summarizeStressEvents(summaries, now),
     weeklyBreaksCount,
     breakHistory,
   };

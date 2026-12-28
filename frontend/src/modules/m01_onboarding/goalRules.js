@@ -16,4 +16,4 @@ export const goalCatalog = {
 
 export const validateGoals = (goals) => validatePlan(goals, goalCatalog);
 export const targetLimit = (skill) => skillLimit(goalCatalog, skill);
-export const { evaluate: evaluateGoalsProgress, compact: compactRounds } = createProgressTracker(goalCatalog);
+export const { evaluate: evaluateGoalsProgress, compact: compactRounds, badges: goalBadges } = createProgressTracker(goalCatalog);

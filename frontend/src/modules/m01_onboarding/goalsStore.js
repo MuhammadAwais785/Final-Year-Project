@@ -3,9 +3,34 @@ import { loadLastCompleted } from './baselineStore';
 import { speechLanguage } from './speechChecklist';
 import { hasSetupGoals, validateGoals } from './goals';
 import { createDraft, sameGoals } from './goalPlan';
+import createKeyedQueue from '../../utils/createKeyedQueue';
 
 /** Goals on the phone, per child (FR-3). */
 const key = (childId) => `@silent_screen/goals/${childId}`;
+const archiveKey = (childId) => `@silent_screen/past_goals/${childId}`;
+const archiveWrite = createKeyedQueue();
+
+export async function pastGoals(childId) {
+  const raw = await AsyncStorage.getItem(archiveKey(childId));
+  return raw ? JSON.parse(raw) : [];
+}
+
+// One record per plan, even when a phone receives the same history twice.
+export function rememberGoals(childId, records, current = () => true) {
+  if (!records?.length) return Promise.resolve();
+  return archiveWrite(childId, async () => {
+    const previous = await pastGoals(childId);
+    const unique = new Map();
+    for (const goal of [...previous, ...records]) {
+      if (!goal?.plan?.closedAt) continue;
+      const id = JSON.stringify([goal.id, goal.plan.start]);
+      // A later sync must never count practice after the phone closed this plan.
+      if (!unique.has(id) || unique.get(id).plan.closedAt > goal.plan.closedAt) unique.set(id, goal);
+    }
+    const value = JSON.stringify([...unique.values()]);
+    if (current() && value !== JSON.stringify(previous)) await AsyncStorage.setItem(archiveKey(childId), value);
+  });
+}
 
 /** Saved goals, or null when none are saved or the record is unreadable. */
 export async function getGoals(childId, { strict = false } = {}) {
@@ -48,9 +73,15 @@ export async function saveGoals(childId, goals, { expected } = {}) {
   const { valid, errors } = validateGoals(goals);
   if (!valid) throw Object.assign(new Error('Goals are not valid.'), { errors });
   const saving = (writes.get(childId) || Promise.resolve()).catch(() => {}).then(async () => {
-    if (expected !== undefined && !sameGoals(expected, await getGoals(childId, { strict: true }))) {
+    const previous = await getGoals(childId, { strict: true });
+    if (expected !== undefined && !sameGoals(expected, previous)) {
       throw Object.assign(new Error('Saved goals changed'), { code: 'stale' });
     }
+    const retired = (previous || []).filter((prior) => prior.plan &&
+      !goals.some((next) => next.id === prior.id && next.plan?.start === prior.plan.start));
+    await rememberGoals(childId, retired.map((goal) => ({ ...goal, plan: {
+      ...goal.plan, closedAt: goal.plan.closedAt ?? Math.max(goal.plan.start, Date.now()),
+    } })));
     await AsyncStorage.setItem(key(childId), JSON.stringify(goals));
     return goals;
   });

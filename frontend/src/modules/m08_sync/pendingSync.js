@@ -1,4 +1,5 @@
 import AsyncStorage from '../../storage/protectedStorage';
+import { canUseMood } from '../../../../backend/src/shared/moodPolicy';
 import { AVATAR, isDefaultAppearance } from '../../../../backend/src/shared/avatarPolicy';
 import { loadCompletedHistory, loadInProgress } from '../m01_onboarding/baselineStore';
 import { loadConsent } from '../m01_onboarding/consentStore';
@@ -60,7 +61,8 @@ export async function readPendingProgress(childId, {
   return {
     ...pending,
     playRewards: receipts.filter((item) => item.childId === childId),
-    stressSummaries: share ? summaries.filter((item) => item.childId === childId) : [],
+    stressSummaries: share ? summaries.filter((item) => item.childId === childId &&
+      (!item.mood || (canUseMood(consent) && item.consentVersion === consent.version))) : [],
     breakEvents: events.filter((item) => {
       const derived = (item.triggerType || 'sustained_stress') === 'sustained_stress' ||
         item.avgStress != null || item.peakStress != null;

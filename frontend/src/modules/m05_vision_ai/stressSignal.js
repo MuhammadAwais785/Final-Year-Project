@@ -49,7 +49,8 @@ export function createStressMonitor(policy = STRESS_POLICY) {
 
     // M07 owns the sustained threshold. A gap starts a fresh window for it too.
     indicators = indicators.filter(recent);
-    indicators.push({ at, stress: total / weights, confidence: signal.confidence });
+    indicators.push({ at, stress: total / weights, confidence: signal.confidence,
+      ...(signal.emotion ? { emotion: signal.emotion, consentVersion: signal.consentVersion } : {}) });
     return indicators;
   }
 

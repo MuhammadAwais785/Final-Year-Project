@@ -181,6 +181,7 @@ export default function SpeechGameScreen({
   const pause = () => { if (canRest()) interrupt(); };
   const invitedDuringTurn = useRef(false);
   const attention = useDoctorAttention({
+    sessionClientId: round.clientId,
     child, voice: doctor, roundEnded: round.finished, enabled: phase !== 'paused' && phase !== 'blocked',
     receptive: ['listening', 'ready', 'retry'].includes(phase),
     onCue: () => { if (phaseRef.current === 'listening') invitedDuringTurn.current = true; },

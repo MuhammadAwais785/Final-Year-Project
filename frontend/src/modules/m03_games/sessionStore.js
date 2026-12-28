@@ -21,7 +21,8 @@ const sessionsKey = (childId) => `@silent_screen/sessions/${childId}`;
 
 // The record shape lives here only, so a change agreed for the sync is a one-place edit.
 // The child's local total keeps earned stars even when play stops mid-round (BR-28).
-const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, partial, round, focused, contentBand, manualLevel }) => {
+const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, partial, round,
+  focused, contentBand, manualLevel, practiceLanguage }) => {
   const { stars, practiced, correct } = summarize(round);
   const id = round.clientId ?? createClientId();
   return {
@@ -29,6 +30,7 @@ const toSession = (childId, { activity, level, startedAt, endedAt, pausedMs, par
     childId,
     activity,
     ...(BANDS.includes(contentBand) ? { contentBand } : {}),
+    ...(['ur', 'en'].includes(practiceLanguage) ? { practiceLanguage } : {}),
     ...(LEVELS.includes(level) ? { level } : {}),
     startedAt,
     endedAt,
@@ -193,6 +195,7 @@ export function mergeSyncedSessions(childId, remoteSessions = [], remoteAttempts
         childId,
         activity: s.activity,
         ...(BANDS.includes(s.contentBand) ? { contentBand: s.contentBand } : {}),
+        ...(['ur', 'en'].includes(s.practiceLanguage) ? { practiceLanguage: s.practiceLanguage } : {}),
         ...(LEVELS.includes(s.level) ? { level: s.level } : {}),
         startedAt: Number(s.startedAt) || 0,
         endedAt: Number(s.endedAt) || 0,

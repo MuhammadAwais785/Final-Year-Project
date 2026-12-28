@@ -46,8 +46,11 @@ export async function restoreProgress({ childId, api, sessionStore, rewardStore,
       meta.rewardsRestored = true;
     }
   }
-  if ((changed || meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION) &&
+  if ((changed || !meta.hasLessonArchive || meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION) &&
       sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    if (await restorePractice(childId, api, sessionStore, isActive)) meta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+    if (await restorePractice(childId, api, sessionStore, isActive)) {
+      meta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+      meta.hasLessonArchive = true;
+    }
   }
 }

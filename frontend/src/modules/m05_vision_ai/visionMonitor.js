@@ -2,6 +2,7 @@ import { loadConsent } from '../m01_onboarding/consentStore';
 import { createClientId } from '../../utils/helpers';
 import { isProbability } from './cameraAdapter';
 import { createStressMonitor } from './stressSignal';
+import { canUseMood, total, validMood } from '../../../../backend/src/shared/moodPolicy';
 
 // One monitor per active game camera. Head direction drives the Doctor.
 // A future model must supply an independent estimate for the same capture.
@@ -47,10 +48,17 @@ export function aggregateStress(indicators) {
 }
 
 // Recheck permission at save time, even for observations shared at capture.
-export async function buildStressSummary({ childId, activity, indicators, now = Date.now } = {}) {
+export async function buildStressSummary({ childId, activity, indicators, sessionClientId, samples, now = Date.now } = {}) {
   const numbers = aggregateStress(indicators);
   if (!childId || !numbers) return null;
   const consent = await loadConsent(childId);
   if (consent?.cameraAllowed !== true || consent.derivedSyncAllowed !== true) return null;
+  if (sessionClientId && samples) {
+    if (!canUseMood(consent) || samples.version !== consent.version || !validMood(samples.mood)) return null;
+    const sampleCount = total(samples.mood);
+    return { childId, activity, clientId: createClientId(), sessionClientId, sampleCount,
+      mood: samples.mood, consentVersion: samples.version, at: samples.last,
+      avgStress: Math.round(samples.sum / sampleCount * 100) / 100, peakStress: Math.round(samples.peak * 100) / 100 };
+  }
   return { clientId: createClientId(), childId, activity: activity ?? null, ...numbers, at: now() };
 }

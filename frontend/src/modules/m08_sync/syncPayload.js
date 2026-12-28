@@ -12,6 +12,7 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
       childId: s.childId,
       activity: s.activity,
       ...(s.contentBand !== undefined ? { contentBand: s.contentBand } : {}),
+      ...(s.practiceLanguage ? { practiceLanguage: s.practiceLanguage } : {}),
       ...(s.level !== undefined ? { level: s.level } : {}),
       startedAt: s.startedAt,
       endedAt: s.endedAt,
@@ -34,8 +35,8 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
 
   if (attentionSummaries.length) payload.attentionSummaries = attentionSummaries.map(attentionPayload);
   if (playRewards.length) {
-    payload.playRewards = playRewards.map(({ childId, clientId, mode, turns, stars, endedAt }) =>
-      ({ childId, clientId, mode, turns, stars, endedAt }));
+    payload.playRewards = playRewards.map(({ childId, clientId, mode, turns, stars, endedAt, durationMs }) =>
+      ({ childId, clientId, mode, turns, stars, endedAt, ...(durationMs != null ? { durationMs } : {}) }));
   }
 
   if (stressSummaries.length > 0) {
@@ -46,6 +47,10 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
       avgStress: item.avgStress,
       peakStress: item.peakStress,
       sampleCount: item.sampleCount,
+      ...(item.mood ? {
+        sessionClientId: item.sessionClientId, consentVersion: item.consentVersion,
+        mood: { happy: item.mood.happy, confused: item.mood.confused, frustrated: item.mood.frustrated },
+      } : {}),
       at: item.at,
     }));
   }

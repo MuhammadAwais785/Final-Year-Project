@@ -1,5 +1,7 @@
 const router = require('express').Router();
 const Attempt = require('../models/Attempt');
+const ConsentRecord = require('../models/ConsentRecord');
+const { canUseMood } = require('../shared/moodPolicy');
 const Baseline = require('../models/Baseline');
 const BreakEvent = require('../models/BreakEvent');
 const ChildGoal = require('../models/ChildGoal');
@@ -40,10 +42,12 @@ async function loadChildReportData(guardianId, childId) {
     sessions.map((s) => s.clientId)
   );
 
+  const consent = stressSummaries.some((row) => row.mood)
+    ? await ConsentRecord.findLatestByChild(guardianId, childId) : null;
   return {
     sessions,
     attempts,
-    stressSummaries,
+    stressSummaries: stressSummaries.filter((row) => !row.mood || canUseMood(consent)),
     breakEvents,
     goals,
     playRewards,
@@ -61,10 +65,13 @@ router.get('/', requireAuth, async (req, res) => {
     if (!child) return res.status(404).json({ message: 'Child profile not found' });
   }
 
+  const details = childId && req.query.insights === 'true';
   const [sessions, stressSummaries, breakEvents, playRewards] = await Promise.all([
     Session.findRecentByGuardian(req.guardianId, { childId, limit: childId ? 200 : 100 }),
-    StressSummary.findRecentByGuardian(req.guardianId, { childId }),
-    BreakEvent.findRecentByGuardian(req.guardianId, { childId }),
+    details ? StressSummary.findAllByGuardian(req.guardianId, { childId })
+      : StressSummary.findRecentByGuardian(req.guardianId, { childId }),
+    details ? BreakEvent.findAllByGuardian(req.guardianId, { childId })
+      : BreakEvent.findRecentByGuardian(req.guardianId, { childId }),
     PlayReward.findForChild(req.guardianId, childId)
   ]);
 
@@ -73,7 +80,11 @@ router.get('/', requireAuth, async (req, res) => {
     sessions.map((s) => s.clientId)
   );
 
-  const result = { sessions, attempts, stressSummaries, breakEvents, playRewards };
+  const consent = details && stressSummaries.some((row) => row.mood)
+    ? await ConsentRecord.findLatestByChild(req.guardianId, childId) : null;
+  const result = { sessions, attempts, breakEvents, playRewards,
+    stressSummaries: stressSummaries.filter((row) => !row.mood || canUseMood(consent)) };
+  if (details) result.childId = childId;
   if (childId && req.query.attention === 'true') {
     result.attentionSummaries = await AttentionSummary.findRecent(req.guardianId, childId);
   }
@@ -89,6 +100,7 @@ router.get('/dashboard/:childId', requireAuth, ownedChild, async (req, res) => {
 
   const dashboard = computeDashboardStats({
     child: req.childProfile,
+    previousGoals: await ChildGoal.pastGoals(req.guardianId, req.params.childId),
     ...data,
     tzOffsetMinutes
   });

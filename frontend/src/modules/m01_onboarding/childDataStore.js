@@ -10,7 +10,7 @@ import { removeBreakHistory } from '../m07_intervention/breakStore';
 // Restrict cleanup to the stores owned by a child. Account credentials, PIN,
 // parent preferences, and every other child's records must remain untouched.
 const childStores = ['setup', 'consent', 'goals', 'avatar', 'sessions', 'rewards', 'play_rewards',
-  'stress', 'onboarding_sync_meta', 'sync_log', 'helper'];
+  'stress', 'onboarding_sync_meta', 'sync_log', 'helper', 'past_goals'];
 const pendingPrefix = '@silent_screen/removed_child/';
 
 export async function removeChildData(id) {

@@ -221,7 +221,7 @@ export default function AppNavigator() {
   const { guardian, profiles, initializing, markPinConfigured, refreshProfiles } = useAuth();
   const { entry, finishWelcome, replayWelcome } = useWelcomeFlow(Boolean(guardian));
   const { child, clearChildren } = useChildProfile();
-  const { navigationRef, hidden, navigationKey, initialState } = useParentAutoLock(guardian?.id, guardian?.hasPin);
+  const { navigationRef, hidden, navigationKey, initialState, recordActivity } = useParentAutoLock(guardian?.id, guardian?.hasPin);
   const handleAlert = useNotificationOpen(navigationRef, guardian?.id, hidden || initializing);
   const soundFocus = useSoundFocus(guardian?.id, child);
   const [pinState, setPinState] = useState(null);
@@ -288,7 +288,9 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState} onReady={handleAlert}>
+    <View style={styles.root} onStartShouldSetResponderCapture={recordActivity} onTouchEnd={recordActivity}>
+    <NavigationContainer key={navigationKey} ref={navigationRef} initialState={initialState}
+      onReady={() => { recordActivity(); handleAlert(); }} onStateChange={recordActivity}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
@@ -362,6 +364,7 @@ export default function AppNavigator() {
             <Stack.Screen name="Dashboard">
               {({ navigation, route }) => (
                 <DashboardScreen
+                  syncChild={syncChild}
                   breakId={route.params?.breakId}
                   soundFocus={soundFocus}
                   offline={selectedStatus?.guardianId === guardian?.id && selectedStatus?.phase === 'offline'}
@@ -370,6 +373,7 @@ export default function AppNavigator() {
                   onOpenBaseline={() => navigation.navigate('Baseline')}
                   onOpenGoals={() => navigation.navigate('Goals')}
                   onOpenDifficulty={() => navigation.navigate('Difficulty')}
+                  onOpenConsent={() => navigation.navigate('Consent')}
                 />
               )}
             </Stack.Screen>
@@ -530,10 +534,12 @@ export default function AppNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   launch: { backgroundColor: colors.welcomeSky },
   bootScreen: {
     flex: 1,

@@ -6,11 +6,23 @@ import { savePlayReward } from './playRewardStore';
 
 // Record the last successful action, even if the child leaves during the
 // celebration. Closing early saves only the stars from completed turns.
-export default function usePlayReceipt(childId, mode, onSaved) {
+export default function usePlayReceipt(childId, mode, onSaved, playing, now) {
   const active = useRef(true);
   const pending = useRef(null);
   const [clientId, setClientId] = useState(createClientId);
   const [result, setResult] = useState(null);
+  const timer = useRef({ elapsed: 0, since: null });
+
+  // Count only active play, excluding time spent paused or off screen.
+  useEffect(() => {
+    if (!playing) return undefined;
+    const clock = timer.current;
+    clock.since = now();
+    return () => {
+      clock.elapsed += Math.max(0, now() - clock.since);
+      clock.since = null;
+    };
+  }, [playing, clientId, now]);
 
   const finish = useCallback(() => {
     const row = pending.current;
@@ -39,7 +51,9 @@ export default function usePlayReceipt(childId, mode, onSaved) {
     if (!active.current || pending.current?.saving) return;
     if (!childId) { award(stars, endedAt); return; }
     const previous = pending.current?.record;
-    const record = { childId, mode, clientId, endedAt,
+    const { elapsed, since } = timer.current;
+    const durationMs = Math.min(endedAt, elapsed + Math.max(0, endedAt - (since ?? endedAt)));
+    const record = { childId, mode, clientId, endedAt, durationMs,
       turns: (previous?.turns ?? 0) + 1, stars: (previous?.stars ?? 0) + stars };
     award(stars, endedAt, { id: clientId, turn: record.turns, stars: record.stars, play: record });
     pending.current = { record, notify: onSaved };
@@ -49,6 +63,7 @@ export default function usePlayReceipt(childId, mode, onSaved) {
   function reset() {
     finish();
     pending.current = null;
+    timer.current = { elapsed: 0, since: null };
     setClientId(createClientId());
     setResult(null);
   }

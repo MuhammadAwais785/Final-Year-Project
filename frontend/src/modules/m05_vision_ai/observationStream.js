@@ -1,4 +1,5 @@
 import { attentionMode } from '../../../../backend/src/shared/attentionPolicy';
+import { canUseMood, EMOTIONS } from '../../../../backend/src/shared/moodPolicy';
 import { createAttentionHistory } from './attentionHistory';
 import { MAX_SAMPLE_GAP, readFaceObservation } from './cameraAdapter';
 
@@ -88,6 +89,10 @@ export function createObservationStream(consent, { onObservation, onReset, onSta
       const signal = event.expression;
       const expression = signal && signal.at === event.at
         ? { at, stress: signal.stress, confidence: signal.confidence } : null;
+      if (expression && canUseMood(consent) && EMOTIONS.includes(signal.emotion)) {
+        expression.emotion = signal.emotion;
+        expression.consentVersion = consent.version;
+      }
       const action = onObservation(observation, expression ? { canShare, expression } : { canShare });
       history?.sample(observation, action);
     } finally {

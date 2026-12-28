@@ -187,6 +187,9 @@ function ChildReport({ activeId, child, language, offline }) {
     {report && <>
       <PracticeChart line practice={report.practice} language={language} title={t.summaryTitle(report.periodDays)} />
       <AnswerChart key={period} practice={report.practice} clarity={report.clarity} language={language} breakdown />
+      <Text style={[textStyle('label', language), styles.muted]}>
+        {language === 'ur' ? 'نئے الفاظ' : 'New words'} · {report.newWords}
+      </Text>
       <CurrentGoals items={report.goalProgress} title={t.goalsTitle} language={language} />
       <ParentCard>
         <ActionButton testID="export-pdf" variant="brand" title={exporting ? t.exporting : t.exportPdf}

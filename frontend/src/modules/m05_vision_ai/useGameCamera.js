@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createIndicatorVisit } from './indicatorVisit';
 import { subscribeHeadPose } from './headPoseSource';
 
 const GameVisionContext = createContext(null);
@@ -11,7 +12,7 @@ export function GameVisionProvider({ childId, onIndicators, children, initiallyO
   return <GameVisionContext.Provider value={value}>{children}</GameVisionContext.Provider>;
 }
 
-export function useGameCamera(childId, enabled, onSaved) {
+export function useGameCamera(childId, enabled, onSaved, sessionClientId) {
   const game = useContext(GameVisionContext);
   // Standalone activities such as the balloon exercise have no game route.
   const [disabledFor, disable] = useState(null);
@@ -27,8 +28,13 @@ export function useGameCamera(childId, enabled, onSaved) {
   const start = useCallback((session) => {
     if (!active) return () => {};
     stop.current?.();
+    // The balloon exercise has its own camera lifecycle and no speech activity.
+    const standalone = !onIndicators && sessionClientId
+      ? createIndicatorVisit(childId, null, saved.current) : null;
+    const receive = onIndicators || standalone?.receive;
     const unsubscribe = subscribeHeadPose(childId, {
-      onSample: session.onSample, onStatus: setStatus, onReset: session.interrupt, onIndicators,
+      onSample: session.onSample, onStatus: setStatus, onReset: session.interrupt,
+      onIndicators: (rows, share) => receive?.(rows, share, sessionClientId),
       onSaved: saved.current,
       onHistoryError: () => setHistoryErrorFor(childId),
     });
@@ -37,10 +43,11 @@ export function useGameCamera(childId, enabled, onSaved) {
       stop.current = null;
       session.close();
       unsubscribe();
+      standalone?.close();
     };
     stop.current = close;
     return close;
-  }, [active, childId, onIndicators]);
+  }, [active, childId, onIndicators, sessionClientId]);
 
   function turnOff() {
     stop.current?.();

@@ -1,5 +1,6 @@
 import AsyncStorage from '../../storage/protectedStorage';
 import { SESSIONS } from '../../utils/constants';
+import { total, validMood } from '../../../../backend/src/shared/moodPolicy';
 
 /**
  * Derived numeric stress summaries on the phone, per child (M-05, BR-24, BR-25).
@@ -14,6 +15,9 @@ const ALLOWED_KEYS = new Set([
   'avgStress',
   'peakStress',
   'sampleCount',
+  'sessionClientId',
+  'mood',
+  'consentVersion',
   'at',
 ]);
 
@@ -52,6 +56,10 @@ function enqueue(childId, task) {
  */
 export function saveStressSummary(childId, summary) {
   if (!childId || !summary) return Promise.resolve(null);
+  if (summary.mood && (!validMood(summary.mood) || total(summary.mood) !== summary.sampleCount ||
+      summary.childId !== childId || !summary.sessionClientId || !Number.isInteger(summary.consentVersion))) {
+    return Promise.reject(new Error('Invalid expression counts'));
+  }
   for (const key of Object.keys(summary)) {
     if (!ALLOWED_KEYS.has(key)) {
       return Promise.reject(new Error(`Disallowed field '${key}' in stress summary (BR-25)`));
