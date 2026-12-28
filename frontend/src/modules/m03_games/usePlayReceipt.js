@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClientId } from '../../utils/helpers';
 import { completionSticker } from '../../../../backend/src/shared/trophyPolicy';
+import { finishCheckpoint } from './rewardStore';
 import { savePlayReward } from './playRewardStore';
 
 // Record the last successful action, even if the child leaves during the
@@ -18,6 +19,7 @@ export default function usePlayReceipt(childId, mode, onSaved) {
     if (active.current) setResult({ saving: true });
     const { record, notify } = row;
     savePlayReward(record).then(() => {
+      finishCheckpoint(record.childId, record.clientId).catch(() => {});
       if (active.current && pending.current === row) setResult({ sticker: completionSticker(record) });
       Promise.resolve().then(() => notify?.()).catch(() => {});
     }).catch(() => {
@@ -33,11 +35,13 @@ export default function usePlayReceipt(childId, mode, onSaved) {
     };
   }, [finish]);
 
-  function recordTurn(stars, endedAt) {
-    if (!childId || !active.current || pending.current?.saving) return;
+  function recordTurn(stars, endedAt, award) {
+    if (!active.current || pending.current?.saving) return;
+    if (!childId) { award(stars, endedAt); return; }
     const previous = pending.current?.record;
     const record = { childId, mode, clientId, endedAt,
       turns: (previous?.turns ?? 0) + 1, stars: (previous?.stars ?? 0) + stars };
+    award(stars, endedAt, { id: clientId, turn: record.turns, stars: record.stars, play: record });
     pending.current = { record, notify: onSaved };
     if (completionSticker(record)) finish();
   }

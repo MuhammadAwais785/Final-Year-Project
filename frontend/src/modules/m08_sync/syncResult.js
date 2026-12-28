@@ -3,6 +3,8 @@ export function isNetworkError(error) {
 }
 
 export function syncPhase(result) {
+  if (result?.battery) return 'battery';
+  if ((result?.failed || result?.cancelled) && result.confirmed > 0) return 'partial';
   if (result?.offline) return 'offline';
   if (result?.failed || result?.unauthorized || result?.cancelled || !Number.isInteger(result?.synced)) {
     return 'failed';

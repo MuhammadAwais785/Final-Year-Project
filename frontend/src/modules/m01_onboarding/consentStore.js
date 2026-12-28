@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { attentionMode, commonMode } from '../../../../backend/src/shared/attentionPolicy';
 
 /**
@@ -70,9 +70,9 @@ export function restoreConsent(childId, remote, previous) {
 }
 
 // Two offline phones can save the same version. Preserve any denial and retry as a new version.
-export function resolveConsentConflict(childId, local, remote) {
+export function resolveConsentConflict(childId, local, remote, priorVersion = local.version) {
   return updateConsent(async () => {
-    if (!validRecord(childId, remote) || remote.version < local.version) return null;
+    if (!validRecord(childId, remote) || remote.version < priorVersion) return null;
     const current = await loadConsent(childId);
     if (current?.version !== local.version || current.updatedAt !== local.updatedAt) return null;
     const audioLocalAllowed = local.audioLocalAllowed && remote.audioLocalAllowed;
@@ -83,7 +83,7 @@ export function resolveConsentConflict(childId, local, remote) {
       cameraAllowed,
       derivedSyncAllowed: cameraAllowed && local.derivedSyncAllowed && remote.derivedSyncAllowed,
       attentionMode: commonMode(local, remote),
-      version: remote.version + 1,
+      version: Math.max(remote.version, local.version) + 1,
       updatedAt: new Date().toISOString(),
     });
   });

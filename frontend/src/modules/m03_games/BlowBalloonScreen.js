@@ -90,8 +90,7 @@ export default function BlowBalloonScreen({
   const pop = () => {
     setPhase('popping');
     const at = now();
-    award(BLOW.STARS, at);
-    receipt.recordTurn(BLOW.STARS, at);
+    receipt.recordTurn(BLOW.STARS, at, award);
     const popped = indexRef.current + 1;
     indexRef.current = popped;
     setIndex(popped);

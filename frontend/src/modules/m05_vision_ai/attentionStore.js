@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import {
   attentionMode, attentionPayload, maySyncAttention, validAttention, HISTORY_MS,
 } from '../../../../backend/src/shared/attentionPolicy';

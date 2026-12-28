@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 
 /**
  * Helper mode, per child, on the phone (R-02 "parent override", AD-2). Off unless a parent turns it on.

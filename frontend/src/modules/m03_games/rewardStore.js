@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { ACTIVITIES, BLOW, GAME } from '../../utils/constants';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 import { dayOf } from '../../utils/helpers';
@@ -29,7 +29,7 @@ function breakdown(source, total) {
   return sum <= total ? result : {};
 }
 
-// A damaged record reads as empty, so it can never block saving stars.
+// Never replace unreadable history with a zero balance.
 async function read(childId) {
   const raw = await AsyncStorage.getItem(rewardsKey(childId));
   if (!raw) return EMPTY;
@@ -40,9 +40,11 @@ async function read(childId) {
       totalStars, todayStars: Math.min(totalStars, count(s?.todayStars)),
       day: typeof s?.day === 'string' ? s.day : null,
       byActivity: breakdown(s?.byActivity, totalStars),
+      drafts: Array.isArray(s?.drafts) ? s.drafts : [],
+      continuations: Array.isArray(s?.continuations) ? s.continuations : [],
     };
   } catch {
-    return EMPTY;
+    throw new Error('Invalid reward history');
   }
 }
 
@@ -58,30 +60,67 @@ export function getRewards(childId, now = Date.now()) {
 }
 
 /** Adds stars to the total and today's count. milestoneJustReached is true only on the call that crosses the daily goal. */
-export function addStars(childId, stars, now = Date.now(), activity) {
+export function addStars(childId, stars, now = Date.now(), activity, checkpoint) {
   if (!childId) return Promise.reject(new Error('childId required'));
   if (activity != null && !GAMES.includes(activity)) return Promise.reject(new Error('Unknown game'));
   return enqueue(childId, async () => {
     const stored = await read(childId);
     const before = view(stored, now);
-    if (!count(stars)) return { ...before, milestoneJustReached: false };
+    const drafts = stored.drafts || [];
+    const previous = checkpoint && drafts.find((draft) => draft.id === checkpoint.id);
+    if (previous && previous.turn >= checkpoint.turn) return { ...before, milestoneJustReached: false };
+    // A checkpoint carries the cumulative amount. A failed turn write is recovered by the next one.
+    if (checkpoint) stars = Math.max(0, checkpoint.stars - (previous?.stars ?? 0));
+    if (!checkpoint && !count(stars)) return { ...before, milestoneJustReached: false };
     const byActivity = { ...stored.byActivity };
-    if (activity) byActivity[activity] = (byActivity[activity] ?? 0) + stars;
+    if (activity && stars) byActivity[activity] = (byActivity[activity] ?? 0) + stars;
     const next = { totalStars: stored.totalStars + stars, todayStars: before.todayStars + stars, day: dayOf(now), byActivity };
+    if (stored.continuations?.length) {
+      next.continuations = stored.continuations.filter((row) =>
+        !checkpoint?.speech || row.activity !== activity || row.task !== checkpoint.task);
+    }
+    if (checkpoint || drafts.length) {
+      next.drafts = checkpoint ? [...drafts.filter((item) => item.id !== checkpoint.id), checkpoint] : drafts;
+    }
     await AsyncStorage.setItem(rewardsKey(childId), JSON.stringify(next));
     const after = view(next, now);
     return { ...after, milestoneJustReached: !before.milestoneReachedToday && after.milestoneReachedToday };
   });
 }
 
-// A restore seeds an empty phone. It is not a new reward earned today.
+export function recoveryState(childId) {
+  return enqueue(childId, async () => {
+    const { drafts = [], continuations = [] } = await read(childId);
+    return { drafts, continuations };
+  });
+}
+
+export function finishCheckpoint(childId, id, resume) {
+  if (!childId || !id) return Promise.resolve();
+  return enqueue(childId, async () => {
+    const stored = await read(childId);
+    if (!stored.drafts?.some((row) => row.id === id)) return;
+    stored.drafts = stored.drafts.filter((row) => row.id !== id);
+    if (resume) {
+      const others = stored.continuations.filter((row) => row.activity !== resume.activity || row.task !== resume.task);
+      stored.continuations = [...others, resume];
+    }
+    await AsyncStorage.setItem(rewardsKey(childId), JSON.stringify(stored));
+  });
+}
+
+// A restored total is not a new reward earned today.
 // Recheck the balance inside the queue in case the child played during sync.
 export function restoreRewards(childId, progress, now = Date.now(), isActive = () => true) {
   if (!childId) return Promise.reject(new Error('childId required'));
   if (progress?.childId != null && progress.childId !== childId) return Promise.reject(new Error('Reward profile mismatch'));
   return enqueue(childId, async () => {
     const totalStars = count(progress?.totalStars);
-    if (!totalStars || (await read(childId)).totalStars || !isActive()) return;
+    const current = await read(childId);
+    // Never add a cloud total to local earnings. Pending turns already contribute
+    // to the local balance and the merged server total will include them later.
+    if (current.totalStars && progress.childId !== childId) return;
+    if (!totalStars || current.totalStars > totalStars || current.drafts?.length || !isActive()) return;
     const rows = Array.isArray(progress.activities) ? progress.activities : [];
     const source = {};
     for (const row of rows) {
@@ -92,8 +131,9 @@ export function restoreRewards(childId, progress, now = Date.now(), isActive = (
       if (extra) source[id] = count(source[id]) + extra;
     }
     const stored = {
-      totalStars, todayStars: Math.min(totalStars, count(progress.todayStars)), day: dayOf(now),
+      totalStars, todayStars: Math.min(totalStars, Math.max(view(current, now).todayStars, count(progress.todayStars))), day: dayOf(now),
       byActivity: breakdown(source, totalStars),
+      ...(current.continuations?.length ? { continuations: current.continuations } : {}),
     };
     await AsyncStorage.setItem(rewardsKey(childId), JSON.stringify(stored));
   });

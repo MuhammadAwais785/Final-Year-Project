@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { loadLastCompleted } from './baselineStore';
 import { speechLanguage } from './speechChecklist';
 import { hasSetupGoals, validateGoals } from './goals';

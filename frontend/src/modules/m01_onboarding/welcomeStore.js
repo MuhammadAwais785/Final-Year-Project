@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 
 // A device preference, independent of account data. Signing out keeps it.
 export const WELCOME_KEY = '@silent_screen/welcome_seen';

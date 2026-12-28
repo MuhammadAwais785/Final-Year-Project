@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
 import { learningSnapshot } from '../m06_difficulty/learningSnapshot';
+import { subscribeProgress } from '../m08_sync/syncHistory';
 import { getPlayRewards } from './playRewardStore';
 import { getRewards } from './rewardStore';
 import { getPracticeHistory } from './sessionStore';
@@ -36,8 +37,9 @@ export default function useChildGames(child) {
 
   useFocusEffect(useCallback(() => {
     refresh();
-    return () => { request.current += 1; };
-  }, [refresh]));
+    const unsubscribe = subscribeProgress(childId, refresh);
+    return () => { unsubscribe(); request.current += 1; };
+  }, [childId, refresh]));
 
   return { snapshot: snapshot?.childId === childId ? snapshot : null, refresh };
 }

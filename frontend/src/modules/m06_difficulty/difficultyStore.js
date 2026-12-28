@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { ACTIVITIES, LEVELS } from '../../../../backend/src/shared/practiceCatalog';
 import createKeyedQueue from '../../utils/createKeyedQueue';
 

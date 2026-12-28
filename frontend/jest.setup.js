@@ -1,5 +1,11 @@
 /* eslint-env jest */
 
+// Existing store specs operate on logical values. Vault specs use the actual adapter with an injected cipher.
+jest.mock('./src/storage/protectedStorage', () => ({
+  __esModule: true, default: require('@react-native-async-storage/async-storage'),
+  prepareStorage: jest.fn(async () => {}),
+}));
+
 // The RN preset uses a function as currentState. Start screens as a foreground
 // app. Lifecycle tests explicitly simulate inactive and background states.
 require('react-native').AppState.currentState = 'active';

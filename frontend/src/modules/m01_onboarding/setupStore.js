@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { loadInProgress, loadLastCompleted } from './baselineStore';
 import { loadConsent } from './consentStore';
 import { hasSetupGoals } from './goals';

@@ -31,12 +31,17 @@ async function findByChild(guardianId, childId) {
 }
 
 // Keep offline changes pending if the database cannot apply the entire plan atomically.
-async function replaceForChild(guardianId, childId, goals) {
+async function replaceForChild(guardianId, childId, goals, revision) {
   const prepared = validateGoals(goals);
+  if (revision !== undefined && (typeof revision !== 'string' || !revision || revision.length > 240)) {
+    throw badRequest('Invalid goal version');
+  }
   const method = prepared.some((row) => row.plan) ? 'replace_child_goals_v9' : 'replace_child_goals';
-  const { data, error } = await getSupabase().rpc(method, {
+  const { data, error } = await getSupabase().rpc(revision === undefined ? method : 'replace_child_goals_checked', {
+    ...(revision === undefined ? {} : { p_revision: revision }),
     p_guardian_id: guardianId, p_child_id: childId, p_goals: prepared
   });
+  if (error?.message === 'goal_revision_changed') throw httpError(409, 'Goals changed on another device');
   if (isMissingRpcError(error)) throw httpError(503, 'Goal storage requires a database update');
   if (error?.code === 'PT409') throw httpError(409, 'Update the app before editing scheduled goals');
   throwIfSupabaseError(error);

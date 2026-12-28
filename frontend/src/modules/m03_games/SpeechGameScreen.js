@@ -12,6 +12,7 @@ import { focusSessionId } from '../../../../backend/src/shared/soundSessions';
 import { PACES } from '../../../../backend/src/shared/difficultyPolicy';
 import { colors, spacing } from '../../theme';
 import useSpeechSession from './useSpeechSession';
+import { clearResume, resumePrompts, speechCheckpoint } from './roundRecovery';
 import useGameBreak from './useGameBreak';
 import { captureGesture } from '../m02_avatar/doctorMotion';
 import { useDoctorVoice } from '../m02_avatar/useDoctorVoice';
@@ -87,7 +88,12 @@ export default function SpeechGameScreen({
     }),
     clientId: content.focused ? focusSessionId(createClientId()) : createClientId(),
   });
-  const [round, setRound] = useState(() => newRound(activePlan));
+  const [round, setRound] = useState(() => {
+    const fresh = newRound(activePlan);
+    if (itemIds || content.focused || !child?._id) return fresh;
+    const remaining = resumePrompts(child, content, activePlan?.level ?? level);
+    return remaining ? { ...fresh, promptIds: remaining, finished: false } : fresh;
+  });
   const [shownId, setShownId] = useState(() => currentPromptId(round));
   const [phase, setPhaseState] = useState(round.finished ? 'done' : 'listening');
   const [capturePhase, setCapturePhase] = useState('preparing');
@@ -145,8 +151,12 @@ export default function SpeechGameScreen({
     const markFeedback = trial?.answer(attempts[attempts.length - 1]);
     setView(markFeedback ? { ...turn.view, markFeedback } : turn.view);
     setPhase(turn.phase);
-    if (turn.view.earned) award(turn.view.earned, at);
-  }, [award, child?.name, item, language, now, setPhase, text]);
+    if (!itemIds && !content.focused) clearResume(child?._id, content);
+    const checkpoint = speechCheckpoint(turn.state, {
+      child, content, level, plan: activePlan, startedAt: startedAtRef, pausedAt, pausedMs, fixed: !!itemIds,
+    }, at);
+    award(turn.view.earned || 0, at, checkpoint);
+  }, [award, child, content, level, activePlan, itemIds, item, language, now, setPhase, text]);
 
   // A real answer always finishes processing. Only an unanswered invitation
   // can lead to a rest, between attempts and without changing the round.

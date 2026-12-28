@@ -50,7 +50,8 @@ router.get('/:id/avatar', requireAuth, ownedChild, (req, res) => {
 });
 
 router.put('/:id/avatar', requireAuth, ownedChild, async (req, res) => {
-  const updated = await ChildProfile.updateAvatarForGuardian(req.params.id, req.guardianId, req.body);
+  const { expectedUpdatedAt, ...avatar } = req.body || {};
+  const updated = await ChildProfile.updateAvatarForGuardian(req.params.id, req.guardianId, avatar, expectedUpdatedAt);
   if (!updated) return res.status(404).json({ message: 'Child profile not found' });
   return res.json({ childId: updated.id, avatar: updated.avatar });
 });
@@ -62,7 +63,8 @@ router.get('/:id/consent', requireAuth, ownedChild, async (req, res) => {
 });
 
 router.post('/:id/consent', requireAuth, ownedChild, async (req, res) => {
-  const consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, req.body);
+  const { expectedVersion, ...input } = req.body || {};
+  const consent = await ConsentRecord.saveForChild(req.guardianId, req.params.id, input, expectedVersion);
   res.status(201).json({ consent });
 });
 
@@ -102,7 +104,7 @@ router.get('/:id/goals', requireAuth, ownedChild, async (req, res) => {
 });
 
 router.put('/:id/goals', requireAuth, ownedChild, async (req, res) => {
-  const goals = await ChildGoal.replaceForChild(req.guardianId, req.params.id, req.body?.goals);
+  const goals = await ChildGoal.replaceForChild(req.guardianId, req.params.id, req.body?.goals, req.body?.revision);
   res.json({ goals });
 });
 

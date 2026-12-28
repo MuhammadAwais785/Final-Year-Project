@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 
 export const AUTH_SESSION_KEY = '@silent_screen/auth_session';
 export const AUTH_PROFILES_KEY = '@silent_screen/auth_profiles';

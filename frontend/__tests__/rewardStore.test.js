@@ -76,11 +76,23 @@ describe('rewardStore', () => {
     expect((await addStars('a', 2, DAY1)).totalStars).toBe(2);
   });
 
-  test('a corrupt saved record reads as zero and is replaced on the next add', async () => {
+  test('a corrupt record cannot be replaced by a new balance', async () => {
     AsyncStorage.getItem.mockResolvedValueOnce('{not json');
-    expect(await getRewards('a', DAY1)).toEqual({ totalStars: 0, todayStars: 0, milestoneReachedToday: false, byActivity: {} });
+    await expect(getRewards('a', DAY1)).rejects.toThrow('Invalid reward history');
     AsyncStorage.getItem.mockResolvedValueOnce('{not json');
-    expect((await addStars('a', 2, DAY1)).totalStars).toBe(2);
+    await expect(addStars('a', 2, DAY1)).rejects.toThrow('Invalid reward history');
+  });
+
+  test('replaying an interrupted turn counts its stars once and keeps the next prompt', async () => {
+    const play = { id: 'round', turn: 1, stars: 2, speech: {}, task: 'words' };
+    await addStars('a', 2, DAY1, 'object_naming', play);
+    await addStars('a', 2, DAY1, 'object_naming', play);
+    expect((await getRewards('a', DAY1)).totalStars).toBe(2);
+    const resume = { remaining: ['cat'], task: 'words', activity: 'object_naming' };
+    await store.finishCheckpoint('a', play.id, resume);
+    expect(await store.recoveryState('a')).toEqual({ drafts: [], continuations: [resume] });
+    await addStars('a', 0, DAY1, 'object_naming', { ...play, id: 'new', stars: 0 });
+    expect((await store.recoveryState('a')).continuations).toEqual([]);
   });
 
   test('map reads wait for queued writes, including stars earned on the last turn', async () => {

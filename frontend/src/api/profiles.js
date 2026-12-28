@@ -8,13 +8,15 @@ export const deleteProfile = (id, pin, expectedUpdatedAt) =>
   api.delete(`/profiles/${id}/confirmed`, { data: { pin, expectedUpdatedAt } });
 
 export const getChildAvatar = (id) => api.get(`/profiles/${id}/avatar`);
-export const saveChildAvatar = (id, avatar) => api.put(`/profiles/${id}/avatar`, avatar);
+export const saveChildAvatar = (id, avatar, expectedUpdatedAt) =>
+  api.put(`/profiles/${id}/avatar`, { ...avatar, expectedUpdatedAt });
 
 export const getChildConsent = (id) => api.get(`/profiles/${id}/consent`);
-export const saveChildConsent = (id, consent) => api.post(`/profiles/${id}/consent`, consent);
+export const saveChildConsent = (id, consent, expectedVersion) =>
+  api.post(`/profiles/${id}/consent`, { ...consent, expectedVersion });
 
 export const getChildGoals = (id) => api.get(`/profiles/${id}/goals`);
-export const saveChildGoals = (id, goals) => api.put(`/profiles/${id}/goals`, { goals });
+export const saveChildGoals = (id, goals, revision) => api.put(`/profiles/${id}/goals`, { goals, revision });
 
 export const getChildBaselines = (id) => api.get(`/profiles/${id}/baselines`);
 // An older API rejects this marker instead of silently dropping clarity and timing data.

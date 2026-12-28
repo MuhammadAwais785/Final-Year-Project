@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from '../../storage/protectedStorage';
 import { canStartNewBaseline } from './baseline';
 
 const inProgressKey = (childId) => `@silent_screen/baseline/${childId}/in_progress`;
@@ -60,10 +60,10 @@ export async function loadLastCompleted(childId) {
   return (await loadCompletedHistory(childId))[0] || null;
 }
 
-async function mergeHistory(childId, additions) {
+async function mergeHistory(childId, additions, fromCloud = false) {
   const existing = await loadCompletedHistory(childId);
-  const history = ordered(childId, [...existing, ...additions]);
-  if (history.length !== existing.length) {
+  const history = ordered(childId, fromCloud ? [...additions, ...existing] : [...existing, ...additions]);
+  if (history.length !== existing.length || (fromCloud && JSON.stringify(history) !== JSON.stringify(existing))) {
     await AsyncStorage.setItem(completedKey(childId), JSON.stringify(history));
     for (const notify of listeners) notify(childId, history);
   }
@@ -72,15 +72,26 @@ async function mergeHistory(childId, additions) {
 
 // Restoring older results must not erase a screening that the parent has resumed.
 export function restoreCompletedHistory(childId, records) {
-  return update(childId, () => mergeHistory(childId, records));
+  return update(childId, async () => {
+    const history = await mergeHistory(childId, records, true);
+    const open = await loadInProgress(childId);
+    if (open && history.some((row) => row.baselineId === open.baselineId)) {
+      await AsyncStorage.removeItem(inProgressKey(childId));
+    }
+    return history;
+  });
 }
 
 // Check again inside the write queue: local answers can arrive while the server is responding.
-export function restoreDraft(childId, draft) {
+export function restoreDraft(childId, draft, expected = null) {
   return update(childId, async () => {
     if (draft.childId !== childId || draft.status !== 'incomplete') return false;
     const latest = await loadLastCompleted(childId);
-    if (await loadInProgress(childId) || latest?.baselineId === draft.baselineId ||
+    const current = await loadInProgress(childId);
+    if (JSON.stringify(current) !== JSON.stringify(expected)) return false;
+    if (current && (draft.baselineId !== current.baselineId || draft.responses.length < current.responses.length ||
+        (draft.responses.length === current.responses.length && draft.attempts < current.attempts))) return false;
+    if (latest?.baselineId === draft.baselineId ||
       !canStartNewBaseline(latest, Date.parse(draft.startedAt))) return false;
     await AsyncStorage.setItem(inProgressKey(childId), JSON.stringify(draft));
     return true;

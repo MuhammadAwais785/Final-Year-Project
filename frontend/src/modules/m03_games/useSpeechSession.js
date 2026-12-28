@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { completionSticker } from '../../../../backend/src/shared/trophyPolicy';
-import { contentBand } from '../../../../backend/src/shared/practiceCatalog';
+import { speechRecord } from './roundRecovery';
+import { finishCheckpoint } from './rewardStore';
 import { goalReachedBy } from '../m01_onboarding/goalMilestone';
 import { readLevel } from '../m06_difficulty/nextDifficulty';
 
@@ -19,20 +20,9 @@ export default function useSpeechSession({
     if (!childId || saved.current === state || !state.attemptLog.length) return;
     saved.current = state;
     const current = () => mounted.current && roundRef.current === state;
-    const playedLevel = plan?.level ?? level;
-    const payload = {
-      activity: content.activity,
-      ...(content.focused ? { focused: true } : {}),
-      ...(playedLevel !== undefined ? { level: playedLevel } : {}),
-      ...(plan ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),
-      ...(plan?.manualLevel ? { manualLevel: true } : {}),
-      startedAt: startedAt.current,
-      endedAt: pausedAt.current ?? now(),
-      ...(pausedMs?.current ? { pausedMs: pausedMs.current } : {}),
-      partial: !state.finished,
-      round: state,
-    };
+    const payload = speechRecord(state, { child, content, plan, level, startedAt, pausedAt, pausedMs }, now());
     sessions.saveSession(childId, payload).then(async (session) => {
+      finishCheckpoint(childId, state.clientId).catch(() => {});
       // Cloud retries are owned by sync, including if a screen has closed.
       Promise.resolve().then(() => onSessionSaved?.(session)).catch(() => {});
       if (!state.finished || !current()) return;
