@@ -7,6 +7,13 @@
 import { imitationPassThreshold, scoreClarity, scoreImitation } from '../src/modules/m04_speech_ai/ClarityScorer';
 import { IMITATION, LEVELS, SPEECH } from '../src/utils/constants';
 
+test('aliases share one best score and respect the round threshold', () => {
+  expect(scoreClarity('I see apple', ['apples', 'apple'])).toEqual({ score: 100, label: 'perfect' });
+  expect(scoreClarity('aple', ['pear', 'apple'], 70)).toEqual({ score: 60, label: 'try_again' });
+  expect(scoreClarity('کی تاب', ['book', 'کتاب'])).toEqual({ score: 100, label: 'perfect' });
+  expect(scoreClarity('bannanx', 'banana').score).toBe(0);
+  expect(scoreClarity('bananna', 'banana').score).toBe(60);
+});
 describe('scoreClarity', () => {
   test('exact match → 100', () => {
     expect(scoreClarity('apple', 'apple').score).toBe(100);

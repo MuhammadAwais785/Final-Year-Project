@@ -6,6 +6,7 @@ import { getGoals, saveGoals } from '../src/modules/m01_onboarding/goalsStore';
 import { goalReachedBy } from '../src/modules/m01_onboarding/goalMilestone';
 import { getPracticeHistory, mergeSyncedSessions } from '../src/modules/m03_games/sessionStore';
 import { SESSIONS } from '../src/utils/constants';
+import { buildWeeklyReport } from '../src/modules/m10_reports/weeklyReport';
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const data = new Map();
@@ -29,7 +30,7 @@ const session = (clientId, endMinute, changes) => ({
   startedAt: start + (endMinute - 1) * minute, endedAt: start + endMinute * minute, ...changes,
 });
 const answer = (sessionClientId, promptId, changes) => ({
-  sessionClientId, promptId, hintLevel: 0, status: 'recognized', at: start + minute, ...changes,
+  sessionClientId, promptId, score: 90, hintLevel: 0, status: 'recognized', at: start + minute, ...changes,
 });
 const evaluate = (data) => evaluateGoalsProgress({ goals, now: start + DAY_MS, ...data });
 
@@ -66,6 +67,59 @@ test('a skill needs two independent rounds, even when a retry or hint led to a c
   expect(await goalReachedBy(sessions[3])).toBe(true);
   expect(await goalReachedBy({ ...sessions[3], partial: true })).toBe(false);
   expect((await getPracticeHistory('other')).sessions).toHaveLength(0);
+});
+
+test('parent approvals keep practice credit but never establish vocabulary or skill, including after sync', () => {
+  const sessions = [session('local', 1), session('remote', 2)];
+  const attempts = [answer('local', 'ball', { judgedBy: 'parent' }), answer('remote', 'ball', { score: null })];
+  const [, words, skill] = evaluate({ sessions, attempts });
+  expect(words).toMatchObject({ current: 0, frequencyMet: 2 });
+  expect(skill).toMatchObject({ current: 0, frequencyMet: 2 });
+  const mixed = { sessions: [...sessions, session('one', 3), session('low', 4), session('other', 5, { childId: 'other' })],
+    attempts: [...attempts, answer('one', 'ball', { score: 60 }), answer('low', 'ball', { score: 55 }),
+      answer('other', 'ball')], childId: 'kid' };
+  expect(evaluate(mixed)[1].current).toBe(1);
+  expect(evaluate(mixed)[2].current).toBe(0);
+  mixed.sessions.push(session('two', 6));
+  mixed.attempts.push(answer('two', 'ball', { status: 'inconclusive', score: null }),
+    answer('two', 'ball', { at: start + 2 * minute }));
+  expect(evaluate(mixed)[2].current).toBe(1);
+});
+
+test('old summaries retain time and session frequency until the original attempts return', () => {
+  const earlier = ['one', 'two'].map((id) => [id, start + 5 * minute, 3 * minute, 'object_naming', [['ball', 2]]]);
+  const [time, words, skill] = evaluate({ earlier, now: start + 6 * minute });
+  expect(time.current).toBe(6);
+  // The next day resets today's minutes, while the completed day still counts.
+  expect(evaluate({ earlier })[0]).toMatchObject({ current: 0, frequencyMet: 1, weeksMet: 1 });
+  expect(words).toMatchObject({ current: 0, frequencyMet: 2 });
+  expect(skill.current).toBe(0);
+  const restored = { earlier, sessions: [session('one', 1), session('two', 2)],
+    attempts: [answer('one', 'ball'), answer('two', 'ball')] };
+  expect(evaluate(restored)[2]).toMatchObject({ current: 1, frequencyMet: 2 });
+});
+
+test('offline reports retain recent scores beyond the cap without double counting overlapping pages', async () => {
+  const now = Date.now();
+  const size = SESSIONS.MAX_PER_CHILD + 1;
+  const sessions = Array.from({ length: size }, (_, i) => {
+    const endedAt = now - (size - i) * minute;
+    return session('recent-' + i, i, { endedAt, startedAt: endedAt - minute, stars: 1, correct: 1 });
+  });
+  const attempts = sessions.map((s) => answer(s.clientId, 'ball', { at: s.endedAt - 1, heard: 'private' }));
+  await mergeSyncedSessions('kid', sessions, attempts);
+  await mergeSyncedSessions('kid', sessions, attempts);
+  const history = await getPracticeHistory('kid');
+  expect(history.reportArchive).toHaveLength(1);
+  expect(JSON.stringify(history)).not.toContain('private');
+  for (const periodDays of [7, 14, 30]) {
+    const data = { childId: 'kid', ...history, periodDays, now };
+    const offline = buildWeeklyReport(data);
+    expect(offline).toMatchObject({ sessionsCount: size, minutes: size, starsEarned: size,
+      matched: size, scored: size, independent: size, accuracyPercent: 100 });
+    const online = buildWeeklyReport({ ...data, sessions: [...history.sessions, ...sessions], attempts });
+    expect(online.practice).toEqual(offline.practice);
+  }
 });
 
 test('weekly deadlines follow the saved local midnight, including both weeks and excluding late games', () => {

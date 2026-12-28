@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { attentionMode, commonMode } from '../../../../backend/src/shared/attentionPolicy';
 
 /**
  * Per-child consent (Table 4.2 ConsentPreference), saved on the phone and versioned,
@@ -46,7 +47,10 @@ export async function loadConsent(childId) {
   }
 }
 
-async function writeConsent(record) {
+async function writeConsent(choices) {
+  // Preserve compatibility with older records when history is disabled.
+  const { attentionMode: mode, ...base } = choices;
+  const record = attentionMode(choices) === 'off' ? base : { ...base, attentionMode: mode };
   await AsyncStorage.setItem(key(record.childId), JSON.stringify(record));
   listeners.forEach((notify) => notify(record));
   return record;
@@ -59,7 +63,8 @@ export function restoreConsent(childId, remote, previous) {
     const current = await loadConsent(childId);
     if (current?.version !== previous?.version || current?.updatedAt !== previous?.updatedAt) return false;
     const { audioLocalAllowed, cameraAllowed, derivedSyncAllowed, version, updatedAt } = remote;
-    await writeConsent({ childId, audioLocalAllowed, cameraAllowed, derivedSyncAllowed, version, updatedAt });
+    await writeConsent({ childId, audioLocalAllowed, cameraAllowed, derivedSyncAllowed,
+      attentionMode: attentionMode(remote), version, updatedAt });
     return true;
   });
 }
@@ -77,6 +82,7 @@ export function resolveConsentConflict(childId, local, remote) {
       audioLocalAllowed,
       cameraAllowed,
       derivedSyncAllowed: cameraAllowed && local.derivedSyncAllowed && remote.derivedSyncAllowed,
+      attentionMode: commonMode(local, remote),
       version: remote.version + 1,
       updatedAt: new Date().toISOString(),
     });
@@ -94,6 +100,7 @@ export function saveConsent(childId, choices, now = Date.now) {
       audioLocalAllowed,
       cameraAllowed,
       derivedSyncAllowed: cameraAllowed && choices.derivedSyncAllowed === true,
+      attentionMode: attentionMode(choices),
       version: (previous?.version || 0) + 1,
       updatedAt: new Date(now()).toISOString(),
     });

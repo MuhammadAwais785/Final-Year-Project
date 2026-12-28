@@ -56,6 +56,17 @@ describe('M-08 syncService', () => {
     at: 1700000030000,
   };
 
+  test('legacy unscorable attempts sync without a score and a real zero survives', () => {
+    const payload = toSyncPayload({ attempts: [
+      { ...sampleAttempt, status: 'inconclusive', score: 20 },
+      { ...sampleAttempt, status: 'no_response', score: 0 },
+      { ...sampleAttempt, judgedBy: 'parent' },
+      { ...sampleAttempt, status: 'incorrect', score: 0 },
+    ] });
+    expect(payload.attempts.map((row) => row.score)).toEqual([null, null, null, 0]);
+    expect(payload.attempts[2]).not.toHaveProperty('judgedBy');
+  });
+
   test('toSyncPayload drops heard, audio, transcript and any extra keys (BR-20, audit F34)', () => {
     const payload = toSyncPayload({
       sessions: [{ ...sampleSession, transcript: 'x', audio: 'b64', round: { attemptLog: [] } }],
@@ -112,7 +123,7 @@ describe('M-08 syncService', () => {
     const result = await syncChildSessions('child-1', { sessionStore, postSync });
     expect(result).toEqual({ synced: 1, syncedAttempts: 1, syncedStressSummaries: 0, skipped: false });
     expect(postSync).toHaveBeenCalledTimes(1);
-    expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
+    expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1'], undefined);
   });
 
   test('withdrawing sharing while offline holds back queued mood data but allows ordinary progress', async () => {
@@ -186,7 +197,7 @@ describe('M-08 syncService', () => {
     expect(result).toEqual({ synced: 1 });
     expect(sleep).toHaveBeenNthCalledWith(1, 500);
     expect(sleep).toHaveBeenNthCalledWith(2, 1000);
-    expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1']);
+    expect(sessionStore.markSynced).toHaveBeenCalledWith('child-1', ['s-1'], undefined);
   });
 
   test('concurrent sync requests for different children both read their queues', async () => {
@@ -428,6 +439,36 @@ describe('M-08 syncService', () => {
     });
 
     expect(getChildGameSessions).toHaveBeenCalledWith('c4', { limit: 200, offset: 0, includeAttempts: true });
-    expect(mergeSyncedSessions).toHaveBeenCalledWith('c4', remoteSessions, attempts);
+    expect(mergeSyncedSessions).toHaveBeenCalledWith('c4', remoteSessions, attempts, undefined);
+  });
+
+  test('an interrupted history upgrade retries by ID and checkpoints only after the last page', async () => {
+    const meta = '@silent_screen/onboarding_sync_meta/c4';
+    storage[meta] = JSON.stringify({ trophyHistoryRestored: true });
+    const first = { clientId: 'recent', childId: 'c4', activity: 'object_naming', endedAt: 400 };
+    const second = { ...first, clientId: 'older', endedAt: 200 };
+    const page = (row, hasMore) => ({ data: { sessions: [row], attempts: [], pagination: { hasMore } } });
+    const getChildGameSessions = jest.fn()
+      .mockResolvedValueOnce(page(first, true))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(page(first, true))
+      .mockResolvedValueOnce(page(second, false));
+    const deps = {
+      consentStore: { loadConsent: async () => null },
+      goalsStore: { getGoals: async () => null },
+      baselineStore: { loadLastCompleted: async () => null, loadInProgress: async () => null },
+      sessionStore: { mergeSyncedSessions: jest.fn() },
+      api: {
+        getChildConsent: async () => ({ data: { consent: null } }),
+        getChildGoals: async () => ({ data: { goals: [] } }),
+        getChildGameSessions,
+      },
+    };
+    await expect(syncChildOnboarding('c4', deps)).rejects.toThrow('offline');
+    expect(JSON.parse(storage[meta]).progressHistoryVersion).toBeUndefined();
+    await syncChildOnboarding('c4', deps);
+    await syncChildOnboarding('c4', deps);
+    expect(getChildGameSessions.mock.calls.map(([, options]) => options.offset)).toEqual([0, 1, 0, 1]);
+    expect(deps.sessionStore.mergeSyncedSessions).toHaveBeenCalledTimes(3);
   });
 });

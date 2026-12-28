@@ -2,25 +2,15 @@
 // React Native and Node. A stored level or a round total is never proof.
 const { ACTIVITIES, LEVELS, ROUND_SIZE, BANDS, practiceIds } = require('./practiceCatalog');
 const { isSoundFocus } = require('./soundSessions');
+const { independentEvidence, MIN_INDEPENDENT_SCORE } = require('./speechScoring');
 
 const RULES = Object.freeze({
   WORD_WINDOW: 4, MIN_MATCHES: 2, ACCURACY: 0.7, STREAK: 3, LOW_ROUNDS: 2, MIN_SCORED: 3,
-  MIN_SCORE: 60
+  MIN_SCORE: MIN_INDEPENDENT_SCORE
 });
 const FIRST = LEVELS[0];
 const LAST = LEVELS[LEVELS.length - 1];
 const byTime = (a, b) => a.endedAt - b.endedAt || (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : 0);
-
-// First scored answer per target per round. A later retry still earns its
-// regular game reward. Silence and unscored help cannot supply a match.
-// The classic energy-only fallback scores 45 or 55 without identifying a word.
-function evidence(attempt) {
-  if (!Number.isFinite(attempt.score) || attempt.score < 0 || attempt.score > 100 ||
-      attempt.judgedBy === 'parent' || attempt.hintLevel !== 0) return null;
-  if (attempt.status === 'incorrect') return 0;
-  if (attempt.status !== 'recognized' || attempt.score < RULES.MIN_SCORE) return null;
-  return 1;
-}
 
 // Retain only the evidence needed to replay older synced sessions after
 // they leave the phone's full-history cache. No speech text or sound.
@@ -44,7 +34,7 @@ function compactLevelRounds(sessions, attempts, childId) {
       // A hard-to-hear recording is neutral. A silent turn cannot start a
       // winning streak, even if the child later repeats the model.
       if (a.status === 'inconclusive' || first.has(a.promptId)) continue;
-      first.set(a.promptId, evidence(a));
+      first.set(a.promptId, independentEvidence(a));
     }
     if (first.size > ROUND_SIZE || first.size < RULES.MIN_SCORED) continue;
     rounds.push({ clientId, childId: session.childId, activity, level, endedAt, contentBand, answers: [...first] });
@@ -146,4 +136,4 @@ function summarizeActivityLevels({ childId, age, sessions = [], attempts = [], l
   return Object.values(ACTIVITIES).map((activity) => evaluateActivity(activity, rounds, age));
 }
 
-module.exports = { RULES, evidence, compactLevelRounds, summarizeActivityLevels };
+module.exports = { RULES, compactLevelRounds, summarizeActivityLevels };

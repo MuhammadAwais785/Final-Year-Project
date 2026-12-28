@@ -1,9 +1,7 @@
 // FR-4. A head turn is an approximation, never an assessment of the child.
 // Only fresh observations advance these timers. Silence cannot trigger a cue.
-export const ATTENTION = Object.freeze({
-  awayDegrees: 30, forwardDegrees: 16, awayMs: 2500, forwardMs: 500,
-  pauseMs: 12000, voiceCooldownMs: 15000,
-});
+import { ATTENTION, headDirection } from '../m05_vision_ai/attentionRules';
+export { ATTENTION };
 
 export function invitation(language, childName) {
   const name = childName?.trim();
@@ -14,6 +12,7 @@ export function invitation(language, childName) {
 export function createAttentionController(maxGap) {
   let lastAt;
   let awayFrom;
+  let awaySide;
   let forwardFrom;
   let lastInvitationAt = -Infinity;
   let invitationPending = false;
@@ -37,7 +36,7 @@ export function createAttentionController(maxGap) {
   // A missing face breaks the timing evidence. It does not prove that the
   // child looked back, so it cannot unlock another wave for the same turn.
   function interrupt() {
-    awayFrom = forwardFrom = lastAt = undefined;
+    awayFrom = awaySide = forwardFrom = lastAt = undefined;
     cancelInvitation();
   }
 
@@ -50,10 +49,10 @@ export function createAttentionController(maxGap) {
       interrupt();
       return 'unknown';
     }
-    if (lastAt !== undefined && at - lastAt > maxGap) interrupt();
+    if (lastAt !== undefined && at - lastAt >= maxGap) interrupt();
     lastAt = at;
-    const angle = Math.abs(yaw);
-    if (angle <= ATTENTION.forwardDegrees) {
+    const side = headDirection(yaw);
+    if (side === 0) {
       cancelInvitation();
       awayFrom = undefined;
       if (forwardFrom === undefined) forwardFrom = at;
@@ -66,12 +65,17 @@ export function createAttentionController(maxGap) {
     forwardFrom = undefined;
     // A return during a reward still counts. Do not start a new turn
     // until the game can show the Doctor again.
-    if (!receptive || angle < ATTENTION.awayDegrees) {
+    if (!receptive || side === undefined) {
       cancelInvitation();
       awayFrom = undefined;
       return 'uncertain';
     }
-    if (awayFrom === undefined) awayFrom = at;
+    // Alternating left/right detections do not establish one sustained turn.
+    if (awayFrom === undefined || awaySide !== side) {
+      cancelInvitation();
+      awaySide = side;
+      awayFrom = at;
+    }
     const elapsed = at - awayFrom;
     if (!waved && elapsed >= ATTENTION.awayMs) {
       waved = true;

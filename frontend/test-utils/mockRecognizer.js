@@ -1,53 +1,61 @@
-// Scripted speech outcomes for game tests. No microphone or native model required.
-const OUTCOMES = ['recognized', 'incorrect', 'inconclusive', 'no_response'];
-const DEFAULT_LISTEN_MS = 1500; // short so dev and tests never wait the real 6000ms
+import { SPEECH_STATUSES } from '../../backend/src/shared/speechScoring';
+import { scoringPolicy } from '../src/modules/m04_speech_ai/speechPolicy';
 
-function buildResult(outcome, acceptedAnswers) {
+const simulation = {
+  correct: 'recognized', close: 'partial', wrong: 'incorrect', unclear: 'inconclusive', silence: 'no_response',
+};
+
+function buildResult(status, { acceptedAnswers = [], language, level, policy }) {
   const other = acceptedAnswers[0] === 'x' ? 'y' : 'x';
-  switch (outcome) {
+  const thresholds = policy ?? scoringPolicy({ language, level, task: level ? 'imitation' : 'word' });
+  switch (status) {
     case 'recognized':
-      return { heard: acceptedAnswers[0] ?? null, confidence: 0.9, score: 90, status: outcome };
+      return { heard: acceptedAnswers[0] ?? null, confidence: 0.9, score: Math.max(90, thresholds.correct), status };
+    case 'partial':
+      return { heard: other, confidence: 0.9, score: thresholds.partial, status };
     case 'incorrect':
-      return { heard: other, confidence: 0.8, score: 30, status: outcome };
+      return { heard: other, confidence: 0.8, score: 30, status };
     case 'inconclusive':
-      return { heard: other, confidence: 0.3, score: 20, status: outcome };
+      // Simulate an uncertain guess so the UI has to suppress it.
+      return { heard: other, confidence: 0.3, score: null, status };
     default:
-      return { heard: null, confidence: 0, score: 0, status: 'no_response' };
+      return { heard: null, confidence: 0, score: null, status: 'no_response' };
   }
 }
 
-/**
- * script: outcomes used in order; 'recognized' once exhausted.
- * cancel() resolves the pending call with status 'no_response' (same as the M04 contract).
- */
-export function createMockRecognizer({ script = [], defaultListenMs = DEFAULT_LISTEN_MS } = {}) {
-  let calls = 0;
-  let pending = null; // { timer, resolve, acceptedAnswers }
+// Scripted outcomes and single-use simulations share one cancellable timer.
+// Permission is optional and injected. No native code runs in game tests.
+export function createMockRecognizer({ script = [], defaultListenMs = 1500, checkPermission } = {}) {
+  const queue = [...script];
+  let pending = null;
+  let permission;
 
-  function settle(outcome) {
-    if (!pending) return;
-    const { timer, resolve, acceptedAnswers } = pending;
+  function settle(run, status) {
+    if (run !== pending) return;
     pending = null;
-    clearTimeout(timer);
-    resolve(buildResult(outcome, acceptedAnswers));
+    clearTimeout(run.timer);
+    run.resolve(buildResult(status, run.options));
   }
 
   function cancel() {
-    settle('no_response');
+    if (pending) settle(pending, 'no_response');
   }
 
-  function recognize({ acceptedAnswers = [], listenMs, onPhase } = {}) {
-    cancel(); // one listen at a time: an earlier pending call resolves as no_response (same as cancel)
-    const outcome = calls < script.length ? script[calls] : 'recognized';
-    calls += 1;
-    const safe = OUTCOMES.includes(outcome) ? outcome : 'recognized';
-    const wait = Math.min(listenMs || defaultListenMs, defaultListenMs);
+  function recognize(options = {}) {
+    cancel();
+    const outcome = queue.shift();
+    const wait = Math.min(options.listenMs ?? defaultListenMs, defaultListenMs);
     return new Promise((resolve) => {
-      const timer = setTimeout(() => settle(safe), wait);
-      pending = { timer, resolve, acceptedAnswers };
-      onPhase?.('listening');
+      const run = { resolve, options };
+      pending = run;
+      run.timer = setTimeout(() => settle(run, SPEECH_STATUSES.includes(outcome) ? outcome : 'recognized'), wait);
+      options.onPhase?.('listening');
+      if (checkPermission) {
+        permission ??= Promise.resolve().then(checkPermission).catch(() => false);
+        permission.then((granted) => { if (!granted) settle(run, 'no_response'); });
+      }
     });
   }
 
-  return { recognize, cancel };
+  return { recognize, cancel, simulate: (key) => queue.unshift(simulation[key] ?? 'no_response') };
 }

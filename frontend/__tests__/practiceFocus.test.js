@@ -46,7 +46,7 @@ test('the separately deployed server and phone recognise the same complete pictu
   const allPictures = OBJECT_NAMING.items.map((item) => item.id);
   const sounds = SOUND_IMITATION.items.map((item) => item.id);
   const attempts = [...allPictures, ...colours, ...sounds, 'unknown'].flatMap((promptId) =>
-    ['c', 'p', 's'].map((sessionClientId) => ({ promptId, sessionClientId, status: 'recognized' })));
+    ['c', 'p', 's'].map((sessionClientId) => ({ promptId, sessionClientId, status: 'recognized', score: 90 })));
   const now = Date.now();
   const progress = evaluateGoalsProgress({
     now,
@@ -75,7 +75,7 @@ test('seven-day skill totals ignore other games, old sessions, wrong answers, re
   const attempts = [
     ['am', 'cat'], ['am', 'cat'], ['am', 'dog'], ['am', 'ball'], ['am', 'bird', 'incorrect'],
     ['pm', 'blue'], ['pm', 'blue'], ['pm', 'cat'], ['old', 'bird'], ['other', 'duck'], ['sound', 'fish'],
-  ].map(([sessionClientId, promptId, status = 'recognized']) => ({ sessionClientId, promptId, status }));
+  ].map(([sessionClientId, promptId, status = 'recognized']) => ({ sessionClientId, promptId, status, score: status === 'recognized' ? 90 : 0 }));
   const data = { now, goals, sessions, attempts };
   const { goalProgress } = computeDashboardStats(data);
   expect(goalProgress[0]).toMatchObject({ current: 2, target: null, percent: null });

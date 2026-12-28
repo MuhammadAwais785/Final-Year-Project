@@ -29,7 +29,7 @@ async function loadChildGames(childId, age, language) {
   for (const entry of summarizeActivityLevels({ childId, age, sessions, attempts, levelArchive })) {
     levels[entry.activity] = entry;
   }
-  const focus = practiceFocus(goals, { sessions, attempts, earlier });
+  const focus = practiceFocus(goals, { childId, sessions, attempts, earlier });
   return { childId, rewards, trophies, levels, focus, sessions, review };
 }
 

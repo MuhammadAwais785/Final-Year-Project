@@ -6,17 +6,17 @@
  *
  * Scoring rules (simple, no external API needed — runs fully on device):
  *  - Exact match                                   → 100
- *  - Targets of 4 letters or fewer: only the word plus one ending letter
- *    ("cat" → "cats")                              → 85; anything else → 0
+ *  - Short Latin words with one ending letter added → 85
+ *  - Four-letter Latin words with one inner letter missing → 50 (retry)
  *  - Targets of 5+ letters: one letter more or less at the end ("appl", "apples") → 85,
  *    otherwise one letter missing or added after the same first letter ("aple" vs "apple") → 60;
  *    a swapped letter ("while" for "white", "mouse" for "house", "bonana") never passes
  *  - No match                                      → 0
  */
 
-import { IMITATION, LEVELS } from '../../utils/constants';
+import { SPEECH, scoringPolicy } from './speechPolicy';
 
-// Targets shorter than this need an exact match; longer ones allow one slip.
+// Longer words permit a single insertion or deletion as a match.
 const MIN_LENGTH_FOR_TYPO = 5;
 
 const URDU_SCRIPT = /[\u0600-\u06FF]/;
@@ -25,8 +25,8 @@ const URDU_SHORT_ENDINGS = ['\u06D2', '\u06CC', '\u0648\u06BA']; // ے ی وں
 /**
  * Sound-alike key for a NORMALISED Urdu word (BR-3). Whisper spells one spoken word many ways:
  * ح ة → ہ, ث ص → س, ذ ض ظ → ز, ط → ت, a first آ or عا → ا ("ام" and "عام" sound
- * the same as "آم"; heard on the phone); then every ہ that is not the first letter is dropped
- * (Whisper inserts it: "ہرہا", "حرہا" for "ہرا"); doubled letters collapse ("لالل" = "لال").
+ * the same as "آم" on the phone). Every non-initial ہ is dropped
+ * (Whisper inserts it in "ہرہا" and "حرہا" for "ہرا"). Doubled letters collapse.
  * ھ is real aspiration and stays in the key; scoreClarity forgives a MISSING ھ (see below).
  */
 export function phoneticKey(word) {
@@ -40,36 +40,14 @@ export function phoneticKey(word) {
     .replace(/(.)\1+/g, '$1');
 }
 
-/** Levenshtein edit distance between two strings (small words only). */
-function editDistance(a, b) {
-  const m = a.length;
-  const n = b.length;
-  const dp = [];
-  for (let i = 0; i <= m; i++) {
-    dp.push([]);
-    for (let j = 0; j <= n; j++) {
-      dp[i].push(i === 0 ? j : j === 0 ? i : 0);
-    }
-  }
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1]
-          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
-
-/**
- * True when `w` is a one-letter slip of `target` (60 points): same first letter and exactly one letter
- * missing or added ("aple" for "apple"). A swapped letter is a different word ("while"/"white",
- * "mouse"/"house", "neela"/"peela", "bonana"), and a missing aspiration ھ ("بورا"/"بھورا") is too (BR-3).
- */
-function isSmallSlip(w, target) {
-  if (w[0] !== target[0] || Math.abs(w.length - target.length) !== 1 || editDistance(w, target) !== 1) return false;
-  return w.replace(/\u06BE/g, '') !== target.replace(/\u06BE/g, '');
+// With a length difference of one, only a single insertion or deletion
+// can qualify. Skip the first mismatch and compare the remaining suffix.
+function isSmallSlip(word, target) {
+  if (word[0] !== target[0] || Math.abs(word.length - target.length) !== 1) return false;
+  const [shorter, longer] = word.length < target.length ? [word, target] : [target, word];
+  let i = 0;
+  while (i < shorter.length && shorter[i] === longer[i]) i++;
+  return longer[i] !== '\u06BE' && shorter.slice(i) === longer.slice(i + 1);
 }
 
 /**
@@ -164,8 +142,8 @@ function level1Score(word, tKey) {
 }
 
 /**
- * Level 2 score (BR-16). The targets are doubled syllables ("ba-ba"): the syllable must be heard TWICE,
- * so "maa", "Dad" or "Daddy" never pass for ma-ma / da-da. No edit-distance leniency, but one of the two
+ * Level 2 uses doubled syllables ("ba-ba"). A single matching syllable gets 50.
+ * "Dad" and "Daddy" never pass for da-da. No edit-distance leniency, but one of the two
  * vowels may be an o/u ("tota" for ta-ta): both consonants must still be right, and "Daddy" still fails.
  */
 function level2Score(hKey, tKey) {
@@ -174,6 +152,8 @@ function level2Score(hKey, tKey) {
   const half = tKey.length / 2;
   const syllable = tKey.slice(0, half);
   if (!Number.isInteger(half) || syllable + syllable !== tKey) return 0;
+  // One of two requested syllables earns a retry, never a full match.
+  if (hKey === syllable) return 50;
   // "ba ba ba": more repeats of the same syllable still count.
   if (hKey.length > tKey.length && hKey.length % syllable.length === 0 && hKey === syllable.repeat(hKey.length / syllable.length)) return 85;
   const [c, v] = syllable;
@@ -182,122 +162,97 @@ function level2Score(hKey, tKey) {
   return hKey.startsWith(tKey) && hKey.length === tKey.length + 1 ? 70 : 0;
 }
 
-/**
- * scoreClarity(transcript, expectedWord) → { score: 0–100, label: string }
- *
- * @param {string} transcript   - What the speech engine heard
- * @param {string} expectedWord - The word the child should say
- * @returns {{ score: number, label: 'perfect'|'good'|'no_match' }}
- */
-export function scoreClarity(transcript, expectedWord) {
+function labelled(score, threshold) {
+  if (score === 0) return { score, label: 'no_match' };
+  if (score === 100) return { score, label: 'perfect' };
+  return { score, label: score >= threshold ? 'good' : 'try_again' };
+}
+
+function scoreWord(word, target, targetKey) {
+  if (word === target) return 100;
+  if (target.length < MIN_LENGTH_FOR_TYPO) {
+    if (targetKey) {
+      if (URDU_SHORT_ENDINGS.some((end) => word === target + end)) return 85;
+    } else {
+      if (word.length === target.length + 1 && word.startsWith(target)) return 85;
+      if (target.length === 4 && word.length === 3 && word.endsWith(target[3]) && isSmallSlip(word, target)) return 50;
+    }
+  } else if (Math.abs(word.length - target.length) <= 1 && (word.startsWith(target) || target.startsWith(word))) {
+    return 85;
+  }
+
+  // Prefer a phonetic match to a one-letter slip. Missing aspiration is
+  // accepted in one direction only (گھر transcribed as گر).
+  if (targetKey) {
+    const key = phoneticKey(word);
+    if (key === targetKey) return 85;
+    if (targetKey.includes('\u06BE') && key === targetKey.replace(/\u06BE/g, '')) return 70;
+  }
+  return target.length >= MIN_LENGTH_FOR_TYPO && isSmallSlip(word, target) ? 60 : 0;
+}
+
+const asList = (value) => Array.isArray(value) ? value : [value];
+
+// Fold the transcript once, then compare each alternative to the same words.
+// Whisper can split a short Urdu word ("کی تاب" for "کتاب").
+export function scoreClarity(transcript, expected, threshold = SPEECH.SCORE_PASS) {
   const heard = normalise(transcript);
-  const target = normalise(expectedWord);
-
-  if (!heard || !target) return { score: 0, label: 'no_match' };
-
-  // Exact match
-  if (heard === target) return { score: 100, label: 'perfect' };
-
-  // Check each word in a multi-word transcript — keep the BEST score across all words.
-  // (Early return caused "I see apple" → 'see' scored 40 before 'apple' was checked.)
-  let bestScore = 0;
-  let bestLabel = 'no_match';
-
-  const isUrdu = URDU_SCRIPT.test(target);
-  const targetKey = isUrdu ? phoneticKey(target) : '';
-  const words = heard.split(/\s+/);
-  // Whisper often cuts one Urdu word in pieces and writes the short vowel at the cut as ی
-  // ("کی تاب" for "کتاب"), so short transcripts are also tried joined, with and without that ی.
-  if (isUrdu && words.length > 1 && words.length <= 3) {
-    words.push(words.join(''), heard.replace(/\u06CC?\s+/g, ''));
-  }
-  for (const w of words) {
-    let score = 0;
-    const gap = Math.abs(w.length - target.length);
-    if (w === target) score = 100;
-    else if (target.length < MIN_LENGTH_FOR_TYPO) {
-      // Short words: exact, or the word plus one ending letter (cat → cats). Urdu has no such rule,
-      // only a plural/feminine ending: کتا → کتے, کتی, کتوں (but "کتاب" is a different word).
-      if (isUrdu) {
-        if (URDU_SHORT_ENDINGS.some((end) => w === target + end)) score = 85;
-      } else if (w.length === target.length + 1 && w.startsWith(target)) score = 85;
-    } else if (gap <= 1 && (w.startsWith(target) || target.startsWith(w))) score = 85;
-    else if (isSmallSlip(w, target)) score = 60;
-    // Urdu targets only: same sound, different spelling (device: ہرا heard as حرہا, ہرہا).
-    if (score < 85 && isUrdu) {
-      const key = phoneticKey(w);
-      if (key === targetKey) score = 85;
-      // The child's word has ھ and the transcript lost it: گھر was written "گر" for 7 of 10 adults
-      // in our test. One way only: گھر is never accepted for گر.
-      else if (targetKey.includes('\u06BE') && key === targetKey.replace(/\u06BE/g, '')) score = 70;
+  if (!heard) return labelled(0, threshold);
+  const words = heard.split(' ');
+  let joined;
+  let best = 0;
+  for (const answer of asList(expected)) {
+    const target = normalise(answer);
+    if (!target) continue;
+    if (heard === target) return labelled(100, threshold);
+    const key = URDU_SCRIPT.test(target) ? phoneticKey(target) : null;
+    let candidates = words;
+    if (key && words.length > 1 && words.length <= 3) {
+      joined ??= [...words, words.join(''), heard.replace(/\u06CC?\s+/g, '')];
+      candidates = joined;
     }
-    if (score > bestScore) {
-      bestScore = score;
-      bestLabel = score === 100 ? 'perfect' : 'good';
+    for (const word of candidates) {
+      best = Math.max(best, scoreWord(word, target, key));
+      if (best === 100) return labelled(best, threshold);
     }
-    if (bestScore === 100) break; // perfect — no need to check further
   }
-
-  return { score: bestScore, label: bestLabel };
+  return labelled(best, threshold);
 }
 
 /**
  * Return the passing clarity score threshold for a Sound Imitation level (BR-16).
- * Level 1 (phoneme/sound) is soft (40); Level 2 (syllable) is 50; Level 3 (word) is 60.
- *
- * @param {number} [level=1] - 1, 2, or 3 from LEVELS
- * @returns {number}
+ * Each default is shared with the game policy. A round can use reviewed cutoffs.
  */
-export function imitationPassThreshold(level = LEVELS?.[0] ?? 1) {
-  if (level === 1) return IMITATION?.PHONEME_PASS ?? 40;
-  if (level === 2) return IMITATION?.SYLLABLE_PASS ?? 50;
-  return IMITATION?.WORD_PASS ?? 60;
+export function imitationPassThreshold(level = 1) {
+  return scoringPolicy({ task: 'imitation', level }).correct;
 }
 
-/**
- * Score a Sound Imitation attempt across phoneme (1), syllable (2), and word (3) levels (BR-16).
- *
- * @param {string}          transcript       - What the speech engine heard
- * @param {string|string[]} expectedOrAccepted - Target word/sound or array of accepted spellings
- * @param {number}          [level=1]        - 1 (sound), 2 (syllable), or 3 (word)
- * @returns {{ score: number, label: 'perfect'|'good'|'try_again'|'no_match' }}
- */
-export function scoreImitation(transcript, expectedOrAccepted, level = LEVELS?.[0] ?? 1) {
-  const targets = Array.isArray(expectedOrAccepted) ? expectedOrAccepted : [expectedOrAccepted];
+// L1 requires every token to match. L2 requires the complete pattern.
+// L3 uses word matching with the imitation threshold.
+export function scoreImitation(transcript, expected, level = 1, policy) {
+  const threshold = policy?.correct ?? imitationPassThreshold(level);
+  if (level !== 1 && level !== 2) return scoreClarity(transcript, expected, threshold);
   const heard = normalise(transcript);
-  const threshold = imitationPassThreshold(level);
+  if (!heard) return labelled(0, threshold);
 
-  if (!heard || targets.length === 0) return { score: 0, label: 'no_match' };
-
-  const words = heard.split(/\s+/);
-  let bestScore = 0;
-
-  for (const rawTarget of targets) {
-    const target = normalise(rawTarget);
+  const words = level === 1 ? heard.split(' ') : null;
+  const pattern = level === 2 ? soundKey(heard) : null;
+  let best = 0;
+  for (const answer of asList(expected)) {
+    const target = normalise(answer);
     if (!target) continue;
-
-    let score = 0;
-    if (level === 1 || level === 2) {
-      // Levels 1-2 score by SOUND (BR-16); the word rules below would pass "Mat" for ma or "Dad" for da-da.
-      if (words.includes(target)) score = 100;
-      const tKey = soundKey(rawTarget);
-      if (level === 1) {
-        for (const w of words) score = Math.max(score, level1Score(w, tKey));
-      } else {
-        for (const k of [...words.map(soundKey), soundKey(heard)]) score = Math.max(score, level2Score(k, tKey));
+    const key = soundKey(answer);
+    let score = 100;
+    if (words) {
+      for (const word of words) {
+        if (word !== target) score = Math.min(score, level1Score(word, key));
+        if (score === 0) break;
       }
     } else {
-      score = scoreClarity(transcript, rawTarget).score;
+      score = level2Score(pattern, key);
     }
-
-    if (score > bestScore) bestScore = score;
-    if (bestScore === 100) break;
+    best = Math.max(best, score);
+    if (best === 100) break;
   }
-
-  let label = 'no_match';
-  if (bestScore === 100) label = 'perfect';
-  else if (bestScore >= threshold) label = 'good';
-  else if (bestScore > 0) label = 'try_again';
-
-  return { score: bestScore, label };
+  return labelled(best, threshold);
 }

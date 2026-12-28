@@ -16,6 +16,7 @@ export async function retainGoalHistory(childId, earlier, dropped, attempts, kep
     if (Array.isArray(entry) && !kept.has(entry[0]) && used(entry[1])) byId.set(entry[0], entry);
   }
   for (const entry of compactRounds(dropped.filter((s) => used(s.endedAt)), attempts)) {
+    if (byId.has(entry[0]) && !entry[4].length) continue;
     byId.set(entry[0], entry);
   }
   return Array.from(byId.values());

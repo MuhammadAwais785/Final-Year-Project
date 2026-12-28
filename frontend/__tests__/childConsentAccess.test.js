@@ -4,7 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadConsent, restoreConsent, saveConsent } from '../src/modules/m01_onboarding/consentStore';
 import { checkChildMicrophone } from '../src/modules/m01_onboarding/microphoneAccess';
 import { createWhisperRecognizer } from '../src/modules/m04_speech_ai/whisperEngine';
-import { subscribeIndicators, visionMonitor } from '../src/modules/m05_vision_ai/visionMonitor';
 import { subscribeHeadPose } from '../src/modules/m05_vision_ai/headPoseSource';
 import { hasCameraPermission, requestCamera, requestMicrophone } from '../src/utils/permissions';
 
@@ -115,23 +114,32 @@ test('a late permission check cannot start attention after camera consent is wit
 });
 
 test('camera requires device permission and stops when a newer saved record withdraws it', async () => {
+  const original = NativeModules.AttentionCamera;
+  const cameraModule = { start: jest.fn(), stop: jest.fn(), addListener: jest.fn(), removeListeners: jest.fn() };
+  NativeModules.AttentionCamera = cameraModule;
   const local = await saveConsent('kid', allowed);
   check.mockResolvedValue(false);
   const receive = jest.fn();
-  const stop = subscribeIndicators('kid', receive);
+  const stop = subscribeHeadPose('kid', {
+    onSample: jest.fn(), onReset: jest.fn(), onStatus: jest.fn(), onIndicators: receive,
+  });
   try {
     await flush();
+    expect(cameraModule.start).not.toHaveBeenCalled();
     expect(receive).not.toHaveBeenCalled();
     check.mockResolvedValue(true);
     const granted = await saveConsent('kid', allowed);
     await flush();
     expect(receive).not.toHaveBeenCalled(); // Permission alone is not an observation.
-    expect(visionMonitor.getCaptureSession().childId).toBe('kid');
+    expect(cameraModule.start).toHaveBeenCalledTimes(1);
+    const [token] = cameraModule.start.mock.calls[0];
     await restoreConsent('kid', { ...local, version: 3, cameraAllowed: false, derivedSyncAllowed: false }, granted);
-    expect(visionMonitor.pushFaceFrame({ facePresent: true })).toBeNull();
+    expect(cameraModule.stop).toHaveBeenCalledWith(token);
+    expect(receive).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
   } finally {
     stop();
+    NativeModules.AttentionCamera = original;
   }
 });
 

@@ -4,7 +4,9 @@ import { ParentCard } from '../../components/ParentPage';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { DASHBOARD_TEXT } from './dashboardText';
 import { accuracy } from './practiceStats';
+import { formatAccuracy } from '../../../../backend/src/shared/speechScoring';
 import { PRACTICE_TEXT } from './practiceText';
+import ClarityDetails from './ClarityDetails';
 
 // Reveal a rotating semicircle through each half of the circular track.
 function Ring({ percent, size }) {
@@ -46,7 +48,7 @@ function GameRows({ games, language }) {
     {games.map((game) => {
       const percent = accuracy(game);
       const label = DASHBOARD_TEXT[language].activities[game.activity];
-      const value = percent == null ? t.notPlayed : `${game.correct}/${game.practiced} (${percent}%)`;
+      const value = percent == null ? t.notPlayed : formatAccuracy(game);
       return <View key={game.activity} accessible accessibilityLabel={`${label} ${value}`} style={styles.game}>
         <View style={[styles.row, styles.wrap, flip]}>
           <Text style={[textStyle('label', language), styles.ink]}>{label}</Text>
@@ -60,7 +62,7 @@ function GameRows({ games, language }) {
   </View>;
 }
 
-export default function AnswerChart({ practice, language, breakdown = false }) {
+export default function AnswerChart({ practice, clarity, language, breakdown = false }) {
   const { width, fontScale } = useWindowDimensions();
   const t = PRACTICE_TEXT[language];
   const percent = accuracy(practice);
@@ -70,7 +72,7 @@ export default function AnswerChart({ practice, language, breakdown = false }) {
   return <ParentCard testID="answer-chart">
     <View style={[styles.row, styles.wrap, flip]}>
       <Text accessibilityRole="header" style={[textStyle('labelLg', language), styles.ink]}>{t.accuracy}</Text>
-      {percent != null && <Text style={[textStyle('label', language), styles.body]}>{t.answers(practice.practiced)}</Text>}
+      {percent != null && <Text style={[textStyle('label', language), styles.body]}>{t.answers(practice.scored)}</Text>}
     </View>
     <View style={[styles.graph, flip, compact && styles.stack]}>
       <View accessible accessibilityRole="image" accessibilityLabel={percent == null ? t.noAnswers : `${t.accuracy} ${percent}%`}>
@@ -80,12 +82,19 @@ export default function AnswerChart({ practice, language, breakdown = false }) {
         {percent == null
           ? <Text style={[textStyle('label', language), styles.body]}>{t.noAnswers}</Text>
           : <>
-            <Legend label={t.correct} value={practice.correct} language={language} color={colors.chartTeal} />
-            <Legend label={t.other} value={practice.practiced - practice.correct} language={language} color={colors.chartRest} />
+            <Legend label={t.matched} value={practice.matched} language={language} color={colors.chartTeal} />
+            <Legend label={t.other} value={practice.scored - practice.matched} language={language} color={colors.chartRest} />
           </>}
       </View>
     </View>
+    {percent != null &&
+      <Text style={[textStyle('label', language), styles.ink]}>{t.independent(practice.independent)}</Text>}
+    {practice.partialMatches > 0 &&
+      <Text style={[textStyle('label', language), styles.body]}>{t.close(practice.partialMatches)}</Text>}
+    {practice.practiced > practice.scored &&
+      <Text style={[textStyle('label', language), styles.body]}>{t.excluded(practice.practiced - practice.scored)}</Text>}
     {breakdown && percent != null && <GameRows games={practice.games} language={language} />}
+    <ClarityDetails rows={clarity} language={language} />
   </ParentCard>;
 }
 

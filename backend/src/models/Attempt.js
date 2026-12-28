@@ -1,8 +1,8 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest } = require('../utils/httpError');
+const { attemptScore, SPEECH_STATUSES } = require('../shared/speechScoring');
 const { chunkArray, fetchAllPaged, applyLimitAndOffset } = require('../utils/pagination');
 
-const ALLOWED_STATUSES = new Set(['recognized', 'incorrect', 'inconclusive', 'no_response']);
 const ALLOWED_ATTEMPT_KEYS = new Set([
   'sessionClientId',
   'promptId',
@@ -39,7 +39,7 @@ function validateAttemptRecord(record) {
   const promptId = String(record.promptId || '').trim();
   if (!sessionClientId) throw badRequest('Attempt sessionClientId is required');
   if (!promptId) throw badRequest('Attempt promptId is required');
-  if (!ALLOWED_STATUSES.has(record.status)) {
+  if (!SPEECH_STATUSES.includes(record.status)) {
     throw badRequest('Attempt status is invalid');
   }
 
@@ -52,6 +52,11 @@ function validateAttemptRecord(record) {
     score = parsedScore;
   }
 
+  const normalizedScore = attemptScore({ status: record.status, score });
+  if (record.status === 'partial' && normalizedScore === null) {
+    throw badRequest('A partial answer requires a score above 0 and below 100');
+  }
+
   if (!Number.isInteger(record.hintLevel) || record.hintLevel < 0) {
     throw badRequest('Attempt hintLevel must be a non-negative integer');
   }
@@ -60,7 +65,7 @@ function validateAttemptRecord(record) {
     session_client_id: sessionClientId,
     prompt_id: promptId,
     status: record.status,
-    score,
+    score: normalizedScore,
     hint_level: record.hintLevel,
     at: toIsoTimestamp(record.at)
   };
@@ -74,7 +79,7 @@ function toResponse(row) {
     sessionClientId: row.session_client_id,
     promptId: row.prompt_id,
     status: row.status,
-    score: row.score,
+    score: attemptScore(row),
     hintLevel: row.hint_level,
     at: Date.parse(row.at),
     createdAt: row.created_at
@@ -138,8 +143,6 @@ async function findByGuardianSessions(guardianId, sessionClientIds) {
 }
 
 module.exports = {
-  ALLOWED_STATUSES,
-  ALLOWED_ATTEMPT_KEYS,
   validateAttemptRecord,
   prepareAttempts,
   upsertMissing,

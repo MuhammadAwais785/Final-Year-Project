@@ -1,10 +1,11 @@
 import { PLAN } from './goalRules';
+import { MIN_INDEPENDENT_SCORE } from '../../../../backend/src/shared/speechScoring';
 
 export const SCHEDULE_TEXT = {
   en: {
     custom: 'Custom goal name (optional)',
     items: 'different items',
-    mastery: `An item counts when your child gets it right without a hint or a wrong answer in ${PLAN.masteryRounds} separate completed rounds. Meet the session goal every week.`,
+    mastery: `Get the same item right with a score of ${MIN_INDEPENDENT_SCORE} or more in ${PLAN.masteryRounds} separate completed rounds. Each round must have no hints, parent help, wrong answers or missed turns for that item. Meet the session goal every week.`,
     weeks: 'Duration in weeks',
     days: 'Days per week',
     sessions: 'Sessions per week',
@@ -43,7 +44,7 @@ export const SCHEDULE_TEXT = {
   ur: {
     custom: 'اپنے ہدف کا نام (اختیاری)',
     items: 'مختلف چیزیں یا آوازیں',
-    mastery: `کوئی چیز تب گنی جائے گی جب بچہ ${PLAN.masteryRounds} الگ مکمل کھیلوں میں بغیر اشارے اور غلطی کے درست جواب دے۔ ہر ہفتے مقررہ سیشن بھی مکمل کریں۔`,
+    mastery: `ایک ہی سوال کا درست جواب ${PLAN.masteryRounds} الگ مکمل کھیلوں میں دیں۔ ہر بار کم از کم ${MIN_INDEPENDENT_SCORE} اسکور لیں، بغیر اشارے، والدین کی مدد، غلطی یا جواب چھوڑنے کے۔ ہر ہفتے مقررہ سیشن بھی مکمل کریں۔`,
     weeks: 'مدت، ہفتوں میں',
     days: 'ہر ہفتے دن',
     sessions: 'ہر ہفتے سیشن',

@@ -6,6 +6,8 @@ import { ChildProfileProvider, useChildProfile } from '../test-utils/childProfil
 import ColourMatchingScreen from '../src/modules/m03_games/ColourMatchingScreen';
 import { createMockRecognizer } from '../test-utils/mockRecognizer';
 import ObjectNamingScreen from '../src/modules/m03_games/ObjectNamingScreen';
+import { SpeechCheckContext } from '../src/modules/m04_speech_ai/deviceCheck/SpeechCheckContext';
+import { createSpeechCheck } from '../src/modules/m04_speech_ai/deviceCheck/speechCheck';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
@@ -23,14 +25,18 @@ function WithChild({ child, children }) {
 let tree;
 let clock;
 let rewards;
-async function render(script, { Screen = ObjectNamingScreen, sessions, onExit, ids = ['cat', 'dog'] } = {}) {
-  const recognizer = createMockRecognizer({ script });
+async function render(script, {
+  Screen = ObjectNamingScreen, ids = ['cat', 'dog'], language = 'en',
+  recognizer = createMockRecognizer({ script }), check = null, ...props
+} = {}) {
   rewards = { addStars: jest.fn(async () => ({ milestoneJustReached: false })) };
   await act(async () => {
     tree = ReactTestRenderer.create(
       <ChildProfileProvider>
-        <WithChild child={{ _id: 'kid-1', name: 'Ali', language: 'en' }}>
-          <Screen recognizer={recognizer} itemIds={ids} roundSize={2} rewards={rewards} sessions={sessions} onExit={onExit} now={() => (clock += 100)} />
+        <WithChild child={{ _id: 'kid-1', name: 'Ali', language }}>
+          <SpeechCheckContext.Provider value={check}>
+            <Screen recognizer={recognizer} itemIds={ids} roundSize={2} rewards={rewards} now={() => (clock += 100)} {...props} />
+          </SpeechCheckContext.Provider>
         </WithChild>
       </ChildProfileProvider>,
     );
@@ -60,6 +66,83 @@ afterEach(async () => {
   tree = null;
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+test('the optional device check observes game feedback without changing saved attempts', async () => {
+  const check = createSpeechCheck({ clock: () => 3700 });
+  check.arm('quiet');
+  const sessions = fake();
+  const recognize = jest.fn(async ({ onSpeechEnd }) => {
+    onSpeechEnd(2400);
+    return { status: 'recognized', score: 90, heard: 'private' };
+  });
+  await render([], { sessions, check, recognizer: { recognize, cancel: jest.fn() }, onExit: jest.fn() });
+  await wait(50);
+  await wait(50);
+  await exitNow();
+  expect(check.snapshot().phase).toBe('review');
+  expect(check.snapshot().rows).toEqual([
+    { promptId: expect.any(String), status: 'recognized', score: 90, delayMs: 1300 },
+  ]);
+  const [attempt] = sessions.saveSession.mock.calls[0][1].round.attemptLog;
+  expect(attempt).not.toHaveProperty('delayMs');
+  expect(attempt).not.toHaveProperty('heard');
+});
+
+describe('technical failures leave the prompt and progress intact', () => {
+  const answer = { status: 'recognized', score: 90, heard: 'cat' };
+  const failure = (error) => ({ status: 'inconclusive', error, score: null, heard: null });
+
+  test('retrying twice repeats the same prompt once and earns only the real answer', async () => {
+    const recognize = jest.fn().mockResolvedValueOnce(failure('microphone')).mockResolvedValue(answer);
+    const sessions = fake();
+    await render([], { sessions, recognizer: { recognize, cancel: jest.fn() }, onOpenParent: jest.fn() });
+    await wait();
+    expect(has('speech-recovery')).toBe(true);
+    for (const id of ['listen-button', 'listening', 'next', 'helper-right', 'speech-parent']) expect(has(id)).toBe(false);
+    expect(rewards.addStars).not.toHaveBeenCalled();
+    const retry = root().findByProps({ testID: 'speech-retry' }).props.onPress;
+    await act(async () => { retry(); retry(); });
+    await wait();
+    expect(recognize).toHaveBeenCalledTimes(2);
+    expect(recognize.mock.calls[1][0].acceptedAnswers).toEqual(recognize.mock.calls[0][0].acceptedAnswers);
+    expect(has('speech-recovery')).toBe(false);
+    expect(has('next')).toBe(true);
+    await exitNow();
+    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+    expect(sessions.saveSession.mock.calls[0][1].round.attemptLog).toHaveLength(1);
+  });
+
+  test('Urdu permission guidance offers parent access and leaves an empty round unsaved', async () => {
+    const onOpenParent = jest.fn();
+    const sessions = fake();
+    const recognize = jest.fn().mockResolvedValue(failure('phoneBlocked'));
+    await render([], { sessions, language: 'ur', recognizer: { recognize, cancel: jest.fn() }, onOpenParent });
+    await wait();
+    expect(root().findByProps({ testID: 'speech-problem' }).props.children).toContain('مائیکروفون');
+    await press('speech-parent');
+    expect(onOpenParent).toHaveBeenCalledTimes(1);
+    expect(sessions.saveSession).not.toHaveBeenCalled();
+    expect(rewards.addStars).not.toHaveBeenCalled();
+  });
+
+  test('leaving after a rejected listen saves just the earlier answers', async () => {
+    const recognize = jest.fn().mockResolvedValueOnce(answer).mockRejectedValueOnce(new Error('native detail'));
+    const onDone = jest.fn();
+    const sessions = fake();
+    await render([], { sessions, recognizer: { recognize, cancel: jest.fn() }, onDone });
+    await wait();
+    await press('next');
+    await wait();
+    expect(root().findByProps({ testID: 'speech-problem' }).props.children).not.toContain('native detail');
+    await press('speech-back');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(sessions.saveSession).toHaveBeenCalledTimes(1);
+    const saved = sessions.saveSession.mock.calls[0][1];
+    expect(saved.partial).toBe(true);
+    expect(saved.round.attemptLog).toHaveLength(1);
+    expect(rewards.addStars).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('speech game saves sessions (UC-5 POST-1)', () => {

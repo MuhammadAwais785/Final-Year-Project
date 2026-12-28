@@ -21,6 +21,7 @@ import { PORTAL_TEXT } from './portalText';
 import { SETUP_TEXT } from './setupText';
 
 const illustration = require('../../assets/welcome/grow.png');
+const SpeechCheckCard = __DEV__ ? require('../m04_speech_ai/deviceCheck/SpeechCheckCard').default : null;
 
 /**
  * Parent Portal hub (UI-8, BR-19). Reached after Parent PIN verification.
@@ -130,6 +131,8 @@ export default function ParentPortalScreen({
             <Text style={[textStyle('body', language), styles.helperBody]}>{t.helperBody}</Text>
           </View>
         )}
+        {SpeechCheckCard && focused && childId && !onResumeSetup &&
+          <SpeechCheckCard key={childId + child.language} language={language} />}
         {alerts.map((alert) => (
           <View key={alert.id} testID={`gentle-alert-${alert.id}`} style={styles.alertCard}>
             <Text style={[textStyle('label', language), styles.alertHeading]}>{t.alertHeading}</Text>

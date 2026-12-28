@@ -1,5 +1,6 @@
 import { ACTIVITIES } from '../../utils/constants';
 import { soundItem } from '../m03_games/soundContent';
+import { attemptScore, isScoredMatch, isScoredStatus } from '../../../../backend/src/shared/speechScoring';
 
 // A prompt contributes once per completed round. Recognition at any point
 // resolves that round. A parent override has no machine score, including
@@ -11,14 +12,14 @@ export function soundPractice(sessions, attempts, since) {
     s.activity === ACTIVITIES.SOUND_IMITATION && s.endedAt >= since).map((s) => [s.clientId, s.endedAt]));
   const bySound = new Map();
   for (const attempt of attempts) {
-    if (!attempt || !['incorrect', 'recognized'].includes(attempt.status)) continue;
-    const { sessionClientId, promptId, status, score, judgedBy } = attempt;
+    if (!isScoredStatus(attempt?.status)) continue;
+    const { sessionClientId, promptId } = attempt;
     if (!ends.has(sessionClientId) || !soundItem(promptId)) continue;
     if (!bySound.has(promptId)) bySound.set(promptId, new Map());
     const rounds = bySound.get(promptId);
     const entry = rounds.get(sessionClientId) || { end: ends.get(sessionClientId) };
-    if (judgedBy === 'parent' || !Number.isFinite(score)) entry.assisted = true;
-    else if (status === 'recognized') entry.matched = true;
+    if (attemptScore(attempt) === null) entry.assisted = true;
+    else if (isScoredMatch(attempt)) entry.matched = true;
     rounds.set(sessionClientId, entry);
   }
 

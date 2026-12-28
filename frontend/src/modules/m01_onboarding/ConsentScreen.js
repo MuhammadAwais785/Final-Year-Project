@@ -10,6 +10,7 @@ import { useScreenLanguage } from '../../context/LanguageContext';
 import { colors, radius, spacing, textStyle } from '../../theme';
 import { requestCamera, requestMicrophone } from '../../utils/permissions';
 import { CONSENT_TEXT } from './consentText';
+import { attentionMode } from '../../../../backend/src/shared/attentionPolicy';
 import { DEFAULT_CONSENT, loadConsent, saveConsent } from './consentStore';
 import PinScreen from './PinScreen';
 
@@ -29,7 +30,7 @@ function ConsentRow({ language, switchID, icon, title, badge, required = false, 
 
 /**
  * Consent and permissions (UI-03, FR-10, FR-16, BR-24, design: consent_and_permissions).
- * The microphone is required for the speech games; camera mood monitoring is optional and off by default.
+ * Speech games require the microphone. Camera access is optional and off by default.
  * Saves a versioned consent record for the child and asks the phone for the matching permissions.
  */
 export default function ConsentScreen({ childId, ...props }) {
@@ -58,7 +59,8 @@ function ConsentForm({ id, name, onSaved, onBack, language, pinStore, progress }
       if (!active) return;
       if (saved) {
         const cameraAllowed = saved.audioLocalAllowed && saved.cameraAllowed;
-        setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed, derivedSyncAllowed: cameraAllowed && saved.derivedSyncAllowed });
+        setChoices({ audioLocalAllowed: saved.audioLocalAllowed, cameraAllowed, attentionMode: attentionMode(saved),
+          derivedSyncAllowed: cameraAllowed && saved.derivedSyncAllowed });
       }
       setLoading(false);
     }).catch(() => {
@@ -73,7 +75,10 @@ function ConsentForm({ id, name, onSaved, onBack, language, pinStore, progress }
     setChoices((previous) => {
       const next = { ...previous, [field]: value };
       if (!next.audioLocalAllowed) next.cameraAllowed = false;
-      if (!next.cameraAllowed) next.derivedSyncAllowed = false;
+      if (!next.cameraAllowed) {
+        next.derivedSyncAllowed = false;
+        next.attentionMode = 'off';
+      }
       return next;
     });
     setMessage(null);
@@ -102,7 +107,7 @@ function ConsentForm({ id, name, onSaved, onBack, language, pinStore, progress }
       }
       if (choices.cameraAllowed && (await requestCamera()) !== 'granted') {
         if (!mounted.current) return;
-        setChoices((c) => ({ ...c, cameraAllowed: false, derivedSyncAllowed: false }));
+        setChoices((c) => ({ ...c, cameraAllowed: false, derivedSyncAllowed: false, attentionMode: 'off' }));
         setMessage({ key: 'cameraDenied' });
         return;
       }
@@ -137,6 +142,13 @@ function ConsentForm({ id, name, onSaved, onBack, language, pinStore, progress }
       <ConsentRow language={lang} switchID="consent-camera" icon="camera" title={t.camera} badge={t.optional}
         description={t.cameraInfo} value={choices.cameraAllowed} onChange={set('cameraAllowed')}
         disabled={saving || !choices.audioLocalAllowed} />
+      <ConsentRow language={lang} switchID="consent-attention" icon="time" title={t.attention} badge={t.optional}
+        description={t.attentionInfo} value={attentionMode(choices) !== 'off'}
+        onChange={(on) => set('attentionMode')(on ? 'local' : 'off')} disabled={saving || !choices.cameraAllowed} />
+      {attentionMode(choices) !== 'off' && <ConsentRow language={lang} switchID="consent-attention-sync"
+        icon="chart" title={t.attentionSync} badge={t.optional} description={t.attentionSyncInfo}
+        value={attentionMode(choices) === 'sync'} onChange={(on) => set('attentionMode')(on ? 'sync' : 'local')}
+        disabled={saving} />}
       <ConsentRow language={lang} switchID="consent-summaries" icon="chart" title={t.summaries} badge={t.optional}
         description={t.summariesInfo} value={choices.cameraAllowed && choices.derivedSyncAllowed}
         onChange={set('derivedSyncAllowed')} disabled={saving || !choices.cameraAllowed}

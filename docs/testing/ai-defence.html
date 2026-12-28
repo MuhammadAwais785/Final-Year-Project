@@ -107,7 +107,7 @@ output{font-weight:750;color:var(--teal)}
 <h3>How does the phone read a head turn?</h3>
 <ol>
 <li><strong>Get a picture.</strong> <a href="https://developer.android.com/media/camera/camerax/analyze">CameraX</a> supplies frames from the front camera. If the detector is busy, the app keeps only the newest waiting frame. It aims to check one frame every 250 ms.</li>
-<li><strong>Find one face.</strong> We use ML Kit Face Detection 16.1.7 in FAST mode with facial landmarks enabled. Landmarks are points such as the nose and eyes. Our code requires exactly one face with a box at least 100 pixels wide.</li>
+<li><strong>Find one face.</strong> We use ML Kit Face Detection 16.1.7 in FAST mode with landmarks and classification enabled. One face must cover at least 100 × 100 pixels. For a front view the app can read smile and eye-open estimates. Neither determines mood.</li>
 <li><strong>Read the angle.</strong> Google calls the left or right turn <a href="https://developers.google.com/ml-kit/vision/face-detection/face-detection-concepts">Euler Y</a>, also called yaw. The <a href="https://developers.google.com/android/reference/com/google/mlkit/vision/face/Face">Face API</a> gives it in degrees. The game uses the size of the turn in the <a href="#why-ml-kit">Doctor’s rules</a>. It does not identify the child.</li>
 </ol>
 <h3>What numbers does Google publish?</h3>
@@ -142,8 +142,8 @@ output{font-weight:750;color:var(--teal)}
 </tbody></table></div>
 <p class="warning"><strong>What does Apple report?</strong> The linked Apple guides explain the outputs. They give no accuracy, precision, recall, F1 or response time for our game. We need <a href="#metrics">separate iPhone trials</a>. Google’s Pixel 3 timing applies only to that Android example.</p>
 <h3>What happens to the pictures on both phones?</h3>
-<p>The parent must allow camera use for the child and the phone must grant access. The app processes frames on the phone without saving or uploading them. The game receives the angle when available, a time, a temporary session ID or a camera status. Tapping <strong>Turn off</strong> stops the camera and lets the game continue. Switching apps also stops the camera.</p>
-<p class="sources">Project files · <a href="../../frontend/ios/SilentScreenSyndrome/CameraPermission.m">iOS permission</a> · <a href="../../frontend/ios/SilentScreenSyndrome/AttentionCamera.m">iPhone camera and Vision</a> · <a href="../../frontend/src/modules/m05_vision_ai/headPoseSource.js">Consent and camera access</a> · <a href="../../frontend/src/modules/m02_avatar/useDoctorAttention.js">Doctor’s gestures</a></p>
+<p>The parent and the phone must allow access. Frames stay in memory during analysis. The app receives limited measurements, time, a temporary token and status. The Doctor uses only the sideways angle and time. Tapping <strong>Turn off</strong> stops capture for this game. Switching apps also stops capture.</p>
+<p class="sources">Project files · <a href="../../frontend/ios/SilentScreenSyndrome/CameraPermission.m">iOS permission</a> · <a href="../../frontend/ios/SilentScreenSyndrome/AttentionCamera.m">iPhone camera and Vision</a> · <a href="../../frontend/src/modules/m05_vision_ai/cameraSession.js">Consent and camera access</a> · <a href="../../frontend/src/modules/m02_avatar/useDoctorAttention.js">Doctor’s gestures</a></p>
 </section>
 <section id="metrics">
 <div class="kicker"><span>Silent Screen · Worksheet</span><span>05 / 05</span></div>

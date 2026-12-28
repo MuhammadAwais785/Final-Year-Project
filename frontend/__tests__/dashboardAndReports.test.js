@@ -42,7 +42,7 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
 
   const attempts = [
     { sessionClientId: 's1', promptId: 'apple', status: 'recognized', score: 90, hintLevel: 0, at: now },
-    { sessionClientId: 's2', promptId: 'blue', status: 'incorrect', score: 40, hintLevel: 1, at: now },
+    { sessionClientId: 's2', promptId: 'blue', status: 'incorrect', score: 40, hintLevel: 1, at: now - 1 },
     { sessionClientId: 's2', promptId: 'blue', status: 'recognized', score: 75, hintLevel: 2, at: now },
     { sessionClientId: 's2', promptId: 'red', status: 'recognized', score: 85, hintLevel: 1, at: now },
   ];
@@ -117,7 +117,9 @@ describe('M-09 Dashboard stats & M-10 Weekly reports', () => {
       now,
     });
 
-    expect(report.accuracyPercent).toBe(83);
+    // Only three questions have identifiable answers. The blue retry is one question.
+    expect(report).toMatchObject({ practiced: 6, scored: 3, matched: 3, accuracyPercent: 100 });
+    expect(formatWeeklyReportText(report, 'ur')).toContain('3/3 (100%)');
     expect(report.starsEarned).toBe(9);
     expect(formatWeeklyReportText(report, 'en')).toContain('Weekly Progress Report — Ali');
     expect(formatWeeklyReportText(report, 'ur')).toContain('ہفتہ وار رپورٹ — Ali');

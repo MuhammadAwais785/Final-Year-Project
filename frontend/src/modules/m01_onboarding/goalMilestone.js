@@ -9,12 +9,13 @@ export async function goalReachedBy(session) {
   const goals = (await getGoals(session.childId))?.filter((goal) => goal.plan && !goal.plan.closedAt);
   if (!goals?.length) return false;
   const { sessions, attempts, earlier } = await getPracticeHistory(session.childId);
-  const input = { goals, sessions, attempts, earlier, now: session.endedAt };
+  const input = { goals, sessions, attempts, earlier, childId: session.childId, now: session.endedAt };
   const completed = evaluateGoalsProgress(input).filter((item) => item.status === 'completed');
   if (!completed.length) return false;
   const before = evaluateGoalsProgress({
     ...input, goals: completed.map((item) => item.goal),
     sessions: sessions.filter((s) => s.clientId !== session.clientId),
+    earlier: earlier?.filter((entry) => entry?.[0] !== session.clientId),
   });
   return before.some((item) => item.status !== 'completed');
 }

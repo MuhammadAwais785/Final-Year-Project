@@ -2,11 +2,11 @@
  * M04 — Speech AI: Whisper recogniser unit tests (Phase 2 readiness)
  *
  * Verifies the Whisper wrapper contract with a mocked native whisper.rn context:
- *   - language: 'ur' / 'en' forced and acceptedAnswers passed as Whisper prompt for single sounds only
- *   - status rules: no_response, inconclusive (< 0.6), recognized, incorrect
- *   - Sound Imitation level thresholds (40 / 50 / 60) via recognize({ ..., level })
+ *   - use the profile language without giving Whisper the answer
+ *   - status rules include a scored partial and an unscored inconclusive answer
+ *   - Sound Imitation level thresholds via recognize({ ..., level })
  *   - cancel() stops capture immediately and resolves as no_response
- *   - mic permission denied resolves immediately as no_response
+ *   - missing permission, recording and model failures have no score or attempt
  */
 
 const fs = require('fs');
@@ -22,7 +22,6 @@ jest.mock('../src/utils/constants', () => ({
   GAME: { LISTEN_MS: 6000 },
   SPEECH: { CONFIDENCE_MIN: 0.6, SCORE_PASS: 60 },
   SPEECH_AUDIO: jest.requireActual('../src/utils/constants').SPEECH_AUDIO,
-  IMITATION: { PHONEME_PASS: 40, SYLLABLE_PASS: 50, WORD_PASS: 60 },
   LEVELS: [1, 2, 3],
 }));
 
@@ -30,18 +29,15 @@ const {
   createWhisperRecognizer,
   createLanguageContexts,
   createLazyWhisperContext,
-  evaluateTranscript,
-  scoreVoiceEnergy,
-  WHISPER_MODELS,
 } = require('../src/modules/m04_speech_ai/whisperEngine');
+const { evaluateTranscript } = require('../src/modules/m04_speech_ai/speechResult');
 const { SPEECH_AUDIO } = require('../src/utils/constants');
-const { runWhisperSmokeCheck } = require('../src/modules/m04_speech_ai/whisperSmokeTest');
+const { runWhisperSmokeCheck } = require('../test-utils/whisperSmokeTest');
 
 describe('evaluateTranscript', () => {
-  test('a level-1 pass from voice energy alone reports no transcript (the "I heard" card stays hidden)', () => {
+  test('voice energy alone cannot identify the target sound', () => {
     const res = evaluateTranscript({ heard: '', acceptedAnswers: ['aa'], level: 1, audioStats: { durationMs: 900, avgRms: 0.2 } });
-    expect(res.status).toBe('recognized');
-    expect(res.heard).toBeNull();
+    expect(res).toMatchObject({ status: 'inconclusive', score: null, heard: null });
   });
 
   test('empty transcript returns no_response', () => {
@@ -49,8 +45,10 @@ describe('evaluateTranscript', () => {
   });
 
   test('low confidence returns inconclusive (BR-22)', () => {
-    const res = evaluateTranscript({ heard: 'apple', confidence: 0.4, acceptedAnswers: ['apple'] });
-    expect(res.status).toBe('inconclusive');
+    expect(evaluateTranscript({ heard: 'apple', confidence: 0.4, acceptedAnswers: ['apple'] }))
+      .toMatchObject({ status: 'inconclusive', score: null });
+    expect(evaluateTranscript({ heard: 'banana', confidence: 0.9, acceptedAnswers: ['apple'] }))
+      .toMatchObject({ status: 'incorrect', score: 0 });
   });
 
   test('exact English and Urdu words return recognized', () => {
@@ -58,10 +56,10 @@ describe('evaluateTranscript', () => {
     expect(evaluateTranscript({ heard: 'سیب', confidence: 0.9, acceptedAnswers: ['سیب'] }).status).toBe('recognized');
   });
 
-  test('uses level thresholds (40/50/60) when level is provided for Sound Imitation', () => {
+  test('uses the imitation policy when a sound level is provided', () => {
     const level1 = evaluateTranscript({ heard: 'aaa', confidence: 0.9, acceptedAnswers: ['aa', 'ah'], level: 1 });
     expect(level1.status).toBe('recognized');
-    expect(level1.score).toBeGreaterThanOrEqual(40);
+    expect(level1.score).toBeGreaterThanOrEqual(imitationPassThreshold(1));
 
     const level3Wrong = evaluateTranscript({ heard: 'bat', confidence: 0.9, acceptedAnswers: ['cat'], level: 3 });
     expect(level3Wrong.status).toBe('incorrect');
@@ -112,6 +110,124 @@ function deferred() {
   const promise = new Promise((r) => { resolve = r; });
   return { promise, resolve };
 }
+
+test('estimate the last voiced frame before trailing silence, recorder stop and inference', async () => {
+  const onSpeechEnd = jest.fn();
+  let time = 3000;
+  const recognizer = createWhisperRecognizer({
+    clock: () => time,
+    getContext: async () => fakeContext().ctx,
+    checkMicrophone: async () => 'granted',
+    audioStream: {
+      start: (push) => {
+        push(toneB64(200, 0));
+        push(toneB64(500, 0.2));
+        push(toneB64(860, 0));
+      },
+      stop: () => { time += 350; },
+    },
+  });
+  const result = await recognizer.recognize({ acceptedAnswers: ['apple'], onSpeechEnd });
+  expect(result.status).toBe('recognized');
+  expect(onSpeechEnd).toHaveBeenCalledWith(2140);
+  onSpeechEnd.mockClear();
+  const quiet = build({ stream: fakeStream({ amp: 0 }) });
+  await quiet.recognizer.recognize({ onSpeechEnd });
+  expect(onSpeechEnd).not.toHaveBeenCalled();
+});
+
+describe('speech recovery before scoring', () => {
+  test.each(['phoneBlocked', 'consentNeeded', 'readFailed'])('checks access again after %s', async (error) => {
+    const checkMicrophone = jest.fn().mockResolvedValueOnce(error).mockResolvedValue('granted');
+    const getContext = jest.fn(async () => fakeContext().ctx);
+    const audioStream = fakeStream();
+    const recognizer = createWhisperRecognizer({ checkMicrophone, getContext, audioStream });
+    const prompt = { childId: 'kid-1', acceptedAnswers: ['apple'], listenMs: 1 };
+    expect(await recognizer.recognize(prompt)).toMatchObject({ error, score: null, heard: null });
+    expect(getContext).not.toHaveBeenCalled();
+    expect(audioStream.start).not.toHaveBeenCalled();
+    expect(await recognizer.recognize(prompt)).toMatchObject({ status: 'recognized' });
+    expect(checkMicrophone.mock.calls).toEqual([['kid-1'], ['kid-1']]);
+  });
+
+  test('missing or incomplete frames and recorder failures are different from recorded silence', async () => {
+    for (const stream of [
+      fakeStream({ ms: 0 }), fakeStream({ ms: 1 }),
+      { ...fakeStream(), start: async () => { throw new Error('busy'); } },
+      { ...fakeStream(), stop: async () => { throw new Error('recorder failed'); } },
+    ]) {
+      const { recognizer, context } = build({ stream });
+      expect(await recognizer.recognize()).toMatchObject({ error: 'microphone', score: null });
+      expect(context.transcribeData).not.toHaveBeenCalled();
+      expect(recognizer.bufferedChunks()).toBe(0);
+    }
+    const silent = build({ stream: fakeStream({ amp: 0 }) });
+    const result = await silent.recognizer.recognize();
+    expect(result.status).toBe('no_response');
+    expect(result).not.toHaveProperty('error');
+  });
+
+  describe('stalled native calls', () => {
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    test('a late model load cannot open the mic after the setup deadline', async () => {
+      const loading = deferred();
+      const audioStream = fakeStream();
+      const recognizer = createWhisperRecognizer({
+        getContext: () => loading.promise, audioStream, checkMicrophone: async () => 'granted',
+      });
+      const pending = recognizer.recognize();
+      await jest.advanceTimersByTimeAsync(SPEECH_AUDIO.SETUP_TIMEOUT_MS);
+      expect(await pending).toMatchObject({ error: 'engine', score: null });
+      loading.resolve(fakeContext().ctx);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(audioStream.start).not.toHaveBeenCalled();
+    });
+
+    test('a mic that never opens is released and cannot submit a late recording', async () => {
+      const opening = deferred();
+      const audioStream = fakeStream();
+      audioStream.start.mockImplementationOnce(() => opening.promise);
+      const context = fakeContext();
+      const recognizer = createWhisperRecognizer({
+        getContext: async () => context.ctx, audioStream, checkMicrophone: async () => 'granted',
+      });
+      const pending = recognizer.recognize({ listenMs: 20 });
+      await jest.advanceTimersByTimeAsync(20 + SPEECH_AUDIO.MIC_GRACE_MS);
+      expect(await pending).toMatchObject({ error: 'microphone', score: null });
+      expect(audioStream.stop).toHaveBeenCalledWith(audioStream.start.mock.calls[0][0]);
+      opening.resolve();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(context.transcribeData).not.toHaveBeenCalled();
+    });
+
+    test('stops a timed-out job and waits for the model before accepting a fresh answer', async () => {
+      const late = deferred();
+      const context = fakeContext();
+      const stop = jest.fn();
+      context.transcribeData.mockReturnValueOnce({ promise: late.promise, stop });
+      const audioStream = fakeStream();
+      const recognizer = createWhisperRecognizer({
+        getContext: async () => context.ctx, audioStream, checkMicrophone: async () => 'granted',
+      });
+      const prompt = { acceptedAnswers: ['apple'], listenMs: 20 };
+      const pending = recognizer.recognize(prompt);
+      await jest.advanceTimersByTimeAsync(20 + SPEECH_AUDIO.TRANSCRIBE_TIMEOUT_MS);
+      expect(await pending).toMatchObject({ error: 'engine', score: null });
+      expect(stop).toHaveBeenCalledTimes(1);
+      const busy = recognizer.recognize(prompt);
+      await jest.advanceTimersByTimeAsync(SPEECH_AUDIO.JOB_WAIT_MS);
+      expect(await busy).toMatchObject({ error: 'engine', score: null });
+      expect(audioStream.start).toHaveBeenCalledTimes(1);
+      const retry = recognizer.recognize(prompt);
+      late.resolve({ result: 'cat' });
+      await jest.advanceTimersByTimeAsync(20);
+      expect(await retry).toMatchObject({ status: 'recognized', heard: 'apple' });
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+});
 
 describe('createWhisperRecognizer', () => {
   test('screening measures onset in frames and signals the actual recording window', async () => {
@@ -166,10 +282,26 @@ describe('createWhisperRecognizer', () => {
     expect(res.status).toBe('recognized');
   });
 
-  test('only single sounds and syllables get a prompt, in Latin letters for the English model', async () => {
-    const { recognizer, context } = build({ context: fakeContext({ text: 'cat' }) });
-    await recognizer.recognize({ acceptedAnswers: ['ما', 'ma', 'maa'], language: 'ur', level: 1 });
-    expect(context.transcribeData.mock.calls[0][1].prompt).toBe('ma, maa');
+  test.each([
+    ['ur', 1, 'ما', ['ما', 'ma']], ['ur', 2, 'ماما', ['ما ما', 'mama']],
+    ['en', 1, 'ma', ['ma']], ['en', 2, 'mama', ['ma ma']],
+  ])('%s level %i decodes without an answer prompt', async (language, level, text, acceptedAnswers) => {
+    const { recognizer, context } = build({ context: fakeContext({ text }) });
+    const result = await recognizer.recognize({ acceptedAnswers, language, level });
+    const options = context.transcribeData.mock.calls[0][1];
+    expect(options.language).toBe(language);
+    expect(options).not.toHaveProperty('prompt');
+    expect(result.status).toBe('recognized');
+  });
+
+  test('an inconsistent language cannot load a different model or open the mic', async () => {
+    const getContext = jest.fn();
+    const checkMicrophone = jest.fn();
+    const recognizer = createWhisperRecognizer({ getContext, checkMicrophone });
+    await expect(recognizer.recognize({ language: 'ur', policy: { language: 'en' } }))
+      .resolves.toMatchObject({ error: 'engine', score: null });
+    expect(checkMicrophone).not.toHaveBeenCalled();
+    expect(getContext).not.toHaveBeenCalled();
   });
 
   test('English word recognized; punctuation and case ignored', async () => {
@@ -187,7 +319,7 @@ describe('createWhisperRecognizer', () => {
   test('silence resolves no_response without transcribing', async () => {
     const { recognizer, context } = build({ stream: fakeStream({ amp: 0 }) });
     const res = await recognizer.recognize({ acceptedAnswers: ['apple'], language: 'en' });
-    expect(res.status).toBe('no_response');
+    expect(res).toMatchObject({ status: 'no_response', score: null });
     expect(context.transcribeData).not.toHaveBeenCalled();
   });
 
@@ -218,17 +350,11 @@ describe('createWhisperRecognizer', () => {
     expect((await l3.recognizer.recognize({ acceptedAnswers: ['cat'], language: 'en', level: 3 })).status).toBe('incorrect');
   });
 
-  test('level 1: empty transcript but clear voiced sound uses the energy fallback', async () => {
+  test.each([1, 2, 3, undefined])('voiced audio with no words is unscored at level %p', async (level) => {
     const { recognizer } = build({ stream: fakeStream({ ms: 800, amp: 0.3 }), context: fakeContext({ text: '' }) });
-    const res = await recognizer.recognize({ acceptedAnswers: ['آ'], language: 'ur', level: 1 });
-    expect(res.status).toBe('recognized');
-    expect(res.score).toBeGreaterThanOrEqual(40);
-  });
-
-  test('level 1 energy fallback is not used for words (level 3)', async () => {
-    const { recognizer } = build({ stream: fakeStream({ ms: 800, amp: 0.3 }), context: fakeContext({ text: '' }) });
-    const res = await recognizer.recognize({ acceptedAnswers: ['cat'], language: 'en', level: 3 });
-    expect(res.status).toBe('no_response');
+    const result = await recognizer.recognize({ acceptedAnswers: ['آ'], language: 'ur', level });
+    expect(result).toMatchObject({ status: 'inconclusive', score: null, heard: null });
+    expect(result).not.toHaveProperty('error');
   });
 
   test('cancel() mid-record stops the stream and resolves no_response', async () => {
@@ -363,23 +489,12 @@ describe('createWhisperRecognizer', () => {
 
   test('the bundled files are exactly the two models, one per language', () => {
     const bundled = fs.readdirSync(path.join(__dirname, '../assets/models')).sort();
-    expect(bundled).toEqual([WHISPER_MODELS.en.id, WHISPER_MODELS.ur.id]);
+    expect(bundled).toEqual(['ggml-tiny-en-q5_1.bin', 'ggml-tiny-ur-q5_1.bin']);
   });
 
-  test('Level 1 single-sound voice-energy fallback passes sustained vocalisation when STT is empty', () => {
-    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.2, level: 1 })).toBeGreaterThanOrEqual(40);
-    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.2, level: 3 })).toBe(0);
-
-    const res = evaluateTranscript({
-      heard: '',
-      acceptedAnswers: ['آ', 'آہ'],
-      level: 1,
-      audioStats: { durationMs: 500, avgRms: 0.035 },
-    });
-    expect(res.status).toBe('recognized');
-    expect(res.score).toBeGreaterThanOrEqual(40);
-    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.05, level: 1 })).toBe(55);
-    expect(scoreVoiceEnergy({ durationMs: 500, avgRms: 0.029, level: 1 })).toBe(0);
+  test.each(['Thank you.', 'شکریہ', 'Thanks for watching!'])('ignores a known Whisper filler %s', (heard) => {
+    expect(evaluateTranscript({ heard, acceptedAnswers: ['apple'] }))
+      .toMatchObject({ status: 'inconclusive', score: null, heard: null });
   });
 
   test('createLazyWhisperContext caches initialization and retries after failure', async () => {
@@ -414,19 +529,26 @@ describe('createWhisperRecognizer', () => {
     expect(getContext).toHaveBeenCalledWith(language);
   });
 
-  test.each([[1, 'en'], [2, 'en'], [3, 'ur'], [undefined, 'ur']])('Urdu at level %p listens with the %s model', async (level, expected) => {
+  test.each([1, 2, 3, undefined])('Urdu at level %p always selects the Urdu context', async (level) => {
     const getContext = jest.fn(async () => null);
     const recognizer = createWhisperRecognizer({ getContext, audioStream: { start: jest.fn(), stop: jest.fn() }, checkMicrophone: async () => 'granted' });
     await recognizer.recognize({ acceptedAnswers: ['ما', 'ma'], language: 'ur', level });
-    expect(getContext).toHaveBeenCalledWith(expected);
+    expect(getContext).toHaveBeenCalledWith('ur');
   });
 
-  test('every Urdu sound and syllable has a Roman spelling that passes, since the English model listens', () => {
+  test('Roman variants remain valid after Urdu transcription', () => {
     SOUND_IMITATION.items.filter((i) => i.level < 3).forEach((i) => {
       expect(i.ur.roman.length).toBeGreaterThan(0);
       const accepted = [...i.ur.accepted, ...i.ur.roman];
       expect(scoreImitation(i.ur.roman[0], accepted, i.level).score).toBeGreaterThanOrEqual(imitationPassThreshold(i.level));
     });
+  });
+
+  test('the smoke report never counts device failures as zero scores', async () => {
+    const recognizer = { recognize: async () => ({ status: 'inconclusive', error: 'microphone', score: null }) };
+    const report = await runWhisperSmokeCheck({ recognizer });
+    expect(report.passed).toBe(false);
+    for (const row of report.results) expect(row).toMatchObject({ status: 'unavailable', score: null, ok: false });
   });
 
   test('runWhisperSmokeCheck verifies apple and سیب offline recognition under 3 seconds', async () => {
@@ -458,13 +580,9 @@ describe('audit fixes: noise, engine failures, job order, timers, memory', () =>
     expect((await recognizer.recognize(level1)).status).toBe('inconclusive');
   });
 
-  test('level 1 energy fallback needs a sustained voice (450 ms) and a truly empty transcript', async () => {
-    expect(scoreVoiceEnergy({ durationMs: 449, avgRms: 0.2, level: 1 })).toBe(0);
-    expect(scoreVoiceEnergy({ durationMs: SPEECH_AUDIO.ENERGY_MIN_MS, avgRms: 0.2, level: 1 })).toBeGreaterThanOrEqual(40);
-    const short = build({ stream: fakeStream({ ms: 300, amp: 0.3 }), context: fakeContext({ text: '' }) });
-    expect((await short.recognizer.recognize(level1)).status).toBe('no_response');
-    const long = build({ stream: fakeStream({ ms: 900, amp: 0.3 }), context: fakeContext({ text: '' }) });
-    expect((await long.recognizer.recognize(level1)).status).toBe('recognized');
+  test.each([300, 449, 450, 900])('loud audio alone earns no points at %i ms', async (ms) => {
+    const { recognizer } = build({ stream: fakeStream({ ms, amp: 0.3 }), context: fakeContext({ text: '' }) });
+    expect(await recognizer.recognize(level1)).toMatchObject({ status: 'inconclusive', score: null });
   });
 
   test('a engine failure never counts as the child\'s miss', async () => {
@@ -484,9 +602,7 @@ describe('audit fixes: noise, engine failures, job order, timers, memory', () =>
       getContext: async () => ({ transcribeData }),
       audioStream: fakeStream(),
       checkMicrophone: async () => 'granted',
-      // The listen cap fires at once; the job-wait safety net never does.
-      setTimeout: (fn, ms) => (ms === SPEECH_AUDIO.JOB_WAIT_MS ? 0 : setTimeout(fn, 0)),
-      clearTimeout: () => {},
+      setTimeout: (fn) => setTimeout(fn, 0),
     });
     const a = recognizer.recognize({ acceptedAnswers: ['cat'], language: 'en' });
     await flush();

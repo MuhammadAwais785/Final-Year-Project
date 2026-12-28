@@ -19,7 +19,7 @@ async function reviewReason(childId, childLanguage) {
   const due = goals.filter(({ plan }) => plan && !plan.closedAt && now >= deadline(plan));
   if (!due.length) return null;
   const history = await getPracticeHistory(childId);
-  const items = evaluateGoalsProgress({ goals: due, ...history, now });
+  const items = evaluateGoalsProgress({ childId, goals: due, ...history, now });
   return items.some((item) => item.status === 'expired') ? 'reminder' : null;
 }
 

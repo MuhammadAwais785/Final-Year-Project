@@ -1,5 +1,5 @@
 // Pure game-round logic shared by all speech games (UC-5). No React, no storage.
-import { evidence } from '../../../../backend/src/shared/levelProgress';
+import { attemptScore, independentEvidence, needsRetry } from '../../../../backend/src/shared/speechScoring';
 import { STREAK_LENGTH } from '../../../../backend/src/shared/trophyPolicy';
 import { GAME } from '../../utils/constants';
 
@@ -89,12 +89,12 @@ function retryAfterMiss(state, cfg) {
 }
 
 // A retry, hint or assisted answer starts a fresh run. The same evidence
-// rule as mastery excludes energy-only matches. A bonus cannot unlock a level.
+// rule as mastery applies here. A bonus cannot unlock a level.
 function decideTurn(state, answer, cfg) {
   const { status } = answer;
   const promptId = currentPromptId(state);
   const attempts = state.attempts + 1;
-  const independent = attempts === 1 && evidence({ ...answer, hintLevel: state.hintLevel }) === 1;
+  const independent = attempts === 1 && independentEvidence({ ...answer, hintLevel: state.hintLevel }) === 1;
   const firstTryRun = independent ? state.firstTryRun + 1 : 0;
   const base = { ...state, attempts, firstTryRun };
 
@@ -120,14 +120,16 @@ function decideTurn(state, answer, cfg) {
       feedback: 'moving_on',
     };
   }
-  if (status === 'incorrect' || status === 'no_response') return retryAfterMiss(base, cfg);
+  if (needsRetry(status)) return retryAfterMiss(base, cfg);
   return { state: base, feedback: 'unclear' };
 }
 
 // hintLevel describes the help available BEFORE the answer (scoring and sync).
 // Keep the new hint separately, even if the family exits before trying again.
-export function applyResult(state, { status, score, judgedBy }, at, config = {}) {
-  if (state.finished) return { state, feedback: null };
+export function applyResult(state, result, at, config = {}) {
+  if (state.finished || result.error) return { state, feedback: null };
+  const { status, judgedBy } = result;
+  const score = attemptScore(result);
   const { state: next, feedback } = decideTurn(state, { status, score, judgedBy }, { ...GAME, ...config });
   const attempt = { promptId: currentPromptId(state), status, score, hintLevel: state.hintLevel, at };
   if (judgedBy) attempt.judgedBy = judgedBy;

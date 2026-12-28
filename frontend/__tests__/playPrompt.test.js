@@ -19,8 +19,28 @@ afterEach(() => {
 });
 
 describe('statuses flow into round.applyResult', () => {
+  test('a recognizer cannot award a match from sound energy alone', async () => {
+    const rec = { recognize: async () => ({ status: 'recognized', score: 55, heard: null }) };
+    const result = await listen(rec);
+    expect(result).toEqual({ status: 'inconclusive', score: null, heard: null });
+    const { state, feedback } = applyResult(createRound(['cat']), result, 0);
+    expect(feedback).toBe('unclear');
+    expect(state.results).toHaveLength(0);
+    expect(state.consecutiveFails).toBe(0);
+  });
+
+  test.each([
+    [{ error: 'microphone', status: 'inconclusive', score: 0, heard: 'private' }, 'microphone'],
+    [{ error: 'native exception details' }, 'engine'],
+    [null, 'engine'],
+  ])('a failed listen only returns a safe reason (%p)', async (result, error) => {
+    const rec = { recognize: async () => result };
+    expect(await listen(rec)).toEqual({ error });
+  });
+
   const cases = [
     ['recognized', 'correct'],
+    ['partial', 'try_again'],
     ['incorrect', 'try_again'],
     ['inconclusive', 'unclear'],
     ['no_response', 'try_again'],
@@ -130,6 +150,20 @@ describe('cancel', () => {
     cancelListening(rec);
     expect(await p).toBeNull();
     expect(await listen(rec)).toMatchObject({ status: 'recognized' });
+  });
+
+  test('late audio timings and phases cannot reach an abandoned trial', async () => {
+    const onSpeechEnd = jest.fn();
+    const onPhase = jest.fn();
+    const rec = { recognize: jest.fn(async () => ({ status: 'no_response' })), cancel: jest.fn() };
+    const pending = listenForPrompt(rec, cat, 'en', 6000, { onSpeechEnd, onPhase });
+    const callbacks = rec.recognize.mock.calls[0][0];
+    cancelListening(rec);
+    callbacks.onSpeechEnd(500);
+    callbacks.onPhase('processing');
+    expect(onSpeechEnd).not.toHaveBeenCalled();
+    expect(onPhase).not.toHaveBeenCalled();
+    expect(await pending).toBeNull();
   });
 
   test('a second listen makes the first return null, not a miss', async () => {

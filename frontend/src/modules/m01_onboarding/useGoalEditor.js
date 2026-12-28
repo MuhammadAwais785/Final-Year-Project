@@ -20,7 +20,7 @@ export default function useGoalEditor(id, age, language, onSaved) {
     setLoadError(false);
     setSaveError(null);
     getPracticeHistory(id)
-      .then((history) => loadGoalPlan(id, age, language, history))
+      .then((history) => loadGoalPlan(id, age, language, { ...history, childId: id }))
       .then((loaded) => { if (active) setDraft(loaded); })
       .catch(() => { if (active) setLoadError(true); });
     return () => { active = false; mounted.current = false; };

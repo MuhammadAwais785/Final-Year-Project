@@ -1,59 +1,83 @@
-/**
- * M05 — Vision AI: visionMonitor & buildStressSummary tests (BR-24, BR-25)
- */
+import { loadConsent } from '../src/modules/m01_onboarding/consentStore';
+import { readFaceObservation, DEFAULT_SAMPLE_INTERVAL_MS } from '../src/modules/m05_vision_ai/cameraAdapter';
+import { buildStressSummary, createVisionMonitor } from '../src/modules/m05_vision_ai/visionMonitor';
+import { createStressMonitor } from '../src/modules/m05_vision_ai/stressSignal';
+import { shouldStartBreak } from '../src/modules/m07_intervention/shouldStartBreak';
+import { ACTIVITIES } from '../src/utils/constants';
 
-jest.mock('../src/modules/m01_onboarding/consentStore', () => ({
-  loadConsent: jest.fn(),
-  subscribeConsent: jest.fn(() => jest.fn()),
-}));
-jest.mock('../src/utils/permissions', () => ({ hasCameraPermission: jest.fn(async () => true) }));
+jest.mock('../src/modules/m01_onboarding/consentStore', () => ({ loadConsent: jest.fn() }));
 
-const { loadConsent } = require('../src/modules/m01_onboarding/consentStore');
-const {
-  visionMonitor,
-  subscribeIndicators,
-  buildStressSummary,
-  computeStressFromFace,
-  createCameraStressHandler,
-  DEFAULT_SAMPLE_INTERVAL_MS,
-} = require('../src/modules/m05_vision_ai');
-const { ACTIVITIES } = require('../src/utils/constants');
-
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-describe('subscribeIndicators (BR-24, BR-25)', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+describe('On-device observations', () => {
+  test('keeps only limited measurements and preserves a real zero', () => {
+    expect(DEFAULT_SAMPLE_INTERVAL_MS).toBe(250);
+    expect(readFaceObservation({
+      faceState: 'single', at: 100, yaw: 0, pitch: 7, roll: -10, smile: 0,
+      leftEyeOpen: 2, rightEyeOpen: 0.5, frame: {}, token: 'private', stress: 1,
+    })).toEqual({
+      quality: 'single', at: 100, yaw: 0, pitch: 7, roll: -10, smile: 0,
+      leftEyeOpen: null, rightEyeOpen: 0.5,
+    });
   });
 
-  test('does not emit when consent is missing or cameraAllowed is false', async () => {
-    loadConsent.mockResolvedValueOnce(null);
-    const cb1 = jest.fn();
-    const unsub1 = subscribeIndicators('child1', cb1, { intervalMs: 20 });
-    await flush();
-    expect(cb1).not.toHaveBeenCalled();
-    unsub1();
-
-    loadConsent.mockResolvedValueOnce({ cameraAllowed: false, derivedSyncAllowed: true });
-    const cb2 = jest.fn();
-    const unsub2 = subscribeIndicators('child1', cb2, { intervalMs: 20 });
-    await flush();
-    expect(cb2).not.toHaveBeenCalled();
-    unsub2();
+  test('older installs can drive attention and side views have no frontal probabilities', () => {
+    expect(readFaceObservation({ yaw: 20, at: 7, smile: 1, leftEyeOpen: 1 })).toMatchObject({
+      quality: 'single', yaw: 20, smile: null, leftEyeOpen: null, rightEyeOpen: null, pitch: null,
+    });
   });
 
-  test('emits 0–1 indicator snapshots when cameraAllowed is true and stops on unsubscribe', async () => {
-    loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: false });
-    const cb = jest.fn();
-    const unsub = subscribeIndicators('child1', cb);
-    await flush();
-    expect(cb).not.toHaveBeenCalled();
-    const face = { smilingProbability: 0.9, leftEyeOpenProbability: 0.9, rightEyeOpenProbability: 0.9 };
-    visionMonitor.pushFaceFrame(face, () => 12345);
-    expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb).toHaveBeenCalledWith({ ...computeStressFromFace(face), at: 12345 });
-    unsub();
-    expect(visionMonitor.pushFaceFrame(face, () => 13000)).toBeNull();
+  test('missing, ambiguous and malformed samples interrupt the Doctor', () => {
+    const handlers = { onSample: jest.fn(), onReset: jest.fn(), onIndicators: jest.fn() };
+    const monitor = createVisionMonitor(handlers);
+    for (const faceState of ['missing', 'multiple', 'unclear']) {
+      monitor.observe(readFaceObservation({ at: 100, faceState, yaw: 45 }));
+    }
+    monitor.observe(readFaceObservation({ at: 300, yaw: 95 }));
+    expect(handlers.onReset).toHaveBeenCalledTimes(4);
+    expect(handlers.onSample).not.toHaveBeenCalled();
+    expect(handlers.onIndicators).not.toHaveBeenCalled();
+  });
+
+  test('head turns, closed eyes and low smile never supply an expression estimate', () => {
+    const handlers = { onSample: jest.fn(), onReset: jest.fn(), onIndicators: jest.fn() };
+    const monitor = createVisionMonitor(handlers);
+    for (let at = 0; at <= 12000; at += 250) {
+      monitor.observe(readFaceObservation({ at, yaw: at ? 45 : 0, smile: 0, leftEyeOpen: 0, rightEyeOpen: 0 }));
+    }
+    expect(handlers.onSample).toHaveBeenLastCalledWith(45, 12000);
+    expect(handlers.onIndicators).not.toHaveBeenCalled();
+  });
+});
+
+describe('Expression window with synthetic inputs', () => {
+  const signal = (at, stress, confidence = 1) => ({ at, stress, confidence });
+
+  test('favours recent reliable estimates and rejects mismatches, gaps and duplicates', () => {
+    const monitor = createStressMonitor();
+    monitor.observe(signal(0, 0), 0);
+    const latest = monitor.observe(signal(500, 1), 500);
+    expect(latest[1].stress).toBeGreaterThan(0.5);
+    expect(monitor.observe(signal(750, 1, 0.3), 750)).toBeNull();
+    expect(monitor.observe(signal(1000, 1), 1000)).toHaveLength(1);
+    expect(monitor.observe(signal(1000, 1), 1000)).toBeNull();
+    expect(monitor.observe(signal(1250, 1), 1300)).toBeNull();
+    expect(monitor.observe(signal(1500, NaN), 1500)).toBeNull();
+    monitor.observe(signal(1750, 1), 1750);
+    expect(monitor.observe(signal(3000, 1), 3000)).toHaveLength(1);
+  });
+
+  test('a single spike or two partial windows cannot start a break', () => {
+    const onIndicators = jest.fn();
+    const monitor = createVisionMonitor({ onSample: jest.fn(), onReset: jest.fn(), onIndicators });
+    const feed = (at) => monitor.observe({ at, quality: 'single', yaw: 0 }, { expression: signal(at, 0.9) });
+    const decision = () => shouldStartBreak(onIndicators.mock.calls.slice(-1)[0][0]).startBreak;
+    feed(0);
+    expect(decision()).toBe(false);
+    for (let at = 250; at <= 5000; at += 250) feed(at);
+    monitor.reset();
+    for (let at = 5250; at <= 10000; at += 250) feed(at);
+    expect(decision()).toBe(false);
+    for (let at = 10250; at <= 13500; at += 250) feed(at);
+    expect(decision()).toBe(true);
   });
 });
 
@@ -102,94 +126,5 @@ describe('buildStressSummary (BR-24, BR-25)', () => {
   test('returns null when indicators array is empty', async () => {
     loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: true });
     expect(await buildStressSummary({ childId: 'c1', activity: ACTIVITIES.OBJECT_NAMING, indicators: [] })).toBeNull();
-  });
-});
-
-describe('computeStressFromFace & pushFaceFrame (ML Kit landmarks, 2–5 fps)', () => {
-  test('sampling interval stays within 2–5 fps (200–500 ms)', () => {
-    expect(DEFAULT_SAMPLE_INTERVAL_MS).toBeGreaterThanOrEqual(200);
-    expect(DEFAULT_SAMPLE_INTERVAL_MS).toBeLessThanOrEqual(500);
-  });
-
-  test('calm centered smiling face yields low stress and high confidence', () => {
-    const res = computeStressFromFace({
-      facePresent: true,
-      smilingProbability: 0.8,
-      leftEyeOpenProbability: 0.9,
-      rightEyeOpenProbability: 0.9,
-      headEulerAngleY: 2,
-      headEulerAngleX: 1,
-      headEulerAngleZ: 0,
-    });
-    expect(res.stress).toBeLessThan(0.25);
-    expect(res.confidence).toBeGreaterThanOrEqual(0.85);
-  });
-
-  test('missing or direction-only data cannot produce stress scores', () => {
-    const missing = computeStressFromFace(null);
-    expect(missing).toBeNull();
-    expect(computeStressFromFace({ facePresent: true, headEulerAngleY: 50 })).toBeNull();
-  });
-
-  test('expression features contribute to the score', () => {
-    const tense = computeStressFromFace({
-      facePresent: true,
-      smilingProbability: 0.05,
-      leftEyeOpenProbability: 0.15,
-      rightEyeOpenProbability: 0.15,
-      headEulerAngleY: 32,
-      headEulerAngleX: 20,
-    });
-    expect(tense.stress).toBeGreaterThanOrEqual(0.65);
-  });
-
-  test('pushFaceFrame throttles frames at 4 fps and notifies consent-gated subscribers', async () => {
-    loadConsent.mockResolvedValueOnce({ cameraAllowed: true, derivedSyncAllowed: false });
-    const cb = jest.fn();
-    const unsub = subscribeIndicators('child-cam', cb, { intervalMs: 5000, now: () => 5000 });
-    await flush();
-
-    // First frame emits, then a throttled sample and an unusable frame.
-    const first = visionMonitor.pushFaceFrame({
-      facePresent: true, smilingProbability: 0.9, leftEyeOpenProbability: 0.9, rightEyeOpenProbability: 0.9,
-    }, () => 6000);
-    const throttled = visionMonitor.pushFaceFrame({ facePresent: true, smilingProbability: 0.1 }, () => 6050);
-    const third = visionMonitor.pushFaceFrame({ facePresent: false }, () => 6300);
-
-    expect(first).not.toBeNull();
-    expect(throttled).toBeNull();
-    expect(third).toBeNull();
-    expect(cb).toHaveBeenCalledTimes(1);
-
-    unsub();
-  });
-
-  test('createCameraStressHandler throttles ML Kit detection and maps no-face frames', async () => {
-    let clock = 10000;
-    const detectFaces = jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
-      { smilingProbability: 0.85, leftEyeOpenProbability: 0.95, rightEyeOpenProbability: 0.95, headEulerAngleY: 0 },
-    ]);
-
-    const handler = createCameraStressHandler({ detectFaces, now: () => clock });
-    expect(await handler.onFrame({ id: 'before-consent' })).toBeNull();
-    expect(detectFaces).not.toHaveBeenCalled();
-    loadConsent.mockResolvedValueOnce({ cameraAllowed: true });
-    const unsubscribe = subscribeIndicators('c1', jest.fn());
-    await flush();
-
-    const r1 = await handler.onFrame({ id: 'raw-frame-1' });
-    expect(r1).toBeNull();
-
-    clock = 10100; // within 250ms → skipped before calling ML Kit
-    expect(await handler.onFrame({ id: 'raw-frame-2' })).toBeNull();
-    expect(detectFaces).toHaveBeenCalledTimes(1);
-
-    clock = 10300;
-    const r3 = await handler.onFrame({ id: 'raw-frame-3' });
-    expect(r3.stress).toBeLessThan(0.25);
-    expect(detectFaces).toHaveBeenCalledTimes(2);
-
-    handler.dispose();
-    unsubscribe();
   });
 });

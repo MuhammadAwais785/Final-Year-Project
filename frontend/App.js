@@ -7,6 +7,10 @@ import { LanguageProvider } from './src/context/LanguageContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { colors } from './src/theme';
 
+const SpeechCheckProvider = __DEV__
+  ? require('./src/modules/m04_speech_ai/deviceCheck/SpeechCheckProvider').default
+  : React.Fragment;
+
 export default function App() {
   return (
     <SafeAreaProvider>
@@ -14,7 +18,9 @@ export default function App() {
       <AuthProvider>
         <LanguageProvider>
           <ChildProfileProvider>
-            <AppNavigator />
+            <SpeechCheckProvider>
+              <AppNavigator />
+            </SpeechCheckProvider>
           </ChildProfileProvider>
         </LanguageProvider>
       </AuthProvider>

@@ -37,13 +37,12 @@ export const DASHBOARD_TEXT = {
     },
     sessionRow: ({ correct, practiced, stars, partial }) => {
       const result = partial ? 'Incomplete' : `${stars} ${stars === 1 ? 'star' : 'stars'}`;
-      return `${correct} of ${practiced} correct · ${result}`;
+      return `${practiced} practised · ${correct} accepted in game · ${result}`;
     },
     hintsHeading: 'Words practised with hints',
     noHints: 'No hints used in recorded attempts.',
     hintCount: (n) => n === 1 ? '1 hint' : `${n} hints`,
-    calmHeading: 'Calm & stress check-ins',
-    noStress: 'No check-ins in the last 7 days.',
+    calmHeading: 'Past check-ins and breaks',
     stressRow: (count, avg, peak) => `${count} check-in${count === 1 ? '' : 's'} in the last 7 days. The latest averaged ${avg}% and peaked at ${peak}%.`,
     breaksRow: (n) => `${n} calming break${n === 1 ? '' : 's'} in the last 7 days.`,
     disclaimer: 'Progress and mood indicators support parents. They do not provide a medical diagnosis.',
@@ -85,13 +84,12 @@ export const DASHBOARD_TEXT = {
     },
     sessionRow: ({ correct, practiced, stars, partial }) => {
       const result = partial ? 'نامکمل' : `${stars} ستارے`;
-      return `${practiced} میں سے ${correct} درست · ${result}`;
+      return `${practiced} کی مشق · کھیل میں ${correct} منظور · ${result}`;
     },
     hintsHeading: 'اشاروں سے مشق کیے گئے الفاظ',
     noHints: 'ابھی تک کسی کوشش میں اشارے کی ضرورت نہیں پڑی۔',
     hintCount: (n) => n === 1 ? '1 اشارہ' : `${n} اشارے`,
-    calmHeading: 'سکون اور تناؤ کی جھلک',
-    noStress: 'پچھلے 7 دن میں کوئی ریکارڈ موجود نہیں۔',
+    calmHeading: 'پچھلے جائزے اور وقفے',
     stressRow: (count, avg, peak) => `پچھلے 7 دن میں ${count} ریکارڈ۔ تازہ ترین ریکارڈ میں اوسط ${avg}% اور زیادہ سے زیادہ ${peak}% تھا۔`,
     breaksRow: (n) => `پچھلے 7 دن میں پُرسکون وقفوں کی تعداد ${n} تھی۔`,
     disclaimer: 'پیش رفت اور موڈ کے اشارے صرف والدین کی رہنمائی کے لیے ہیں۔ یہ طبی تشخیص نہیں ہے۔',

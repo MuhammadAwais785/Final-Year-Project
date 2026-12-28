@@ -1,4 +1,6 @@
 import { getChildGameProgress, getChildGameSessions } from '../../api/games';
+import { PROGRESS_HISTORY_VERSION } from '../../../../backend/src/shared/speechScoring';
+import { attentionMode } from '../../../../backend/src/shared/attentionPolicy';
 import {
   getChildAvatar,
   getChildBaselines,
@@ -21,6 +23,8 @@ import * as defaultRewardStore from '../m03_games/rewardStore';
 import * as defaultSessionStore from '../m03_games/sessionStore';
 import * as defaultStressStore from '../m05_vision_ai/stressStore';
 import * as defaultBreakStore from '../m07_intervention/breakStore';
+import { syncAttention } from './attentionSync';
+import { toSyncPayload } from './syncPayload';
 import { fingerprint as keys, pendingCompletions, readPendingProgress, readSyncMeta, writeSyncMeta } from './pendingSync';
 import { isNetworkError } from './syncResult';
 
@@ -41,68 +45,7 @@ function guardedApi(api, isActive) {
   }]));
 }
 
-/**
- * Strips local-only fields (such as `synced`) so the payload strictly matches
- * the backend BR-20 / BR-25 allowlist (no audio, no transcripts, no camera frames).
- */
-export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], stressSummaries = [], breakEvents = [] }) {
-  const payload = {
-    sessions: sessions.map((s) => ({
-      clientId: s.clientId,
-      childId: s.childId,
-      activity: s.activity,
-      ...(s.contentBand !== undefined ? { contentBand: s.contentBand } : {}),
-      ...(s.level !== undefined ? { level: s.level } : {}),
-      startedAt: s.startedAt,
-      endedAt: s.endedAt,
-      stars: s.stars,
-      practiced: s.practiced,
-      correct: s.correct,
-      partial: Boolean(s.partial),
-    })),
-    attempts: attempts.map((a) => ({
-      sessionClientId: a.sessionClientId,
-      promptId: a.promptId,
-      status: a.status,
-      score: a.score ?? null,
-      hintLevel: a.hintLevel ?? 0,
-      at: a.at,
-    })),
-  };
-
-  if (playRewards.length) {
-    payload.playRewards = playRewards.map(({ childId, clientId, mode, turns, stars, endedAt }) =>
-      ({ childId, clientId, mode, turns, stars, endedAt }));
-  }
-
-  if (stressSummaries.length > 0) {
-    payload.stressSummaries = stressSummaries.map((item) => ({
-      clientId: item.clientId,
-      childId: item.childId,
-      activity: item.activity ?? null,
-      avgStress: item.avgStress,
-      peakStress: item.peakStress,
-      sampleCount: item.sampleCount,
-      at: item.at,
-    }));
-  }
-
-  if (breakEvents.length > 0) {
-    payload.breakEvents = breakEvents.map((item) => ({
-      clientId: item.clientId,
-      childId: item.childId,
-      activity: item.activity ?? null,
-      triggerType: item.triggerType || 'sustained_stress',
-      ...(item.avgStress !== undefined && item.avgStress !== null ? { avgStress: item.avgStress } : {}),
-      ...(item.peakStress !== undefined && item.peakStress !== null ? { peakStress: item.peakStress } : {}),
-      startedAt: item.startedAt,
-      ...(item.endedAt !== undefined && item.endedAt !== null ? { endedAt: item.endedAt } : {}),
-      completed: item.completed !== undefined ? Boolean(item.completed) : true,
-    }));
-  }
-
-  return payload;
-}
+export { toSyncPayload };
 
 // Keep attempts with their sessions. The API limits each collection independently.
 function nextBatch({ sessions, attempts, stressSummaries, breakEvents, playRewards }) {
@@ -169,7 +112,10 @@ export async function syncChildSessions(childId, {
     checkActive(isActive);
     const ack = response?.data;
     assertAcknowledgement(ack, batch);
-    if (sessions.length) await sessionStore.markSynced(childId, sessions.map((item) => item.clientId));
+    if (sessions.length) {
+      await sessionStore.markSynced(childId, sessions.map((item) => item.clientId), isActive);
+      checkActive(isActive);
+    }
     if (stressSummaries.length) {
       await stressStore.markStressSynced(childId, stressSummaries.map((item) => item.clientId));
     }
@@ -186,12 +132,21 @@ export async function syncChildSessions(childId, {
     totals.syncedAttempts += ack.syncedAttempts ?? 0;
     totals.syncedStressSummaries += ack.syncedStressSummaries ?? 0;
   } while (more);
+  // Send these separately so a stale camera permission cannot reject a
+  // completed speech round. Re-read permission before each bounded batch.
+  checkActive(isActive);
+  const attentionCount = await syncAttention(childId, guardedApi({ postSync }, isActive).postSync);
+  if (attentionCount) {
+    totals.skipped = false;
+    totals.acknowledgedAttention = attentionCount;
+  }
   return totals.skipped ? { synced: 0, skipped: true } : totals;
 }
 
 const confirmsChoices = (record, saved) => saved?.childId === record.childId &&
   saved.version === record.version && saved.audioLocalAllowed === record.audioLocalAllowed &&
-  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed;
+  saved.cameraAllowed === record.cameraAllowed && saved.derivedSyncAllowed === record.derivedSyncAllowed &&
+  attentionMode(saved) === attentionMode(record);
 
 // Reconcile choices before sending any camera-derived data. A response to a retried
 // version can contain an earlier save from a different phone.
@@ -294,7 +249,7 @@ async function syncBaselines({ childId, baselineStore, api, meta, confirm, isAct
 async function restorePractice(childId, api, sessionStore, isActive) {
   const limit = 200;
   let offset = 0;
-  let lastId;
+  const pageEnds = new Set();
   while (true) {
     const { data } = await api.getChildGameSessions(childId, { limit, offset, includeAttempts: true });
     checkActive(isActive);
@@ -303,11 +258,15 @@ async function restorePractice(childId, api, sessionStore, isActive) {
       throw new Error('Invalid session history');
     }
     const hasAttempts = Array.isArray(data.attempts);
-    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : []);
+    const pageIds = new Set(sessions.map((s) => s.clientId));
+    if (hasAttempts && data.attempts.some((a) => !pageIds.has(a?.sessionClientId) ||
+        !a.promptId || !Number.isFinite(a.at))) throw new Error('Invalid session attempts');
+    await sessionStore.mergeSyncedSessions(childId, sessions, hasAttempts ? data.attempts : [], isActive);
+    checkActive(isActive);
     const last = sessions[sessions.length - 1];
-    if (!hasAttempts || !last || !data.pagination?.hasMore) return hasAttempts;
-    if (last.clientId === lastId || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
-    lastId = last.clientId;
+    if (!hasAttempts || !data.pagination?.hasMore) return hasAttempts;
+    if (!last || pageEnds.has(last.clientId) || !Number.isFinite(last.endedAt)) throw new Error('Invalid history page');
+    pageEnds.add(last.clientId);
     offset += sessions.length;
   }
 }
@@ -423,10 +382,12 @@ async function syncChildDetails(
     }
   }
 
-  // Upgrade phones that previously restored only round totals. Attempts are needed
-  // even when every session already exists locally, e.g. after reinstalling the app.
-  if (!meta.trophyHistoryRestored && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
-    nextMeta.trophyHistoryRestored = await restorePractice(childId, api, sessionStore, isActive);
+  // Rebuild older compact goal records once from the original attempts.
+  // Only a complete restore earns the checkpoint. A retry merges by record ID.
+  if (meta.progressHistoryVersion !== PROGRESS_HISTORY_VERSION && sessionStore?.mergeSyncedSessions && api.getChildGameSessions) {
+    if (await restorePractice(childId, api, sessionStore, isActive)) {
+      nextMeta.progressHistoryVersion = PROGRESS_HISTORY_VERSION;
+    }
   }
 
   checkActive(isActive);

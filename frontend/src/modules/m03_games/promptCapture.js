@@ -6,8 +6,8 @@ import { cancelListening, listenForPrompt } from './playPrompt';
 // Interruption leaves the same card ready for a deliberate retry. No stale
 // result, background transition or engine failure should cost an attempt.
 export function startPromptCapture({
-  recognizer, item, language, childId, level, line, say, stop, inFront,
-  isCurrent, onStage, onAnswer, onInterrupt,
+  recognizer, item, language, childId, level, policy, line, say, stop, inFront,
+  isCurrent, onStage, onAnswer, onInterrupt, onFailure, onSpeechEnd,
 }) {
   let active = true;
   const live = () => active && isCurrent();
@@ -32,12 +32,20 @@ export function startPromptCapture({
     await stop();
     if (!live()) return null;
     return listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, {
-      childId, level, onPhase: (stage) => { if (live()) onStage(stage); },
+      childId, level, policy, onSpeechEnd, onPhase: (stage) => { if (live()) onStage(stage); },
     });
   };
+  const fail = (reason) => {
+    if (!live()) return;
+    active = false;
+    cancelListening(recognizer);
+    onFailure(reason);
+  };
   capture().then((result) => {
-    if (live() && result) onAnswer(result);
-  }, interrupt);
+    if (!live() || !result) return;
+    if (result.error) return fail(result.error);
+    onAnswer(result);
+  }, () => fail('engine'));
   return () => {
     active = false;
     background?.remove();

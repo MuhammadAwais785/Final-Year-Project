@@ -66,6 +66,24 @@ beforeEach(async () => {
 afterEach(() => { jest.useRealTimers(); jest.clearAllMocks(); });
 
 describe('ConsentScreen (FR-10, FR-16, BR-24)', () => {
+  test('camera and mood permissions cannot enable history and switching camera off clears both choices', async () => {
+    const onSaved = jest.fn();
+    const { toggle, isOn, save } = await render({ onSaved });
+    await toggle('consent-camera');
+    await toggle('consent-summaries');
+    expect(isOn('consent-attention')).toBe(false);
+    await toggle('consent-attention');
+    expect(isOn('consent-attention-sync')).toBe(false);
+    await toggle('consent-attention-sync');
+    await toggle('consent-camera');
+    expect(isOn('consent-attention')).toBe(false);
+    await toggle('consent-camera');
+    await toggle('consent-attention');
+    expect(isOn('consent-attention-sync')).toBe(false);
+    await save();
+    expect(onSaved.mock.calls[0][0].attentionMode).toBe('local');
+  });
+
   test('microphone starts on and camera starts off', async () => {
     const { isOn } = await render();
     expect(isOn('consent-microphone')).toBe(true);
@@ -203,7 +221,7 @@ describe('ConsentScreen privacy wording (BR-24)', () => {
     await toggle('consent-camera');
     expect(texts()).toEqual(expect.arrayContaining([
       'Share mood summaries',
-      'Only mood numbers worked out from the camera are shared, never pictures or video.',
+      'Only saved mood numbers can sync. Pictures and video are never shared. This version creates no new mood scores.',
       'Voice and camera are processed only on this phone. Audio and video are never uploaded.',
     ]));
   });

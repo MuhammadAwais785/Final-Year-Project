@@ -11,6 +11,11 @@ import { CONSENT_TEXT } from './consentText';
 import { checkChildMicrophone } from './microphoneAccess';
 import { needsSetup } from './setupStore';
 
+// Both the initial consent gate and a blocked game must go through the PIN.
+export function openParentFromChild(navigation) {
+  navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] });
+}
+
 // Mount a fresh gate for each profile so the previous child's result is never reused.
 export default function ChildConsentGate(props) {
   const { child } = useChildProfile();
@@ -63,7 +68,7 @@ function AccessCheck({ child, navigation, children }) {
         {!checking && <>
           <ActionButton testID="child-permission-portal" title={t.portal} language={lang} variant="brand"
             leading={<ParentIcon name="lock" color={colors.card} />}
-            onPress={() => navigation.reset({ index: 1, routes: [{ name: 'Home' }, { name: 'Pin' }] })} />
+            onPress={() => openParentFromChild(navigation)} />
           <ActionButton testID="child-permission-retry" title={t.retry} language={lang} variant="soft" leading={<ParentIcon name="retry" />}
             onPress={() => { setStatus('checking'); setRetry((n) => n + 1); }} />
         </>}

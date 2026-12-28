@@ -6,16 +6,19 @@ const ChildGoal = require('../models/ChildGoal');
 const ChildProfile = require('../models/ChildProfile');
 const ConsentRecord = require('../models/ConsentRecord');
 const PlayReward = require('../models/PlayReward');
+const AttentionSummary = require('../models/AttentionSummary');
+const { maySyncAttention, ATTENTION_BATCH_LIMIT } = require('../shared/attentionPolicy');
 const Session = require('../models/Session');
 const StressSummary = require('../models/StressSummary');
 const { requireAuth } = require('../middleware/auth');
 const { httpError } = require('../utils/httpError');
 
-const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents', 'playRewards']);
+const ALLOWED_BODY_KEYS = new Set(['sessions', 'attempts', 'stressSummaries', 'breakEvents', 'playRewards', 'attentionSummaries']);
 const SYNC_BATCH_LIMITS = [
   ['sessions', 250],
   ['attempts', 2500],
   ['stressSummaries', 500],
+  ['attentionSummaries', ATTENTION_BATCH_LIMIT],
   ['playRewards', 250],
   ['breakEvents', 250]
 ];
@@ -48,7 +51,9 @@ router.post('/', requireAuth, async (req, res) => {
   const breakRows = BreakEvent.prepareBreakEvents(req.guardianId, body.breakEvents);
 
   const rewardRows = PlayReward.prepare(req.guardianId, body.playRewards);
+  const attentionRows = AttentionSummary.prepare(req.guardianId, body.attentionSummaries);
   const referencedChildIds = new Set([
+    ...attentionRows.map((r) => r.child_id),
     ...rewardRows.map((r) => r.child_id),
     ...sessionRows.map((s) => s.child_id),
     ...stressRows.map((s) => s.child_id),
@@ -70,11 +75,18 @@ router.post('/', requireAuth, async (req, res) => {
     ...stressRows.map((r) => r.child_id),
     ...breakRows.filter(BreakEvent.requiresStressConsent).map((r) => r.child_id)
   ]);
-  for (const childId of consentRequiredChildIds) {
+  const permissions = new Map();
+  const required = new Set([...consentRequiredChildIds, ...attentionRows.map((row) => row.child_id)]);
+  for (const childId of required) {
     const consent = await ConsentRecord.findLatestByChild(req.guardianId, childId);
-    if (!consent?.cameraAllowed || !consent?.derivedSyncAllowed) {
+    permissions.set(childId, consent);
+    if (consentRequiredChildIds.has(childId) && (!consent?.cameraAllowed || !consent?.derivedSyncAllowed)) {
       throw httpError(403, 'Derived stress summary sync requires active camera and derivedSync consent (BR-24)');
     }
+  }
+
+  if (attentionRows.some((row) => !maySyncAttention(permissions.get(row.child_id), row.consent_version))) {
+    throw httpError(403, 'Attention sync requires current parental permission');
   }
 
   if (attemptRows.length > 0) {
@@ -96,6 +108,7 @@ router.post('/', requireAuth, async (req, res) => {
   const syncedBreakEvents = await BreakEvent.upsertMissing(req.guardianId, breakRows);
 
   const response = { synced, syncedAttempts, syncedStressSummaries };
+  if (attentionRows.length) response.syncedAttentionSummaries = await AttentionSummary.upsertMissing(attentionRows);
   if (body.playRewards !== undefined) response.syncedPlayRewards = await PlayReward.upsertMissing(rewardRows);
   if (body.breakEvents !== undefined) {
     response.syncedBreakEvents = syncedBreakEvents;

@@ -1,7 +1,7 @@
 import { api } from './client';
 
-export const fetchReports = (childId) =>
-  api.get('/reports', { params: childId ? { childId } : undefined });
+export const fetchReports = (childId, includeAttention = false) =>
+  api.get('/reports', { params: childId ? { childId, ...(includeAttention === true ? { attention: 'true' } : {}) } : undefined });
 
 export const fetchDashboardAnalytics = (childId, params = {}) =>
   api.get(`/reports/dashboard/${childId}`, { params });

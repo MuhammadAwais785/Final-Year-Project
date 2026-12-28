@@ -7,6 +7,7 @@ import { loadSavedAvatar } from '../m02_avatar/avatarStore';
 import * as playRewards from '../m03_games/playRewardStore';
 import * as sessions from '../m03_games/sessionStore';
 import * as stress from '../m05_vision_ai/stressStore';
+import { pendingAttention } from '../m05_vision_ai/attentionStore';
 import * as breaks from '../m07_intervention/breakStore';
 
 const metaKey = (childId) => `@silent_screen/onboarding_sync_meta/${childId}`;
@@ -70,9 +71,9 @@ export async function readPendingProgress(childId, {
 
 export async function getPendingCount(childId) {
   if (!childId) return 0;
-  const [progress, meta, consent, goals, completed, inProgress, avatar] = await Promise.all([
+  const [progress, meta, consent, goals, completed, inProgress, avatar, attention] = await Promise.all([
     readPendingProgress(childId), readSyncMeta(childId), loadConsent(childId), getGoals(childId, { strict: true }),
-    loadCompletedHistory(childId), loadInProgress(childId), loadSavedAvatar(childId),
+    loadCompletedHistory(childId), loadInProgress(childId), loadSavedAvatar(childId), pendingAttention(childId),
   ]);
   const changes = [
     consent && fingerprint.consent(consent) !== meta.consentFingerprint,
@@ -80,6 +81,6 @@ export async function getPendingCount(childId) {
     inProgress && !completed.some((b) => b.baselineId === inProgress.baselineId) && fingerprint.inProgress(inProgress) !== meta.inProgressBaselineFingerprint,
     avatar && fingerprint.avatar(avatar) !== meta.avatarFingerprint,
   ];
-  return progress.sessions.length + progress.attempts.length + progress.stressSummaries.length +
+  return attention.length + progress.sessions.length + progress.attempts.length + progress.stressSummaries.length +
     progress.breakEvents.length + progress.playRewards.length + changes.filter(Boolean).length + pendingCompletions(completed, meta).length;
 }

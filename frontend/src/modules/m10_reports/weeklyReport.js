@@ -1,5 +1,6 @@
 import { computeDashboardStats } from '../m09_dashboard/dashboardStats';
 import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
+import { formatAccuracy } from '../../../../backend/src/shared/speechScoring';
 
 /**
  * Builds a single-child period report (M-10, BR-19).
@@ -7,6 +8,8 @@ import { accuracy, practicePeriod } from '../m09_dashboard/practiceStats';
  */
 export function buildWeeklyReport({
   child,
+  childId = child?._id ?? child?.id,
+  reportArchive = [],
   sessions = [],
   playRewards = [],
   attempts = [],
@@ -17,18 +20,24 @@ export function buildWeeklyReport({
   now = Date.now(),
 }) {
   // Daily and weekly targets keep their own windows when the summary period changes.
-  const stats = computeDashboardStats({ sessions, playRewards, attempts, earlier, goals, rewards, now });
-  const practice = periodDays === 7 ? stats.practice : practicePeriod(sessions, periodDays, now, playRewards).practice;
+  const history = { attempts, reportArchive, childId };
+  const stats = computeDashboardStats({ sessions, playRewards, ...history, earlier, goals, rewards, now });
+  const { practice, clarity } = periodDays === 7 ? stats : practicePeriod(sessions, periodDays, now, playRewards, history);
   return {
     childName: child?.name || '',
     generatedAt: now,
     periodDays,
     practice,
+    clarity,
     sessionsCount: practice.sessions,
     minutes: practice.minutes,
     practiced: practice.practiced,
     correct: practice.correct,
-    accuracyPercent: accuracy(practice) ?? 0,
+    scored: practice.scored,
+    matched: practice.matched,
+    independent: practice.independent,
+    partialMatches: practice.partialMatches,
+    accuracyPercent: accuracy(practice),
     starsEarned: practice.stars,
     totalStars: stats.totalStars,
     goalProgress: stats.goalProgress,
@@ -46,7 +55,10 @@ export function formatWeeklyReportText(report, language = 'en') {
       days === 7 ? `ہفتہ وار رپورٹ — ${report.childName}` : `پچھلے ${days} دنوں کی رپورٹ — ${report.childName}`,
       `سیشن: ${report.sessionsCount}`,
       `کل وقت: ${report.minutes} منٹ`,
-      `درست الفاظ: ${report.correct}/${report.practiced} (${report.accuracyPercent}%)`,
+      `مشق کے سوالات: ${report.practiced}`,
+      `جانچے گئے جوابات میں درست: ${formatAccuracy(report)}`,
+      `بغیر مدد کے درست جواب: ${report.independent}`,
+      `درست جواب کے قریب: ${report.partialMatches}`,
       `حاصل کردہ ستارے: ${report.starsEarned} (کل: ${report.totalStars})`,
       '',
       'یہ خلاصہ صرف مشق کی پیش رفت دکھاتا ہے — یہ طبی تشخیص نہیں ہے۔',
@@ -57,7 +69,10 @@ export function formatWeeklyReportText(report, language = 'en') {
     days === 7 ? `Weekly Progress Report — ${report.childName}` : `${days}-Day Progress Report — ${report.childName}`,
     `Sessions: ${report.sessionsCount}`,
     `Practice time: ${report.minutes} min`,
-    `Correct words: ${report.correct}/${report.practiced} (${report.accuracyPercent}%)`,
+    `Questions practised: ${report.practiced}`,
+    `Correct answers among scored questions: ${formatAccuracy(report)}`,
+    `Correct without help: ${report.independent}`,
+    `Close answers: ${report.partialMatches}`,
     `Stars earned: ${report.starsEarned} (Total: ${report.totalStars})`,
     '',
     'This report shows practice progress only — it is not a medical diagnosis.',

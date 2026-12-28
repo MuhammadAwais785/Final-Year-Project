@@ -67,6 +67,29 @@ afterEach(async () => {
 });
 
 describe('answers (UC-11)', () => {
+  test('taking a breathing break keeps the same prompt and ignores late recognition', async () => {
+    const answers = [];
+    const recognizer = {
+      recognize: jest.fn(() => new Promise((resolve) => answers.push(resolve))),
+      cancel: jest.fn(),
+    };
+    const voice = { speakLine: jest.fn(async () => {}), stopSpeaking: jest.fn(async () => {}) };
+    const onDone = jest.fn();
+    await render([], { childId: 'kid', recognizer, voice, onDone });
+    const word = shownWord();
+    await press('pause-game');
+    expect(recognizer.cancel).toHaveBeenCalled();
+    await act(async () => answers[0]({ status: 'recognized', score: 99, heard: word }));
+    await press('breathing-break');
+    await press('feel-better');
+    await press('resume-game');
+    expect(shownWord()).toBe(word);
+    expect(recognizer.recognize).toHaveBeenCalledTimes(2);
+    await press('pause-game');
+    await press('change-game');
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   test('a wave stays silent during recording, then offers the same question with no miss', async () => {
     let sample;
     let finish;

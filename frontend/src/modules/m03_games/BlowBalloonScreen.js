@@ -72,14 +72,18 @@ export default function BlowBalloonScreen({
 
   // Blowing uses a continuous microphone. Keep the invitation visual so
   // the Doctor's voice cannot inflate a balloon or award a star.
+  const pause = () => {
+    if (phaseRef.current !== 'blowing' || !aliveRef.current) return;
+    setPhase('paused');
+    mic.stop();
+    stop();
+  };
   const attention = useDoctorAttention({
-    child, voice: doctor, enabled: phase === 'blowing' || (phase === 'popping' && index < BLOW.ROUND_BALLOONS),
+    child, voice: doctor, roundEnded: index >= BLOW.ROUND_BALLOONS,
+    enabled: phase === 'blowing' || phase === 'popping',
     receptive: phase === 'blowing', canSpeak: () => false,
     canPause: () => phaseRef.current === 'blowing' && aliveRef.current,
-    onPause: () => {
-      setPhase('paused');
-      mic.stop();
-    },
+    onPause: pause, onSessionSaved,
   });
 
   const pop = () => {
@@ -194,13 +198,14 @@ export default function BlowBalloonScreen({
   const popping = phase === 'popping';
   const gesture = popping ? 'nod' : phase === 'blowing' ? 'listen' : 'idle';
   return <ChildPage language={language} exitLabel={text.exit} onExit={exit}
-    header={phase !== 'done' && <CameraControl attention={attention} language={language} />}>
+    header={phase !== 'done' && <CameraControl attention={attention} language={language}
+      onPause={phase === 'blowing' ? pause : undefined} />}>
     <View style={[styles.topBar, rtl && styles.rowRtl]}>
       <Text style={[textStyle('labelLg', language), styles.counter]}>{text.balloonOf(current, BLOW.ROUND_BALLOONS)}</Text>
       <StarCounter count={startStars + earned} language={language} />
     </View>
     {(saveFailed || receipt.failed) && <RewardSaveNotice language={language} />}
-    {phase === 'paused' ? <AttentionPause language={language} onResume={() => {
+    {phase === 'paused' ? <AttentionPause language={language} voice={voice} onChangeGame={exit} onResume={() => {
       if (phaseRef.current === 'paused') begin(true);
     }} /> : phase === 'done' ? <>
       <Meadow style={[styles.scene, styles.reward, rtl && styles.rowRtl]}>

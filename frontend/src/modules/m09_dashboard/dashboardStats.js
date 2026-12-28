@@ -1,4 +1,5 @@
 import { trophySummary } from '../../../../backend/src/shared/trophyPolicy';
+import { childRounds } from '../../../../backend/src/shared/practiceHistory';
 import { ACTIVITIES } from '../../utils/constants';
 import { colourIds } from '../../../../backend/src/shared/colourCatalog';
 import { soundPractice } from './soundPractice';
@@ -76,6 +77,7 @@ export function computeDashboardStats({
   attempts = [],
   colourMatches = null,
   earlier = [],
+  reportArchive = [],
   goals = [],
   stressSummaries = [],
   breakEvents = [],
@@ -83,9 +85,9 @@ export function computeDashboardStats({
   now = Date.now(),
 }) {
   const weekCutoff = now - WEEK_MS;
-  const sorted = sessions.filter((s) => (s.endedAt || s.startedAt) <= now)
+  const sorted = childRounds(sessions, childId).filter((s) => (s.endedAt || s.startedAt) <= now)
     .sort((a, b) => (b.endedAt || b.startedAt) - (a.endedAt || a.startedAt));
-  const { practice } = practicePeriod(sorted, 7, now, playRewards);
+  const { practice, clarity } = practicePeriod(sorted, 7, now, playRewards, { attempts, reportArchive, childId });
   // Only completed minutes count. A 9m 45s session must not complete a 10-minute goal.
   const todayMinutes = Math.floor(practice.daily[practice.daily.length - 1].minutes);
   const weeklyBreaksCount = breakEvents.filter((b) => (b?.startedAt || 0) >= weekCutoff).length;
@@ -94,13 +96,14 @@ export function computeDashboardStats({
     totalStars: rewards?.totalStars ?? 0,
     todayStars: rewards?.todayStars ?? 0,
     practice,
+    clarity,
     weeklySessionsCount: practice.sessions,
     weeklyMinutes: practice.minutes,
     todayMinutes,
     weeklyPracticed: practice.practiced,
     weeklyCorrect: practice.correct,
     weeklyStars: practice.stars,
-    goalProgress: evaluateGoalsProgress({ goals, sessions: sorted, attempts, earlier, now }),
+    goalProgress: evaluateGoalsProgress({ childId, goals, sessions: sorted, attempts, earlier, now }),
     recentSessions: sorted.slice(0, 5),
     topHintedPrompts: summarizeHintHotspots(attempts),
     sounds: soundPractice(sorted, attempts, weekCutoff),

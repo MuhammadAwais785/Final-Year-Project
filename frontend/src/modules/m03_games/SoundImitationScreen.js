@@ -34,7 +34,7 @@ const SPEECH = {
   activity: ACTIVITIES.SOUND_IMITATION,
   showTranslation: true,
   slowReplay: true,
-  scoreByLevel: true,
+  speechTask: 'imitation',
   promptLine: (item, language, text) => `${text.ask} ${item[language].word}`,
 };
 
@@ -45,7 +45,7 @@ const NATURE = {
   reference: (item) => natureAudio[item.icon],
   // Use free transcription in the child's language. Loudness alone cannot
   // identify a call, a repeated pattern or a name followed by its call.
-  scoreByLevel: false,
+  speechTask: 'nature',
   evaluateAnswer: evaluateNatureAnswer,
 };
 

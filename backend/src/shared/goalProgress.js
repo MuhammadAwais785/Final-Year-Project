@@ -1,4 +1,13 @@
 const { DAY_MS, PLAN, dayNumber, deadline, activityOf } = require('./goalPolicy');
+const { sessionDurationMs } = require('./practiceHistory');
+const { neededSupport, isScoredMatch, PROGRESS_HISTORY_VERSION } = require('./speechScoring');
+
+// A spoken word and its picture share one vocabulary entry. Short sounds
+// can meet a sound skill target, but do not add words to the vocabulary.
+function wordId(id, skill) {
+  if (skill === 'sounds' && !id.startsWith('word_')) return null;
+  return id.replace(/^word_/, '');
+}
 
 function createProgressTracker(catalog) {
   const activities = new Set(Object.keys(catalog).map(activityOf));
@@ -9,12 +18,12 @@ function createProgressTracker(catalog) {
 
   // Only completed rounds count. Collapse local + synced copies and repeated attempts
   // before applying the goal-specific windows. Unknown prompts never earn credit.
-  function roundsFrom(sessions, attempts, now, earlier = []) {
+  function roundsFrom(sessions, attempts, now, earlier = [], childId) {
     const rounds = new Map();
     for (const s of sessions) {
-      if (!s?.clientId || s.partial || s.practiced === 0 || !activities.has(s.activity) ||
+      if (!s?.clientId || (childId && s.childId !== childId) || s.partial || s.practiced === 0 || !activities.has(s.activity) ||
           !Number.isFinite(s.endedAt) || s.endedAt > now || rounds.has(s.clientId)) continue;
-      const duration = Number.isFinite(s.startedAt) ? Math.max(0, s.endedAt - s.startedAt) : 0;
+      const duration = sessionDurationMs(s);
       rounds.set(s.clientId, { id: s.clientId, activity: s.activity, at: s.endedAt, duration, answers: new Map() });
     }
     for (const a of attempts) {
@@ -23,30 +32,36 @@ function createProgressTracker(catalog) {
       const id = a.promptId;
       const skill = skills.get(`${round.activity}/${id}`);
       if (!skill) continue;
-      const answer = round.answers.get(id) || { skill, correct: false, independent: false, missed: false };
-      if (a.status === 'recognized') {
-        answer.correct = true;
-        if (a.hintLevel === 0) answer.independent = true;
-      } else if (a.status === 'incorrect' || a.status === 'no_response') {
-        answer.missed = true;
-      }
+      const answer = round.answers.get(id) || { skill, correct: false, neededHelp: false };
+      // Weekly vocabulary accepts a scored retry or hint. A skill goal needs
+      // an unaided round. Repeating a target never adds a second round.
+      if (isScoredMatch(a)) answer.correct = true;
+      if (neededSupport(a)) answer.neededHelp = true;
       round.answers.set(id, answer);
     }
-    // Older synced rounds keep only the best outcome per known prompt. A full
-    // session always wins if it also comes back in a report or restore page.
+    // Allow verified archived answers to fill a totals-only report. The
+    // current attempts take precedence whenever the report includes them.
     for (const saved of earlier) {
       if (!Array.isArray(saved)) continue;
-      const [id, at, duration, activity, outcomes] = saved;
-      if (!id || rounds.has(id) || !Number.isFinite(at) || at > now || !activities.has(activity) ||
+      const [id, at, duration, activity, outcomes, version] = saved;
+      const current = rounds.get(id);
+      if (!id || !Number.isFinite(at) || at > now || !activities.has(activity) ||
           !Number.isFinite(duration) || duration < 0 || !Array.isArray(outcomes)) continue;
+      if (current && (current.answers.size || current.activity !== activity || current.at !== at)) continue;
       const answers = new Map();
+      // Old compact records cannot distinguish a parent acceptance from
+      // a scored match. Keep the practice time and frequency until restore.
+      const verified = version === PROGRESS_HISTORY_VERSION;
       for (const entry of outcomes) {
         if (!Array.isArray(entry)) continue;
         const [prompt, result] = entry;
         const skill = skills.get(`${activity}/${prompt}`);
-        if (skill) answers.set(prompt, { skill, correct: result === 1 || result === 2, independent: result === 2 });
+        if (skill) answers.set(prompt, {
+          skill, correct: verified && (result === 1 || result === 2), neededHelp: result !== 2
+        });
       }
-      rounds.set(id, { id, at, duration, activity, answers });
+      if (current) current.answers = answers;
+      else rounds.set(id, { id, at, duration, activity, answers });
     }
     return Array.from(rounds.values());
   }
@@ -54,18 +69,32 @@ function createProgressTracker(catalog) {
   function compact(sessions, attempts) {
     return roundsFrom(sessions, attempts, Infinity).map(({ id, at, duration, activity, answers }) => [
       id, at, duration, activity, Array.from(answers, ([prompt, answer]) => [
-        prompt, answer.independent && !answer.missed ? 2 : answer.correct ? 1 : 0,
-      ]),
+        prompt, answer.correct ? (answer.neededHelp ? 1 : 2) : 0,
+      ]), PROGRESS_HISTORY_VERSION,
     ]);
   }
 
-  function evaluate({ goals = [], sessions, weeklySessions, periodSessions, attempts = [], earlier = [],
+  function evaluate({ goals = [], sessions, weeklySessions, periodSessions, attempts = [], earlier = [], childId,
     now = Date.now(), tzOffsetMinutes = -new Date(now).getTimezoneOffset(), todayMinutes }) {
     if (!goals.length) return [];
-    const rounds = roundsFrom(sessions || weeklySessions || periodSessions || [], attempts, now, earlier);
+    const rounds = roundsFrom(sessions || weeklySessions || periodSessions || [], attempts, now, earlier, childId);
     return goals.map((goal) => measure(goal, rounds, now, tzOffsetMinutes, todayMinutes));
   }
-  return { evaluate, compact };
+  // Independent vocabulary in each completed round, for dashboard and
+  // period comparisons. This is not the two-round skill mastery target.
+  function vocabularyByRound(sessions, attempts, now) {
+    const result = new Map();
+    for (const round of roundsFrom(sessions, attempts, now)) {
+      const words = [];
+      for (const [id, answer] of round.answers) {
+        const word = wordId(id, answer.skill);
+        if (word && answer.correct && !answer.neededHelp) words.push(word);
+      }
+      if (words.length) result.set(round.id, words);
+    }
+    return result;
+  }
+  return { evaluate, compact, vocabularyByRound };
 }
 
 function summarizeWeek() {
@@ -98,11 +127,11 @@ function measure(goal, rounds, now, offset, todayMinutes) {
     let practised = false;
     for (const [id, answer] of round.answers) {
       if (topic && answer.skill !== skill) continue;
-      // Word imitation shares the vocabulary ID with the corresponding picture.
-      if (!topic && answer.skill === 'sounds' && !id.startsWith('word_')) continue;
+      const targetId = topic ? id : wordId(id, answer.skill);
+      if (!targetId) continue;
       practised = true;
-      if (answer.correct) week.words.add(topic ? id : id.replace(/^word_/, ''));
-      if (topic && answer.independent && !answer.missed) independent.set(id, (independent.get(id) || 0) + 1);
+      if (answer.correct) week.words.add(targetId);
+      if (topic && answer.correct && !answer.neededHelp) independent.set(id, (independent.get(id) || 0) + 1);
     }
     if (practised) week.sessions++;
   }

@@ -29,7 +29,7 @@ export default function ProgressSummary({ name, stats, language, onOpenReports }
   return <>
     <ProgressHeading name={name} practice={stats.practice} language={language} stars={stats.totalStars} starLabel={t.totalStars} />
     <PracticeChart practice={stats.practice} language={language} />
-    <AnswerChart practice={stats.practice} language={language} />
+    <AnswerChart practice={stats.practice} clarity={stats.clarity} language={language} />
     {onOpenReports && <ActionButton testID="open-reports" variant="soft" language={language} onPress={onOpenReports}
       title={t.openReports} leading={<ParentIcon name="report" size={19} />} />}
   </>;

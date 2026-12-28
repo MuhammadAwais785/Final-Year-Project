@@ -5,6 +5,7 @@
  */
 
 const { planEndDate } = require('../shared/goalPolicy');
+const { formatAccuracy } = require('../shared/speechScoring');
 
 const ACTIVITY_LABELS = {
   object_naming: 'Object Naming',
@@ -73,6 +74,17 @@ function formatDate(ms) {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+const clarityLabels = {
+  en: { recognized: 'Correct', partial: 'Close', incorrect: 'Try again' },
+  ur: { recognized: 'درست', partial: 'قریب', incorrect: 'مزید مشق' }
+};
+
+function clarityLine(row, language) {
+  const time = new Date(row.at).toISOString().slice(0, 19).replace('T', ' ');
+  const target = (row.promptId || 'prompt').replace(/_/g, ' ');
+  return `${time} UTC | ${target} | ${row.score}/100 | ${clarityLabels[language][row.status]}`;
+}
+
 /**
  * Generates a downloadable binary PDF buffer from an analyticsService period report.
  */
@@ -89,7 +101,9 @@ function buildReportPdfBuffer(report) {
     { font: 'F2', size: 13, text: 'Summary' },
     { font: 'F1', size: 11, text: `Sessions Completed: ${report.summary.completedSessions} (Total: ${report.summary.sessionsCount})` },
     { font: 'F1', size: 11, text: `Practice Time: ${report.summary.minutes} minutes` },
-    { font: 'F1', size: 11, text: `Correct Responses: ${report.summary.correct} / ${report.summary.practiced} (${report.summary.accuracyPercent}%)` },
+    { font: 'F1', size: 11, text: `Questions practised: ${report.summary.practiced} | Scored accuracy: ${formatAccuracy(report.summary, 'N/A')}` },
+    { font: 'F1', size: 11, text: `Correct without help: ${report.summary.independent}` },
+    { font: 'F1', size: 11, text: `Close answers: ${report.summary.partialMatches}` },
     { font: 'F1', size: 11, text: `Stars Earned in Period: ${report.summary.starsEarned}   |   Lifetime Stars: ${report.summary.totalStars}` },
     { font: 'F1', size: 11, text: `Calming Breaks Recorded: ${report.breaksCount}` },
     { font: 'F1', size: 10, text: ' ' },
@@ -101,7 +115,7 @@ function buildReportPdfBuffer(report) {
     lines.push({
       font: 'F1',
       size: 10,
-      text: `- ${label}: Level ${act.currentLevel} | Sessions: ${act.sessionsCount} | Accuracy: ${act.accuracyPercent}% | Stars: ${act.starsEarned}`
+      text: `- ${label}: Level ${act.currentLevel} | Sessions: ${act.sessionsCount} | Accuracy: ${formatAccuracy(act, 'N/A')} | Stars: ${act.starsEarned}`
     });
   }
 
@@ -138,6 +152,14 @@ function buildReportPdfBuffer(report) {
       size: 10,
       text: `- Check-ins: ${report.stressOverview.weeklyCount} | Latest Avg: ${report.stressOverview.latestAvgStress}% | Latest Peak: ${report.stressOverview.latestPeakStress}%`
     });
+  }
+
+  if (report.clarity?.length) {
+    lines.push({ font: 'F2', size: 13, text: 'Clarity scores by attempt' });
+    lines.push({ font: 'F1', size: 10, text: 'Estimated matches with the target. Each scored retry appears separately.' });
+    for (const row of report.clarity) {
+      lines.push({ font: 'F1', size: 9, text: clarityLine(row, 'en') });
+    }
   }
 
   if (report.language === 'ur' || report.lang === 'ur' || /[^\x20-\x7E]/.test(String(report.child?.name || ''))) {
@@ -230,6 +252,12 @@ function buildReportHtml(report) {
   const isUrdu = (report.language || report.lang) === 'ur';
   const dir = isUrdu ? 'rtl' : 'ltr';
   const langAttr = isUrdu ? 'ur' : 'en';
+  const clarityHtml = report.clarity?.length
+    ? `<section><h2>${isUrdu ? 'ہر کوشش کا اسکور' : 'Clarity scores by attempt'}</h2>
+      <p>${isUrdu ? 'ہر جانچی گئی کوشش کا الگ تخمینہ ہے۔' : 'Each scored retry appears separately.'}</p>
+      <table><tbody>${report.clarity.map((row) =>
+        `<tr><td dir="ltr">${escapeHtml(clarityLine(row, langAttr))}</td></tr>`).join('')}</tbody></table></section>`
+    : '';
   const childName = escapeHtml(report.child?.name || (isUrdu ? 'بچہ' : 'Child Profile'));
   const childAge = escapeHtml(report.child?.age ?? '-');
   const periodRange = `${escapeHtml(formatDate(report.range.startAt))} - ${escapeHtml(formatDate(report.range.endAt))}`;
@@ -245,7 +273,7 @@ function buildReportHtml(report) {
         <td>${escapeHtml(actLabels[act.activity] || act.activity)}</td>
         <td>${escapeHtml(act.currentLevel)}</td>
         <td>${escapeHtml(act.sessionsCount)}</td>
-        <td>${escapeHtml(act.accuracyPercent)}%</td>
+        <td dir="ltr">${escapeHtml(formatAccuracy(act))}</td>
         <td>${escapeHtml(act.starsEarned)}</td>
       </tr>`)
     .join('');
@@ -309,7 +337,10 @@ function buildReportHtml(report) {
     <div class="grid">
       <div class="card"><div class="card-label">${isUrdu ? 'مکمل سیشن' : 'Completed Sessions'}</div><div class="card-val">${escapeHtml(report.summary.completedSessions)} / ${escapeHtml(report.summary.sessionsCount)}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'مشق کا وقت' : 'Practice Minutes'}</div><div class="card-val">${escapeHtml(report.summary.minutes)}</div></div>
-      <div class="card"><div class="card-label">${isUrdu ? 'درستگی' : 'Accuracy'}</div><div class="card-val">${escapeHtml(report.summary.accuracyPercent)}%</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'جانچے گئے جوابات میں درست' : 'Scored accuracy'}</div><div dir="ltr" class="card-val">${escapeHtml(formatAccuracy(report.summary))}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'مشق کے سوالات' : 'Questions practised'}</div><div class="card-val">${escapeHtml(report.summary.practiced)}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'بغیر مدد کے درست جواب' : 'Correct without help'}</div><div class="card-val">${escapeHtml(report.summary.independent)}</div></div>
+      <div class="card"><div class="card-label">${isUrdu ? 'درست جواب کے قریب' : 'Close answers'}</div><div class="card-val">${escapeHtml(report.summary.partialMatches)}</div></div>
       <div class="card"><div class="card-label">${isUrdu ? 'ستارے' : 'Stars Earned'}</div><div class="card-val">${escapeHtml(report.summary.starsEarned)} (${escapeHtml(report.summary.totalStars)})</div></div>
     </div>
   </section>
@@ -326,6 +357,7 @@ function buildReportHtml(report) {
   </section>
   ${hintsHtml}
   ${stressHtml}
+  ${clarityHtml}
   <footer><strong>${isUrdu ? 'نوٹ (CON-6)' : 'Notice (CON-6)'}:</strong> ${disclaimer}</footer>
 </body>
 </html>`;

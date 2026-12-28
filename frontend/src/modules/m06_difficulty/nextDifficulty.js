@@ -1,6 +1,7 @@
 import { DIFFICULTY } from '../../utils/constants';
 import { summarizeActivityLevels } from '../../../../backend/src/shared/levelProgress';
 import { practiceIds } from '../../../../backend/src/shared/practiceCatalog';
+import { isScoredMatch, needsRetry } from '../../../../backend/src/shared/speechScoring';
 
 export { summarizeActivityLevels };
 
@@ -14,13 +15,15 @@ export { summarizeActivityLevels };
  */
 export function wordsToReview(sessions = [], attempts = [], activity, candidates = [], max = DIFFICULTY.REVIEW_WORDS) {
   const pool = new Set(candidates);
-  const recent = (sessions || []).filter((s) => s && s.activity === activity).slice(0, 5); // newest first
+  const recent = (sessions || []).filter((s) => s && !s.partial && s.activity === activity).slice(0, 5);
   const done = new Set(); // got right in a newer round, or already chosen
   const review = [];
   for (const s of recent) {
     const own = (attempts || []).filter((a) => a && a.sessionClientId === s.clientId && pool.has(a.promptId));
-    const right = new Set(own.filter((a) => a.status === 'recognized').map((a) => a.promptId));
+    const right = new Set(own.filter(isScoredMatch).map((a) => a.promptId));
     for (const a of own) {
+      // Help and unclear audio neither introduce a miss nor erase a previous one.
+      if (!needsRetry(a.status)) continue;
       if (!right.has(a.promptId) && !done.has(a.promptId) && review.length < max) review.push(a.promptId);
       done.add(a.promptId);
     }
@@ -38,7 +41,7 @@ export async function readLevel(getPracticeHistory, child, activity) {
     .find((row) => row.activity === activity);
   if (!entry) throw new Error('Unknown game');
   const pool = practiceIds(activity, entry.level, child.age);
-  const review = wordsToReview(history.sessions, history.attempts, activity, pool);
+  const review = wordsToReview(history.sessions.filter((s) => s.childId === childId), history.attempts, activity, pool);
   return { ...entry, review };
 }
 

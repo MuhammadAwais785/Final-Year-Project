@@ -1,4 +1,5 @@
 import { normaliseTranscript } from '../m04_speech_ai/ClarityScorer';
+import { isScoredStatus } from '../../../../backend/src/shared/speechScoring';
 import { COLOUR_MATCHING } from './colourContent';
 
 // Match complete colour names before their parts. In "dark blue", blue
@@ -31,9 +32,9 @@ function heardColours(heard, language) {
 // Only the temporary feedback card may retain the transcript.
 export function evaluateColourAnswer(result, item, language) {
   if (typeof result.heard !== 'string' || !result.heard.trim() ||
-      !['recognized', 'incorrect'].includes(result.status)) return result;
+      !isScoredStatus(result.status)) return result;
   const matches = heardColours(result.heard, language);
-  if (matches.size > 1) return { ...result, status: 'inconclusive', score: 0 };
+  if (matches.size > 1) return { ...result, status: 'inconclusive', score: null };
   if (matches.has(item.id)) {
     return result.status === 'recognized' ? result : { ...result, status: 'recognized', score: 100 };
   }
