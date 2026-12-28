@@ -3,11 +3,12 @@
 Silent Screen Syndrome is a Final Year Project that helps guardians monitor and
 support a child's communication, learning, mood, and progress.
 
-The project has two separate applications:
+The project has three parts.
 
-- **Frontend:** React Native with JavaScript for Android and iOS.
-- **Backend:** Node.js, Express, and Supabase (PostgreSQL) for the REST API and
-  data storage.
+- **Frontend** runs the React Native application on Android and iOS.
+- **Backend** provides the REST API and storage with Node.js, Express and Supabase.
+- **[Admin](Admin/README.md)** is a React web application for browsing the included
+  English and Urdu word library. It currently provides a read-only preview.
 
 The main testing target is an Android emulator or a physical Android phone
 connected through Android Studio.
@@ -30,6 +31,12 @@ Android SDK Build-Tools, and at least one emulator system image are installed.
 
 ```text
 silent-screen-syndrome/
+├── Admin/
+│   ├── public/              # Web app logo
+│   ├── src/words/           # Bilingual catalogue search and word details
+│   ├── vite.config.js       # Public game content and shared font paths
+│   └── package.json         # Web dependencies and scripts
+│
 ├── backend/
 │   ├── src/
 │   │   ├── config/          # Supabase client and database helpers

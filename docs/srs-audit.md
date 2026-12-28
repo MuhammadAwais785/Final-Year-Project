@@ -1,5 +1,7 @@
 # Silent Screen | SRS aur maujooda app
 
+**28 December 2026 · Admin web app** — [Admin](../Admin/README.md) mein React aur Vite ka local setup aur Word Library ka read-only preview hai. English, Urdu aur Roman Urdu search, category aur level filters, accepted answers aur clues existing picture aur colour catalogues se aate hain. Dependencies install ki hain aur source review hua hai. Browser, tests aur build ki tasdeeq baqi hai. Admin login, permissions aur publishing abhi implement nahi huay.
+
 **28 December 2026 · M-10 Progress reports** — [Flow aur release guide](module-10-reports.md) mein PDF, Urdu, section selection, permissions, history aur cleanup ka zikr hai. Android aur iOS ka code likha aur parh kar review kiya hai. Automated tests, build, API deploy aur asal phone par tasdeeq baqi hain.
 
 **28 December 2026 · M-09 Parent Dashboard** — [Flow aur release guide](module-9-dashboard.md) mein filters, goal badges, history aur permissions ka zikr hai. Code ka review hua hai. Tests aur build nahi chalaye. [M-09 SQL](../backend/supabase/module-9-dashboard.sql), API deployment aur phone par tasdeeq baqi hain. Mood ke live results ke liye M-05 ka expression model abhi baqi hai.
@@ -383,7 +385,7 @@ Ye table usi kaam ko user ke action ke hisaab se dikhati hai. FR aur UC ki ginti
 | UC-28 | Data jama karna | Selected profile, merged history, invalid row exclusion, gap warning, summary, goals, vocabulary, comparison aur optional mood. |
 | UC-29 | Report bhejna | Parent ki choice par PDF attachment, save, print aur sharing history. Summary text ka alag option. |
 | UC-30 | Admin game content | Static catalogue aur read APIs hain. Protected admin UI, add/edit/retire, validate, publish aur audit history baqi. |
-| UC-31 | Admin word database | Words aur synonyms code mein hain. Search, dono languages ki mapping, reference audio aur versioned updates baqi. |
+| UC-31 | Admin word database | [Word Library](../Admin/src/words/WordLibrary.jsx) mein picture words aur colours ki search aur existing language mappings dekh sakte hain. Admin permissions, editable database, phonemes, reference audio, validation, publishing aur history baqi hain. |
 | UC-32 | Admin AI models | Speech models app mein bundled hain. Validation, version registry, staged rollout aur rollback wala admin flow baqi. |
 
 **Mazeed bana hua kaam** — Intro ko dobara dekhna, email verification, sign in, logout, password recovery, account ka naam aur language edit karna, password change aur password se account deletion bhi code mein hain. Parent Portal mein child select, per-child consent aur sync ki status/retry screen hai. Login ko alag se 30th FR nahi gina gaya.
