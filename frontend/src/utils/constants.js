@@ -1,6 +1,7 @@
 import { BALLOON, BALLOON_COUNT, DAILY_STARS } from '../../../backend/src/shared/trophyPolicy';
 import { ROUND_SIZE } from '../../../backend/src/shared/practiceCatalog';
 import { MAX_PROMPT_ATTEMPTS } from '../../../backend/src/shared/speechScoring';
+import { PACES } from '../../../backend/src/shared/difficultyPolicy';
 export { LANGUAGES, CHILD_AGE, CHILD_NAME_MAX_LENGTH, PROFILE_LIMIT } from '../../../backend/src/shared/childProfilePolicy';
 // Parent PIN (UC-23, BR-34): 4 digits; 5 wrong tries in a row lock it for 5 minutes (lock time: to confirm with supervisor).
 // HASH_ITERATIONS is low on purpose: pure-JS PBKDF2 costs ~0.55 ms per iteration on a mid-range phone (10000 took ~5.5 s). With only 10,000 possible PINs the real
@@ -12,7 +13,7 @@ export { ACTIVITIES, LEVELS } from '../../../backend/src/shared/practiceCatalog'
 // Speech game round (UC-5): ROUND_SIZE prompts per round (UC-5 assumption 1: 2-5 minutes; size to confirm with supervisor), hints after 2 fails in a row and up to 3 levels (BR-13),
 // move on after 5 tries (UC-5 E2), stars 2 / 1 with a hint (BR-11, BR-13), listen 6s (FR-11), short easy round of 3 after a calming break (BR-28).
 // DAILY_MILESTONE_STARS: still to be confirmed with the supervisor (FR-8).
-export const GAME = { ROUND_SIZE, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: MAX_PROMPT_ATTEMPTS, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: 6000, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: DAILY_STARS };
+export const GAME = { ROUND_SIZE, HINT_AFTER_FAILS: 2, MAX_HINT_LEVEL: 3, MAX_ATTEMPTS: MAX_PROMPT_ATTEMPTS, STARS_CORRECT: 2, STARS_WITH_HINT: 1, LISTEN_MS: PACES.normal.listenMs, EASY_ROUND_SIZE: 3, DAILY_MILESTONE_STARS: DAILY_STARS };
 // Daily play limit (screen time): after DAILY_MINUTES of speech games the Doctor asks for a rest; a grown-up can hold a button to add EXTRA_MINUTES.
 // DAILY_MINUTES equals GOALS.MINUTES_MAX, so a parent's daily goal can always be reached. All values are our own: to confirm with supervisor.
 export const PLAY_LIMIT = { DAILY_MINUTES: 30, EXTRA_MINUTES: 10, MAX_ROUND_MINUTES: 10 };

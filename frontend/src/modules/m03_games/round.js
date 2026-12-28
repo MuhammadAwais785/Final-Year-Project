@@ -1,6 +1,7 @@
 // Pure game-round logic shared by all speech games (UC-5). No React, no storage.
-import { attemptScore, independentEvidence, needsRetry } from '../../../../backend/src/shared/speechScoring';
+import { independentEvidence, needsRetry } from '../../../../backend/src/shared/speechScoring';
 import { STREAK_LENGTH } from '../../../../backend/src/shared/trophyPolicy';
+import { scoredResponse } from '../../../../backend/src/shared/difficultyPolicy';
 import { GAME } from '../../utils/constants';
 
 function shuffle(items, random) {
@@ -91,10 +92,9 @@ function retryAfterMiss(state, cfg) {
 // A retry, hint or assisted answer starts a fresh run. The same evidence
 // rule as mastery applies here. A bonus cannot unlock a level.
 function decideTurn(state, answer, cfg) {
-  const { status } = answer;
-  const promptId = currentPromptId(state);
+  const { status, promptId } = answer;
   const attempts = state.attempts + 1;
-  const independent = attempts === 1 && independentEvidence({ ...answer, hintLevel: state.hintLevel }) === 1;
+  const independent = attempts === 1 && independentEvidence(answer) === 1;
   const firstTryRun = independent ? state.firstTryRun + 1 : 0;
   const base = { ...state, attempts, firstTryRun };
 
@@ -129,10 +129,9 @@ function decideTurn(state, answer, cfg) {
 export function applyResult(state, result, at, config = {}) {
   if (state.finished || result.error) return { state, feedback: null };
   const { status, judgedBy } = result;
-  const score = attemptScore(result);
-  const { state: next, feedback } = decideTurn(state, { status, score, judgedBy }, { ...GAME, ...config });
-  const attempt = { promptId: currentPromptId(state), status, score, hintLevel: state.hintLevel, at };
+  const attempt = { promptId: currentPromptId(state), status, ...scoredResponse(result), hintLevel: state.hintLevel, at };
   if (judgedBy) attempt.judgedBy = judgedBy;
+  const { state: next, feedback } = decideTurn(state, attempt, { ...GAME, ...config });
   if (feedback === 'hint') attempt.shownHintLevel = next.hintLevel;
   if (feedback === 'moving_on') attempt.outcome = next.results[next.results.length - 1].outcome;
   return { state: { ...next, attemptLog: [...state.attemptLog, attempt] }, feedback };

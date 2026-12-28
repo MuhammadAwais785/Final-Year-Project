@@ -42,7 +42,7 @@ async function verify() {
   let rpcMissing = 0;
 
   console.log('Checking Supabase tables...');
-  const columns = { consent_records: 'id,attention_mode', sessions: 'id,paused_ms' };
+  const columns = { consent_records: 'id,attention_mode', sessions: 'id,paused_ms,manual_level', attempts: 'id,response_ms' };
   for (const table of REQUIRED_TABLES) {
     const { error } = await supabase.from(table).select(columns[table] || 'id').limit(1);
     if (error) {

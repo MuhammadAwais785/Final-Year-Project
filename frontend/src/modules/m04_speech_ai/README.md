@@ -9,7 +9,7 @@ The games use the on-device recogniser in [appRecognizer.js](appRecognizer.js). 
 Games import `speechRecognizer` from `m04_speech_ai/index.js`.
 
 ```js
-speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, level, policy, screening, onPhase, onSpeechEnd })
+speechRecognizer.recognize({ childId, acceptedAnswers, language, listenMs, level, policy, screening, measureResponse, onPhase, onSpeechEnd })
   // → Promise<{ heard, confidence, score, status, error?, responseMs? }>
 speechRecognizer.cancel()
 ```
@@ -20,9 +20,10 @@ speechRecognizer.cancel()
 | `acceptedAnswers` | `string[]` | Correct words in the child's language, including synonyms, e.g. `['cat', 'kitty']` or `['بلی', 'بلّی']` |
 | `language` | `'en'` or `'ur'` | Profile language for every game and screening level. |
 | `policy` | optional object | Immutable round snapshot from [speechPolicy.js](speechPolicy.js). |
-| `listenMs` | `number` | How long to listen before giving up (BR-21). Games use about 6000. |
+| `listenMs` | `number` | Maximum listening window (BR-21). Games allow 6000, 8000 or 10000 ms according to the child's pace. |
 | `level` | optional number | Classic imitation level 1, 2 or 3. Nature sound matching is applied separately in the game. |
 | `screening` | optional boolean | Enable baseline rules including profile language and speech onset timing. |
+| `measureResponse` | optional boolean | Request speech onset timing during a game while keeping the game's scoring and microphone error handling. |
 | `onPhase` | optional callback | Receive listening and processing state changes. |
 | `onSpeechEnd` | optional callback | Receive the estimated speech endpoint in monotonic milliseconds when the recording passes the voice gate. Used by the development [device check](AI_TEST_PLAN.md#4-device-check-in-a-real-game). |
 
@@ -33,6 +34,7 @@ speechRecognizer.cancel()
 | `score` | number 0–100 or null | Estimated match with an accepted answer (BR-23). Silence, unclear speech, parent decisions and technical failures have no machine score. A clear mismatch can score zero. |
 | `error` | optional string | Check first. The game receives `phoneBlocked`, `consentNeeded`, `readFailed`, `microphone` or `engine`. Screening groups recorder failures under `engine`. |
 | `status` | see below | Only evaluate an answer when `error` is absent. |
+| `responseMs` | optional number or null | Estimated start of speech in the recording. [Module 6](../../../../docs/module-6-difficulty.md) retains timing only for scored machine responses. |
 
 `cancel()` invalidates the current capture and requests a native stop. A pending `recognize()` resolves with `status: 'no_response'`. Use `cancelListening()` in games so a cancelled result never reaches scoring.
 

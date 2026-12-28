@@ -54,6 +54,11 @@ export const PRACTICE_TEXT = {
   },
 };
 
+export function shortTime(at) {
+  const date = new Date(at);
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
 export function shortDate(day, language) {
   const date = new Date(day);
   const months = language === 'ur' ? URDU_MONTHS : MONTHS;

@@ -1,6 +1,7 @@
 const { getSupabase, throwIfSupabaseError } = require('../config/db');
 const { badRequest } = require('../utils/httpError');
-const { attemptScore, SPEECH_STATUSES } = require('../shared/speechScoring');
+const { SPEECH_STATUSES } = require('../shared/speechScoring');
+const { scoredResponse } = require('../shared/difficultyPolicy');
 const { chunkArray, fetchAllPaged, applyLimitAndOffset } = require('../utils/pagination');
 
 const ALLOWED_ATTEMPT_KEYS = new Set([
@@ -9,6 +10,7 @@ const ALLOWED_ATTEMPT_KEYS = new Set([
   'status',
   'score',
   'hintLevel',
+  'responseMs',
   'at'
 ]);
 
@@ -52,7 +54,10 @@ function validateAttemptRecord(record) {
     score = parsedScore;
   }
 
-  const normalizedScore = attemptScore({ status: record.status, score });
+  const { score: normalizedScore, responseMs } = scoredResponse({ ...record, score });
+  if (record.responseMs !== undefined && responseMs === undefined) {
+    throw badRequest('Response time must be valid milliseconds for a scored answer');
+  }
   if (record.status === 'partial' && normalizedScore === null) {
     throw badRequest('A partial answer requires a score above 0 and below 100');
   }
@@ -67,6 +72,7 @@ function validateAttemptRecord(record) {
     status: record.status,
     score: normalizedScore,
     hint_level: record.hintLevel,
+    ...(responseMs !== undefined ? { response_ms: responseMs } : {}),
     at: toIsoTimestamp(record.at)
   };
 }
@@ -79,7 +85,7 @@ function toResponse(row) {
     sessionClientId: row.session_client_id,
     promptId: row.prompt_id,
     status: row.status,
-    score: attemptScore(row),
+    ...scoredResponse({ status: row.status, score: row.score, responseMs: row.response_ms }),
     hintLevel: row.hint_level,
     at: Date.parse(row.at),
     createdAt: row.created_at
@@ -108,6 +114,7 @@ async function upsertMissing(guardianId, preparedRows) {
     .from('attempts')
     .upsert(preparedRows, {
       onConflict: 'guardian_id,session_client_id,prompt_id,at',
+      defaultToNull: false,
       ignoreDuplicates: true
     })
     .select('id');

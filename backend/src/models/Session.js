@@ -13,6 +13,7 @@ const ALLOWED_SESSION_KEYS = new Set([
   'startedAt',
   'endedAt',
   'pausedMs',
+  'manualLevel',
   'stars',
   'practiced',
   'correct',
@@ -61,6 +62,9 @@ function validateSessionRecord(record) {
   }
 
   let level = 1;
+  if (record.manualLevel !== undefined && typeof record.manualLevel !== 'boolean') {
+    throw badRequest('manualLevel must be a boolean');
+  }
   if (record.level !== undefined) {
     if (!LEVELS.includes(record.level)) {
       throw badRequest('Session level must be 1, 2, or 3');
@@ -97,6 +101,7 @@ function validateSessionRecord(record) {
     started_at: startedAt,
     ended_at: endedAt,
     ...(pausedMs ? { paused_ms: pausedMs } : {}),
+    ...(record.manualLevel ? { manual_level: true } : {}),
     stars: toNonNegativeInt(record.stars, 'stars'),
     practiced,
     correct,
@@ -120,6 +125,7 @@ function toResponse(row) {
     startedAt: Date.parse(row.started_at),
     endedAt: Date.parse(row.ended_at),
     ...(row.paused_ms > 0 ? { pausedMs: Number(row.paused_ms) } : {}),
+    ...(row.manual_level === true ? { manualLevel: true } : {}),
     stars: row.stars,
     practiced: row.practiced,
     correct: row.correct,

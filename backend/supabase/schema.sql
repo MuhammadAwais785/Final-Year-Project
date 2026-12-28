@@ -168,6 +168,11 @@ create table if not exists public.attempts (
   unique (guardian_id, session_client_id, prompt_id, at)
 );
 
+alter table public.attempts add column if not exists response_ms integer
+  check (response_ms is null or (response_ms between 0 and 10000
+    and status in ('recognized', 'partial', 'incorrect') and score is not null));
+alter table public.sessions add column if not exists manual_level boolean not null default false;
+
 create table if not exists public.break_events (
   id uuid primary key default gen_random_uuid(),
   guardian_id uuid not null references public.guardians(id) on delete cascade,

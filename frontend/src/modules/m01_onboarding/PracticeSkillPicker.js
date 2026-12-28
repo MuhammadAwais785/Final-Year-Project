@@ -9,7 +9,7 @@ import { GOALS_TEXT } from './goalsText';
 
 const artwork = { naming_objects: 'ball', naming_animals: 'cat', naming_food: 'apple', colours: 'palette', sounds: 'microphone' };
 
-export default function PracticeSkillPicker({ skills, suggestions = [], language, disabled, onToggle }) {
+export default function PracticeSkillPicker({ skills, suggestions = [], language, disabled, onToggle, reviewSkill }) {
   const t = GOALS_TEXT[language];
   const label = textStyle('label', language);
   const full = skills.length >= MAX_SKILLS;
@@ -25,7 +25,9 @@ export default function PracticeSkillPicker({ skills, suggestions = [], language
       const unavailable = disabled || (full && !selected);
       const suggestion = suggestions.find((item) => item.skill === skill);
       const describe = skill === 'sounds' ? t.soundScreening : t.screening;
-      const note = suggestion && suggestion.named < suggestion.attempted
+      const note = skill === reviewSkill
+        ? (language === 'ur' ? 'حالیہ مشق کی بنیاد پر تجویز' : 'Suggested from recent practice')
+        : suggestion && suggestion.named < suggestion.attempted
         ? describe(suggestion.named, suggestion.attempted) : null;
       return <Pressable key={skill} testID={`skill-${skill}`} accessibilityRole="checkbox"
         accessibilityState={{ checked: selected, disabled: unavailable }}

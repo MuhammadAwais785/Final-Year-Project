@@ -21,8 +21,8 @@ function startOfDayWithOffset(now, tzOffsetMinutes = 0) {
 function levelMap(sessions, { age, childId, attempts = [] }) {
   const levels = {};
   for (const entry of summarizeActivityLevels({ sessions, age, childId, attempts })) {
-    const { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes } = entry;
-    levels[entry.activity] = { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes };
+    const { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes, recent } = entry;
+    levels[entry.activity] = { level, unlocked, mastered, total, pending, streak, lastEvaluation, changes, recent };
   }
   return levels;
 }

@@ -7,6 +7,7 @@ import { cancelListening, listenForPrompt } from './playPrompt';
 // result, background transition or engine failure should cost an attempt.
 export function startPromptCapture({
   recognizer, item, language, childId, level, policy, line, say, stop, inFront,
+  listenMs = GAME.LISTEN_MS,
   isCurrent, onStage, onAnswer, onInterrupt, onFailure, onSpeechEnd,
 }) {
   let active = true;
@@ -31,7 +32,7 @@ export function startPromptCapture({
     if (!live()) return null;
     await stop();
     if (!live()) return null;
-    return listenForPrompt(recognizer, item, language, GAME.LISTEN_MS, {
+    return listenForPrompt(recognizer, item, language, listenMs, {
       childId, level, policy, onSpeechEnd, onPhase: (stage) => { if (live()) onStage(stage); },
     });
   };

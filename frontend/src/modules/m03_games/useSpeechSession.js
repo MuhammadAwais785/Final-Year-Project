@@ -7,7 +7,7 @@ import { readLevel } from '../m06_difficulty/nextDifficulty';
 // Save once even if Done, exit and unmount race. Only the completed local
 // write and level read gate the next round. Sync and goal notices can finish later.
 export default function useSpeechSession({
-  sessions, child, content, level, adaptive, round, roundRef, done, startedAt, pausedAt, pausedMs, now, onSessionSaved,
+  sessions, child, content, level, plan, round, roundRef, done, startedAt, pausedAt, pausedMs, now, onSessionSaved,
 }) {
   const mounted = useRef(true);
   const saved = useRef(null);
@@ -19,11 +19,13 @@ export default function useSpeechSession({
     if (!childId || saved.current === state || !state.attemptLog.length) return;
     saved.current = state;
     const current = () => mounted.current && roundRef.current === state;
+    const playedLevel = plan?.level ?? level;
     const payload = {
       activity: content.activity,
       ...(content.focused ? { focused: true } : {}),
-      ...(level !== undefined ? { level } : {}),
-      ...(adaptive ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),
+      ...(playedLevel !== undefined ? { level: playedLevel } : {}),
+      ...(plan ? { contentBand: state.policy?.band ?? contentBand(child.age) } : {}),
+      ...(plan?.manualLevel ? { manualLevel: true } : {}),
       startedAt: startedAt.current,
       endedAt: pausedAt.current ?? now(),
       ...(pausedMs?.current ? { pausedMs: pausedMs.current } : {}),
@@ -38,8 +40,8 @@ export default function useSpeechSession({
         if (reached && current()) setMilestoneRound(state);
       }).catch(() => {});
       const sticker = completionSticker(session);
-      const plan = adaptive ? await readLevel(sessions.getPracticeHistory, child, content.activity).catch(() => null) : null;
-      if (current()) setResult({ state, plan, sticker, failed: adaptive && !plan });
+      const next = plan ? await readLevel(sessions.getPracticeHistory, child, content.activity).catch(() => null) : null;
+      if (current()) setResult({ state, plan: next, sticker, failed: Boolean(plan && !next) });
     }).catch(() => {
       if (current()) setResult({ state, failed: true });
     });
@@ -65,7 +67,7 @@ export default function useSpeechSession({
     failed: completed && result.failed,
     sticker: completed ? result.sticker : null,
     nextPlan: completed ? result.plan : null,
-    tip: completed && result.plan && result.plan.level === level
+    tip: completed && result.plan?.pending && result.plan.level === plan?.level
       ? content.nextTip?.(result.plan.pending, child?.language === 'ur' ? 'ur' : 'en') : null,
   };
 }

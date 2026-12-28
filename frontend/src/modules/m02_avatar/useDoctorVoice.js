@@ -6,7 +6,7 @@ import doctorVoice from './doctorVoice';
  * Lets a screen speak the Doctor's lines (FR-5) and signal when to animate his speech.
  * Speech stops when the screen goes away, and a screen behind another one stays silent. `voice` is injectable for tests.
  */
-export function useDoctorVoice(language, voice = doctorVoice) {
+export function useDoctorVoice(language, voice = doctorVoice, playbackRate = 1) {
   const [count, setCount] = useState(0);
   const mountedRef = useRef(true);
   const owner = useRef({});
@@ -18,10 +18,11 @@ export function useDoctorVoice(language, voice = doctorVoice) {
     if (!text || !mountedRef.current || !inFrontRef.current) return Promise.resolve();
     setCount((c) => c + 1);
     const request = { ...options, owner: owner.current };
+    if (playbackRate !== 1) request.playbackRate = playbackRate;
     return Promise.resolve(voice.speakLine(text, language, request)).catch(() => {}).then(() => {
       if (mountedRef.current) setCount((c) => c - 1);
     });
-  }, [voice, language]);
+  }, [voice, language, playbackRate]);
 
   const stop = useCallback(() => Promise.resolve(voice.stopSpeaking(owner.current)).catch(() => {}), [voice]);
 

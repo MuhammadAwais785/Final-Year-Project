@@ -4,7 +4,7 @@ import { colors, spacing, textStyle, touch } from '../../theme';
 import { colourItem } from '../m03_games/colourContent';
 import { objectItem } from '../m03_games/objectNamingContent';
 import { soundItem } from '../m03_games/soundContent';
-import { shortDate } from './practiceText';
+import { shortDate, shortTime } from './practiceText';
 
 const PAGE_SIZE = 5;
 const COPY = {
@@ -23,11 +23,6 @@ const COPY = {
 export function promptName(id, language) {
   const item = id && (objectItem(id) || colourItem(id) || soundItem(id));
   return item?.[language]?.word || id || COPY[language].unknown;
-}
-
-function time(at) {
-  const date = new Date(at);
-  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
 export default function ClarityDetails({ rows, language }) {
@@ -58,7 +53,7 @@ export default function ClarityDetails({ rows, language }) {
           <View style={styles.info}>
             <Text style={label}>{promptName(row.promptId, language)}</Text>
             <Text style={[textStyle('labelSm', language), styles.muted]}>
-              {shortDate(row.at, language)} · {time(row.at)} · {text[row.status]}
+              {shortDate(row.at, language)} · {shortTime(row.at)} · {text[row.status]}
             </Text>
           </View>
           <Text style={[textStyle('labelLg', 'en'), styles.label]}>{Math.round(row.score)}/100</Text>

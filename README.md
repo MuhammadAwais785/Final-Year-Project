@@ -70,7 +70,7 @@ The `frontend/src/modules` folder follows the project requirements:
 - `m03_games` - Object naming, color matching, and sound imitation games
 - `m04_speech_ai` - Keyword spotting and speech clarity scoring
 - `m05_vision_ai` - Face emotion and stress analysis
-- `m06_difficulty` - Dynamic difficulty and level scaling
+- [`m06_difficulty`](docs/module-6-difficulty.md) - Adaptive game levels, speech pace and suggested practice
 - `m07_intervention` - Calming breaks, breathing, and parent alerts
 - `m08_sync` - Offline storage, reconnect sync and per-child upload status
 - `m09_dashboard` - Parent analytics and progress charts

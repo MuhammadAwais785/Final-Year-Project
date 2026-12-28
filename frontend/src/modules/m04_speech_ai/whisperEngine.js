@@ -93,7 +93,7 @@ export function createWhisperRecognizer({
   }
 
   function recognize({ acceptedAnswers = [], language = 'en', listenMs = GAME.LISTEN_MS, level, childId,
-    screening = false, onPhase, onSpeechEnd, policy } = {}) {
+    screening = false, measureResponse = false, onPhase, onSpeechEnd, policy } = {}) {
     cancel();
     if (!supportedLanguage(language) || (policy && policy.language !== language)) {
       return Promise.resolve({ ...INCONCLUSIVE, error: 'engine' });
@@ -193,7 +193,7 @@ export function createWhisperRecognizer({
       if (!live()) return;
       if (res?.isAborted || typeof res?.result !== 'string') return fail('engine');
       const result = evaluateTranscript({ heard: res.result, audioStats: stats, acceptedAnswers, level, language, policy });
-      return finish(screening ? { ...result, responseMs } : result);
+      return finish(screening || measureResponse ? { ...result, responseMs } : result);
     }
 
     listen().catch(() => fail('engine'));

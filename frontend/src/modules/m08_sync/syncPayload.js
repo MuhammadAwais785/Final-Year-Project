@@ -1,5 +1,5 @@
-import { attemptScore } from '../../../../backend/src/shared/speechScoring';
 import { attentionPayload } from '../../../../backend/src/shared/attentionPolicy';
+import { scoredResponse } from '../../../../backend/src/shared/difficultyPolicy';
 
 /**
  * Strips local-only fields (such as `synced`) so the payload strictly matches
@@ -16,6 +16,7 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
       startedAt: s.startedAt,
       endedAt: s.endedAt,
       ...(s.pausedMs > 0 ? { pausedMs: s.pausedMs } : {}),
+      ...(s.manualLevel === true ? { manualLevel: true } : {}),
       stars: s.stars,
       practiced: s.practiced,
       correct: s.correct,
@@ -25,7 +26,7 @@ export function toSyncPayload({ playRewards = [], sessions = [], attempts = [], 
       sessionClientId: a.sessionClientId,
       promptId: a.promptId,
       status: a.status,
-      score: attemptScore(a),
+      ...scoredResponse(a),
       hintLevel: a.hintLevel ?? 0,
       at: a.at,
     })),

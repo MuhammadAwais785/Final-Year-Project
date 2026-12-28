@@ -65,7 +65,7 @@ function GameStop({ game, entry, awards, stars, language, reverse, compact, onPl
         <Text style={[textStyle('labelSm', language), { color: tone.text }]}>{TROPHY_TEXT[language].gold(awards.count)}</Text>
       </>}
       {entry && <LevelBadges {...entry} language={language} tone={game.tone} />}
-      {entry?.total > 0 && <Text style={[textStyle('labelSm', language), { color: tone.text }]}>
+      {entry?.total > 0 && entry.mastered != null && <Text style={[textStyle('labelSm', language), { color: tone.text }]}>
         {LEVEL_TEXT[language].progress(entry.mastered, entry.total)}
       </Text>}
     </View>
